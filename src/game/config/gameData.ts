@@ -376,6 +376,14 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         tagKeys: ['card.tag.hero', 'card.tag.loneHero'],
         descKey: 'card.lone_hero.desc',
     },
+    {
+        id: 'golden_bastion',
+        rarity: 'exquisite',
+        maxStacks: 1,
+        titleKey: 'card.golden_bastion.title',
+        tagKeys: ['card.tag.economy', 'card.tag.goldPower'],
+        descKey: 'card.golden_bastion.desc',
+    },
 ];
 
 export type EvolutionId = 'thermal_shock' | 'shield_shatter' | 'sky_net';

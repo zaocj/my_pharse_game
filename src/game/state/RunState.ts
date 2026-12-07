@@ -49,9 +49,15 @@ export class RunState {
     public hasTwinBowstring: boolean;
     public archerRicochetCount: number;
 
-    // Lone Hero dynamic build state
+    // Lone Hero & Golden Bastion dynamic build state
     public hasLoneHero: boolean;
     public loneHeroRatio: number;
+    public hasGoldenBastion: boolean;
+
+    // Citadel gold sinks & War Drum Overdrive
+    public citadelBlessingsBought: number;
+    public citadelHeroTemperLevel: number;
+    public overdriveTimer: number;
 
     // Roguelite drafting, stacking, reroll, banish & evolutions
     public pickedCards: Map<string, number>;
@@ -104,6 +110,11 @@ export class RunState {
 
         this.hasLoneHero = false;
         this.loneHeroRatio = 0;
+        this.hasGoldenBastion = false;
+
+        this.citadelBlessingsBought = 0;
+        this.citadelHeroTemperLevel = 0;
+        this.overdriveTimer = 0;
 
         this.pickedCards = new Map();
         this.banishedCardIds = new Set();
@@ -307,14 +318,45 @@ export class RunState {
         return Math.round(this.loneHeroRatio * 180);
     }
 
-    // ---------- Derived Hero Stats ----------
+    public getGoldenBastionBonus(): number {
+        if (!this.hasGoldenBastion) return 0;
+        return Math.min(0.42, Math.floor(this.gold / 100) * 0.06);
+    }
+
+    public getGoldenBastionBonusPct(): number {
+        return Math.round(this.getGoldenBastionBonus() * 100);
+    }
+
+    public getOverdriveSpeedMult(): number {
+        return this.overdriveTimer > 0 ? 1.4 : 1;
+    }
+
+    public tickTimers(dt: number): void {
+        if (this.overdriveTimer > 0) {
+            this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+        }
+    }
+
+    public getCitadelBlessingCost(): number {
+        return 140 + this.citadelBlessingsBought * 80;
+    }
+
+    public getCitadelHeroTemperCost(): number {
+        return 80 + this.citadelHeroTemperLevel * 60;
+    }
+
+    public getOverdriveCost(): number {
+        return 100;
+    }
+
+    // ---------- Derived Hero & Tower Stats ----------
 
     public getHeroFireInterval(): number {
         let base: number = BALANCE.heroBaseFireInterval;
         if (this.weaponForm === 'triple') base = 0.50;
         if (this.weaponForm === 'crossbow') base = 0.62;
         const loneRateMult = 1 + this.loneHeroRatio * 1.1;
-        return Math.max(0.10, base / (this.heroFireRateMult * loneRateMult));
+        return Math.max(0.08, base / (this.heroFireRateMult * loneRateMult * this.getOverdriveSpeedMult()));
     }
 
     public getHeroDamage(): number {
@@ -322,7 +364,16 @@ export class RunState {
         if (this.weaponForm === 'triple') base = BALANCE.heroBaseDamage * 0.72;
         if (this.weaponForm === 'crossbow') base = BALANCE.heroBaseDamage * 1.95;
         const loneDmgMult = 1 + this.loneHeroRatio * 1.8;
-        return Math.round(base * this.heroDamageMult * loneDmgMult);
+        const goldDmgMult = 1 + this.getGoldenBastionBonus();
+        return Math.round(base * this.heroDamageMult * loneDmgMult * goldDmgMult);
+    }
+
+    public getEffectiveTurretDamageMult(): number {
+        return this.turretDamageMult * (1 + this.getGoldenBastionBonus());
+    }
+
+    public getEffectiveTurretFireRateMult(): number {
+        return this.turretFireRateMult * this.getOverdriveSpeedMult();
     }
 
     public getHeroPierce(): number {

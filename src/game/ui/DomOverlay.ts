@@ -180,6 +180,12 @@ export class DomOverlay {
                     <div class="bb-pill bb-pill-lone" id="hud-lone-pill" style="display:none">
                         <span id="hud-lone-text"></span>
                     </div>
+                    <div class="bb-pill bb-pill-lone" id="hud-vault-pill" style="display:none">
+                        <span id="hud-vault-text"></span>
+                    </div>
+                    <div class="bb-pill bb-pill-overdrive" id="hud-overdrive-pill" style="display:none">
+                        <span id="hud-overdrive-text"></span>
+                    </div>
                 </div>
 
                 <div class="bb-hud-group bb-hud-center">
@@ -360,6 +366,10 @@ export class DomOverlay {
         const coreEl = document.getElementById('hud-core-hp');
         const lonePill = document.getElementById('hud-lone-pill');
         const loneText = document.getElementById('hud-lone-text');
+        const vaultPill = document.getElementById('hud-vault-pill');
+        const vaultText = document.getElementById('hud-vault-text');
+        const overdrivePill = document.getElementById('hud-overdrive-pill');
+        const overdriveText = document.getElementById('hud-overdrive-text');
         const buildBtn = document.getElementById('hud-build');
         const buildStrip = document.getElementById('hud-build-strip');
         const waveTitle = document.getElementById('hud-wave-title');
@@ -385,6 +395,22 @@ export class DomOverlay {
                 loneText.textContent = t('hud.loneHeroBadge', { pct: runState.getLoneHeroDamageBonusPct() });
             } else {
                 lonePill.style.display = 'none';
+            }
+        }
+        if (vaultPill && vaultText) {
+            if (runState.hasGoldenBastion) {
+                vaultPill.style.display = 'inline-flex';
+                vaultText.textContent = t('hud.goldenBastionBadge', { pct: runState.getGoldenBastionBonusPct() });
+            } else {
+                vaultPill.style.display = 'none';
+            }
+        }
+        if (overdrivePill && overdriveText) {
+            if (runState.overdriveTimer > 0) {
+                overdrivePill.style.display = 'inline-flex';
+                overdriveText.textContent = t('hud.overdriveBadge', { sec: Math.ceil(runState.overdriveTimer) });
+            } else {
+                overdrivePill.style.display = 'none';
             }
         }
         if (buildStrip) {
@@ -635,8 +661,8 @@ export class DomOverlay {
             const heroRate = (1 / runState.getHeroFireInterval()).toFixed(2);
             const heroMaxHp = runState.getHeroMaxHp();
             const heroSpeed = Math.round(runState.getHeroSpeed());
-            const turretDmgPct = Math.round(runState.turretDamageMult * 100);
-            const turretRatePct = Math.round(runState.turretFireRateMult * 100);
+            const turretDmgPct = Math.round(runState.getEffectiveTurretDamageMult() * 100);
+            const turretRatePct = Math.round(runState.getEffectiveTurretFireRateMult() * 100);
 
             const pickedEntries = Array.from(runState.pickedCards.entries());
             const banishedIds = Array.from(runState.banishedCardIds);

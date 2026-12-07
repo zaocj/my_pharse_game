@@ -177,4 +177,48 @@ describe('RunState roguelite card pool, evolutions, reroll/banish & Lone Hero', 
         expect(rs.weaponForm).toBe('crossbow');
         expect(rs.gold).toBe(15);
     });
+
+    it('applies Golden Bastion gold-scaling damage cap and War Drum Overdrive attack speed timer', () => {
+        const rs = new RunState(makeMeta());
+        const baseHeroDmg = rs.getHeroDamage();
+        const baseInterval = rs.getHeroFireInterval();
+
+        // Inactive before picking golden_bastion
+        rs.gold = 550;
+        expect(rs.getGoldenBastionBonus()).toBe(0);
+        expect(rs.getHeroDamage()).toBe(baseHeroDmg);
+
+        // Activate Golden Bastion: 550g -> 5 * 6% = +30%
+        rs.hasGoldenBastion = true;
+        expect(rs.getGoldenBastionBonusPct()).toBe(30);
+        expect(rs.getHeroDamage()).toBe(Math.round(BALANCE.heroBaseDamage * 1.3));
+        expect(rs.getEffectiveTurretDamageMult()).toBeCloseTo(1.3, 5);
+
+        // Cap at +42% when gold >= 700
+        rs.gold = 1200;
+        expect(rs.getGoldenBastionBonusPct()).toBe(42);
+        expect(rs.getEffectiveTurretDamageMult()).toBeCloseTo(1.42, 5);
+
+        // Citadel gold sink escalating costs
+        expect(rs.getCitadelBlessingCost()).toBe(140);
+        rs.citadelBlessingsBought = 2;
+        expect(rs.getCitadelBlessingCost()).toBe(300);
+
+        expect(rs.getCitadelHeroTemperCost()).toBe(80);
+        rs.citadelHeroTemperLevel = 3;
+        expect(rs.getCitadelHeroTemperCost()).toBe(260);
+
+        // War Drum Overdrive (+40% attack speed for hero & turrets) and dt decay
+        expect(rs.getOverdriveSpeedMult()).toBe(1);
+        rs.overdriveTimer = 18;
+        expect(rs.getOverdriveSpeedMult()).toBe(1.4);
+        expect(rs.getHeroFireInterval()).toBeCloseTo(baseInterval / 1.4, 5);
+        expect(rs.getEffectiveTurretFireRateMult()).toBeCloseTo(1.4, 5);
+
+        rs.tickTimers(10);
+        expect(rs.overdriveTimer).toBe(8);
+        rs.tickTimers(12);
+        expect(rs.overdriveTimer).toBe(0);
+        expect(rs.getOverdriveSpeedMult()).toBe(1);
+    });
 });

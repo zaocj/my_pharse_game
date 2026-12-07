@@ -327,6 +327,7 @@ export class TurretSlot {
     public unlocked: boolean;
     public turretType: TurretType | null = null;
     public level = 0; // 1..3 when built
+    public overclockLevel = 0; // 0, 1, 2, ... after Lv.3
     public hp = 0;
     public maxHp = 0;
     public fireCooldown = 0;
@@ -394,6 +395,7 @@ export class TurretSlot {
     public build(type: TurretType, structureHpMult: number): void {
         this.turretType = type;
         this.level = 1;
+        this.overclockLevel = 0;
         this.maxHp = Math.round(160 * structureHpMult);
         this.hp = this.maxHp;
         this.fireCooldown = 0.15;
@@ -413,6 +415,28 @@ export class TurretSlot {
         return true;
     }
 
+    public getOverclockCost(): number {
+        return 130 + this.overclockLevel * 65;
+    }
+
+    public overclock(structureHpMult: number): boolean {
+        if (!this.turretType || this.level < 3) return false;
+        this.overclockLevel += 1;
+        this.maxHp += Math.round(35 * structureHpMult);
+        this.hp = this.maxHp;
+        this.redraw();
+        this.popTween();
+        return true;
+    }
+
+    public getEffectiveDamageMult(): number {
+        return 1 + this.overclockLevel * 0.22;
+    }
+
+    public getEffectiveFireRateMult(): number {
+        return 1 + this.overclockLevel * 0.08;
+    }
+
     public getCurrentStats() {
         if (!this.turretType || this.level <= 0) return null;
         return TURRET_CONFIGS[this.turretType].levels[this.level - 1];
@@ -424,6 +448,7 @@ export class TurretSlot {
         if (this.hp <= 0) {
             this.turretType = null;
             this.level = 0;
+            this.overclockLevel = 0;
             this.maxHp = 0;
             this.shotCounter = 0;
         }
@@ -448,6 +473,9 @@ export class TurretSlot {
         let invested = cfg.buildCost;
         if (this.level >= 2) invested += cfg.levels[0].upgradeCost;
         if (this.level >= 3) invested += cfg.levels[1].upgradeCost;
+        for (let i = 0; i < this.overclockLevel; i++) {
+            invested += 130 + i * 65;
+        }
         return Math.round(invested * 0.6);
     }
 
@@ -456,6 +484,7 @@ export class TurretSlot {
         if (!this.turretType) return 0;
         this.turretType = null;
         this.level = 0;
+        this.overclockLevel = 0;
         this.hp = 0;
         this.maxHp = 0;
         this.fireCooldown = 0;
@@ -587,7 +616,19 @@ export class TurretSlot {
             h.fillCircle(12, 0, 4);
         }
 
-        this.levelBadge.setText(`Lv.${this.level}`).setVisible(true);
+        if (this.overclockLevel > 0) {
+            this.levelBadge
+                .setText(`3+${this.overclockLevel}`)
+                .setBackgroundColor('#D69E2E')
+                .setColor('#2F3542')
+                .setVisible(true);
+        } else {
+            this.levelBadge
+                .setText(`Lv.${this.level}`)
+                .setBackgroundColor(PALETTE.slateDarkHex)
+                .setColor('#FDFCF9')
+                .setVisible(true);
+        }
 
         const ratio = this.maxHp > 0 ? this.hp / this.maxHp : 1;
         const showHp = ratio < 0.99;

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { BALANCE, PALETTE } from '../config/constants';
 import { TURRET_CONFIGS, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
-import { ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
+import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Hero } from '../entities/Hero';
 import { I18nManager, t } from '../i18n/I18nManager';
 import { RunState } from '../state/RunState';
@@ -43,10 +43,12 @@ export class InteractionSystem {
         dt: number,
         hero: Hero,
         runState: RunState,
+        citadel: CitadelCore,
         forge: ForgePad,
         turrets: TurretSlot[],
         walls: WallSegment[],
-        barricades: OutpostBarricade[]
+        barricades: OutpostBarricade[],
+        onBuyBlessing: () => void
     ): InteractionContext | null {
         this.pulsePhase += dt * 4.5;
         this.ringGfx.clear();
@@ -61,6 +63,7 @@ export class InteractionSystem {
             | { kind: 'turret'; dist: number; target: TurretSlot }
             | { kind: 'wall'; dist: number; target: WallSegment }
             | { kind: 'barricade'; dist: number; target: OutpostBarricade }
+            | { kind: 'citadel'; dist: number; target: CitadelCore }
             | { kind: 'forge'; dist: number; target: ForgePad };
 
         const candidates: Candidate[] = [];
@@ -83,6 +86,9 @@ export class InteractionSystem {
             const d = Phaser.Math.Distance.Between(hero.x, hero.y, b.x, b.y) - 4;
             if (d <= maxDist) candidates.push({ kind: 'barricade', dist: d, target: b });
         }
+
+        const dCitadel = Phaser.Math.Distance.Between(hero.x, hero.y, citadel.x, citadel.y) - 14;
+        if (dCitadel <= maxDist) candidates.push({ kind: 'citadel', dist: dCitadel, target: citadel });
 
         const dForge = Phaser.Math.Distance.Between(hero.x, hero.y, forge.x, forge.y) - 6;
         if (dForge <= maxDist) candidates.push({ kind: 'forge', dist: dForge, target: forge });
@@ -113,6 +119,16 @@ export class InteractionSystem {
             const bar = chosen.target;
             this.drawFocusRing(bar.x, bar.y, 36 * pulse, PALETTE.goldMustard);
             this.activeContext = this.buildBarricadeContext(bar, runState);
+        } else if (chosen.kind === 'citadel') {
+            this.drawFocusRing(citadel.x, citadel.y, 62 * pulse, PALETTE.heroSage);
+            this.activeContext = this.buildCitadelContext(
+                citadel,
+                runState,
+                walls,
+                turrets,
+                barricades,
+                onBuyBlessing
+            );
         } else {
             this.drawFocusRing(forge.x, forge.y, 44 * pulse, PALETTE.goldMustard);
             this.activeContext = this.buildForgeContext(runState, turrets);
@@ -233,15 +249,20 @@ export class InteractionSystem {
                 },
             });
         } else {
+            const ocCost = slot.getOverclockCost();
             actions.push({
-                id: 'max-turret',
-                label: t('common.maxLevel'),
-                cost: 0,
-                hotkey: '-',
-                accent: 'slate',
-                canAfford: false,
-                disabledReason: t('common.maxTag'),
-                execute: () => {},
+                id: 'overclock-turret',
+                label: t('interact.overclockTower', { oc: slot.overclockLevel + 1 }),
+                cost: ocCost,
+                hotkey: 'E',
+                accent: 'gold',
+                canAfford: runState.gold >= ocCost,
+                execute: () => {
+                    if (runState.spendGold(ocCost)) {
+                        slot.overclock(runState.structureHpMult);
+                        this.sound.play('build');
+                    }
+                },
             });
         }
 
@@ -283,8 +304,11 @@ export class InteractionSystem {
         });
 
         return {
-            key: `${loc}-turret-built-${slot.id}-lv${slot.level}-hp${Math.ceil(slot.hp)}-${runState.gold}`,
-            title: t('interact.turretTitle', { name: t(cfg.nameKey), lv: slot.level }),
+            key: `${loc}-turret-built-${slot.id}-lv${slot.level}-oc${slot.overclockLevel}-hp${Math.ceil(slot.hp)}-${runState.gold}`,
+            title:
+                slot.overclockLevel > 0
+                    ? t('interact.turretOverclockTitle', { name: t(cfg.nameKey), oc: slot.overclockLevel })
+                    : t('interact.turretTitle', { name: t(cfg.nameKey), lv: slot.level }),
             subtitle: t('interact.turretSub', { hp: Math.ceil(slot.hp), maxHp: slot.maxHp, desc: t(cfg.descKey) }),
             actions,
         };
@@ -366,6 +390,132 @@ export class InteractionSystem {
                     },
                 },
             ],
+        };
+    }
+
+    private buildCitadelContext(
+        citadel: CitadelCore,
+        runState: RunState,
+        walls: WallSegment[],
+        turrets: TurretSlot[],
+        barricades: OutpostBarricade[],
+        onBuyBlessing: () => void
+    ): InteractionContext {
+        const loc = I18nManager.getInstance().getLocale();
+        const actions: InteractionAction[] = [];
+
+        // 1. Buy a 3-choice Blessing card draw
+        const blessingCost = runState.getCitadelBlessingCost();
+        actions.push({
+            id: 'citadel-blessing',
+            label: t('interact.buyBlessing'),
+            cost: blessingCost,
+            hotkey: '1',
+            accent: 'gold',
+            canAfford: runState.gold >= blessingCost,
+            execute: () => {
+                if (runState.spendGold(blessingCost)) {
+                    runState.citadelBlessingsBought += 1;
+                    this.sound.play('levelup');
+                    onBuyBlessing();
+                }
+            },
+        });
+
+        // 2. Infinite Hero Tempering (+18% Hero DMG & +15 Max HP)
+        const temperCost = runState.getCitadelHeroTemperCost();
+        actions.push({
+            id: 'citadel-temper-hero',
+            label: t('interact.temperHero', { tier: runState.citadelHeroTemperLevel + 1 }),
+            cost: temperCost,
+            hotkey: '2',
+            accent: 'sage',
+            canAfford: runState.gold >= temperCost,
+            execute: () => {
+                if (runState.spendGold(temperCost)) {
+                    runState.citadelHeroTemperLevel += 1;
+                    runState.heroDamageMult += 0.18;
+                    runState.heroMaxHpBonus += 15;
+                    this.sound.play('build');
+                }
+            },
+        });
+
+        // 3. Bastion Overhaul (Heal Citadel +25% & repair/rebuild all damaged walls, turrets & built barricades)
+        const citadelMissing = Math.max(0, citadel.maxHp - citadel.hp);
+        const citadelHealAmt = Math.min(citadelMissing, Math.round(citadel.maxHp * 0.25));
+        let repairPoints = citadelHealAmt;
+        let damagedCount = citadelHealAmt > 0 ? 1 : 0;
+        for (const w of walls) {
+            if (w.hp < w.maxHp) {
+                repairPoints += w.maxHp - w.hp;
+                damagedCount += 1;
+            }
+        }
+        for (const tSlot of turrets) {
+            if (tSlot.turretType && tSlot.hp < tSlot.maxHp) {
+                repairPoints += tSlot.maxHp - tSlot.hp;
+                damagedCount += 1;
+            }
+        }
+        for (const b of barricades) {
+            if (b.built && b.hp < b.maxHp) {
+                repairPoints += b.maxHp - b.hp;
+                damagedCount += 1;
+            }
+        }
+        const needsRepair = damagedCount > 0;
+        const overhaulCost = needsRepair ? Math.max(35, Math.ceil(repairPoints / 100) * 10) : 0;
+        actions.push({
+            id: 'citadel-overhaul',
+            label: t('interact.emergencyRepair'),
+            cost: overhaulCost,
+            hotkey: '3',
+            accent: 'frost',
+            canAfford: needsRepair && runState.gold >= overhaulCost,
+            disabledReason: needsRepair ? undefined : t('interact.allIntactTag'),
+            execute: () => {
+                if (!needsRepair || !runState.spendGold(overhaulCost)) return;
+                if (citadelHealAmt > 0) citadel.heal(citadelHealAmt);
+                for (const w of walls) {
+                    if (w.hp < w.maxHp) w.repairFull();
+                }
+                for (const tSlot of turrets) {
+                    if (tSlot.turretType && tSlot.hp < tSlot.maxHp) tSlot.repairFull();
+                }
+                for (const b of barricades) {
+                    if (b.built && b.hp < b.maxHp) b.repairFull();
+                }
+                this.sound.play('repair');
+            },
+        });
+
+        // 4. War Drum Overdrive (+40% Hero & Tower attack speed for 18s)
+        const overdriveCost = runState.getOverdriveCost();
+        const overdriveActive = runState.overdriveTimer > 0;
+        const overdriveSec = Math.ceil(runState.overdriveTimer);
+        actions.push({
+            id: 'citadel-overdrive',
+            label: t('interact.warDrumOverdrive'),
+            cost: overdriveActive ? 0 : overdriveCost,
+            hotkey: '4',
+            accent: 'coral',
+            canAfford: !overdriveActive && runState.gold >= overdriveCost,
+            disabledReason: overdriveActive ? t('interact.overdriveActiveTag', { sec: overdriveSec }) : undefined,
+            execute: () => {
+                if (runState.overdriveTimer > 0) return;
+                if (runState.spendGold(overdriveCost)) {
+                    runState.overdriveTimer = 18;
+                    this.sound.play('levelup');
+                }
+            },
+        });
+
+        return {
+            key: `${loc}-citadel-hp${Math.ceil(citadel.hp)}-b${runState.citadelBlessingsBought}-ht${runState.citadelHeroTemperLevel}-rep${overhaulCost}-od${overdriveSec}-${runState.gold}`,
+            title: t('interact.citadelTitle'),
+            subtitle: t('interact.citadelSub', { hp: Math.ceil(citadel.hp), maxHp: citadel.maxHp }),
+            actions,
         };
     }
 

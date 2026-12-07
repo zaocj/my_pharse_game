@@ -207,9 +207,10 @@ export class CombatSystem {
             const angle = Phaser.Math.Angle.Between(slot.x, slot.y, target.x, target.y);
             slot.setAimAngle(angle);
             slot.recoil();
-            slot.fireCooldown = stats.fireInterval / runState.turretFireRateMult;
+            const effectiveRate = runState.getEffectiveTurretFireRateMult() * slot.getEffectiveFireRateMult();
+            slot.fireCooldown = Math.max(0.12, stats.fireInterval / effectiveRate);
 
-            const baseDmg = stats.damage * runState.turretDamageMult;
+            const baseDmg = stats.damage * runState.getEffectiveTurretDamageMult() * slot.getEffectiveDamageMult();
             const mx = slot.x + Math.cos(angle) * 18;
             const my = slot.y + Math.sin(angle) * 18;
 

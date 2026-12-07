@@ -97,6 +97,12 @@ html, body {
     color: #8A5D0A;
 }
 
+.bb-pill-overdrive {
+    background: linear-gradient(180deg, rgba(225, 112, 85, 0.22) 0%, var(--paper-card) 100%);
+    border-color: var(--coral);
+    color: #A93F27;
+}
+
 .bb-dot {
     width: 10px;
     height: 10px;

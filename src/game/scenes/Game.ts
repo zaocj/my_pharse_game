@@ -201,6 +201,7 @@ export class Game extends Scene {
         // Strict delta-based frame-rate independence (60Hz / 144Hz / 240Hz identical speed)
         const dt = Math.min(delta, 50) / 1000;
 
+        this.runState.tickTimers(dt);
         this.updateLoneHeroState();
         this.hero.update(dt, this.runState, this.cursors, this.wasd, this.walls);
 
@@ -245,10 +246,12 @@ export class Game extends Scene {
             dt,
             this.hero,
             this.runState,
+            this.citadel,
             this.forge,
             this.turrets,
             this.walls,
-            this.barricades
+            this.barricades,
+            () => this.queueLevelUp()
         );
         this.overlay.updateContextPanel(ctx);
 
@@ -817,6 +820,9 @@ export class Game extends Scene {
             case 'lone_hero':
                 this.runState.hasLoneHero = true;
                 this.updateLoneHeroState();
+                break;
+            case 'golden_bastion':
+                this.runState.hasGoldenBastion = true;
                 break;
         }
 

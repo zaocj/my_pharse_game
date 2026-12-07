@@ -598,10 +598,21 @@ html, body {
     border-color: var(--slate-dark);
 }
 
-.bb-choice-sage { border-top: 5px solid var(--sage); }
-.bb-choice-frost { border-top: 5px solid var(--frost); }
-.bb-choice-gold { border-top: 5px solid var(--gold); }
-.bb-choice-coral { border-top: 5px solid var(--coral); }
+.bb-rarity-common {
+    border-top: 5px solid #9AA5B1;
+}
+.bb-rarity-rare {
+    border-top: 5px solid #5B9BD5;
+    background: linear-gradient(180deg, rgba(116, 185, 255, 0.08) 0%, var(--paper-bg) 48%);
+}
+.bb-rarity-epic {
+    border-top: 5px solid #8E7CC3;
+    background: linear-gradient(180deg, rgba(142, 124, 195, 0.1) 0%, var(--paper-bg) 48%);
+}
+.bb-rarity-exquisite {
+    border-top: 5px solid #D69E2E;
+    background: linear-gradient(180deg, rgba(253, 203, 110, 0.16) 0%, var(--paper-bg) 52%);
+}
 
 .bb-choice-top {
     display: flex;
@@ -609,10 +620,47 @@ html, body {
     align-items: center;
 }
 
-.bb-choice-tag {
-    font-size: 10px;
+.bb-rarity-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
+    padding: 3px 9px;
+    border-radius: 99px;
+}
+.bb-rarity-pill-common {
+    background: #E8E5DE;
+    color: #57606F;
+}
+.bb-rarity-pill-rare {
+    background: rgba(116, 185, 255, 0.25);
+    color: #2B6CB0;
+}
+.bb-rarity-pill-epic {
+    background: rgba(142, 124, 195, 0.22);
+    color: #5B468F;
+}
+.bb-rarity-pill-exquisite {
+    background: rgba(253, 203, 110, 0.36);
+    color: #9A6B12;
+}
+
+.bb-choice-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.bb-tag-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--paper-card);
+    border: 1px solid #DCD6C9;
     color: var(--slate-mid);
 }
 

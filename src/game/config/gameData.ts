@@ -195,91 +195,107 @@ export const DISCOVERY_ENEMY_TIPS: Partial<Record<EnemyType, TranslationKey>> = 
     colossus: 'enemy.colossus.tip',
 };
 
+export type CardRarity = 'common' | 'rare' | 'epic' | 'exquisite';
+
+export const CARD_RARITY_WEIGHTS: Record<CardRarity, number> = {
+    common: 40,
+    rare: 32,
+    epic: 20,
+    exquisite: 12,
+};
+
 export interface LevelUpCard {
     id: string;
+    rarity: CardRarity;
     titleKey: TranslationKey;
-    tagKey: TranslationKey;
+    tagKeys: [TranslationKey, TranslationKey];
     descKey: TranslationKey;
-    accent: 'sage' | 'gold' | 'frost' | 'coral';
 }
 
 export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'rapid_fire',
+        rarity: 'common',
         titleKey: 'card.rapid_fire.title',
-        tagKey: 'card.tag.heroOffense',
+        tagKeys: ['card.tag.hero', 'card.tag.attackSpeed'],
         descKey: 'card.rapid_fire.desc',
-        accent: 'sage',
-    },
-    {
-        id: 'piercing_arrows',
-        titleKey: 'card.piercing_arrows.title',
-        tagKey: 'card.tag.projectile',
-        descKey: 'card.piercing_arrows.desc',
-        accent: 'sage',
-    },
-    {
-        id: 'masonry_mastery',
-        titleKey: 'card.masonry_mastery.title',
-        tagKey: 'card.tag.fortification',
-        descKey: 'card.masonry_mastery.desc',
-        accent: 'frost',
-    },
-    {
-        id: 'magnetic_aura',
-        titleKey: 'card.magnetic_aura.title',
-        tagKey: 'card.tag.economy',
-        descKey: 'card.magnetic_aura.desc',
-        accent: 'gold',
-    },
-    {
-        id: 'sharpshooter',
-        titleKey: 'card.sharpshooter.title',
-        tagKey: 'card.tag.heroOffense',
-        descKey: 'card.sharpshooter.desc',
-        accent: 'coral',
-    },
-    {
-        id: 'tower_craft',
-        titleKey: 'card.tower_craft.title',
-        tagKey: 'card.tag.turrets',
-        descKey: 'card.tower_craft.desc',
-        accent: 'frost',
     },
     {
         id: 'swift_stride',
+        rarity: 'common',
         titleKey: 'card.swift_stride.title',
-        tagKey: 'card.tag.mobility',
+        tagKeys: ['card.tag.hero', 'card.tag.moveSpeed'],
         descKey: 'card.swift_stride.desc',
-        accent: 'sage',
+    },
+    {
+        id: 'magnetic_aura',
+        rarity: 'common',
+        titleKey: 'card.magnetic_aura.title',
+        tagKeys: ['card.tag.economy', 'card.tag.goldPickup'],
+        descKey: 'card.magnetic_aura.desc',
     },
     {
         id: 'war_chest',
+        rarity: 'common',
         titleKey: 'card.war_chest.title',
-        tagKey: 'card.tag.economy',
+        tagKeys: ['card.tag.citadel', 'card.tag.goldRepair'],
         descKey: 'card.war_chest.desc',
-        accent: 'gold',
     },
     {
-        id: 'skyward_volley',
-        titleKey: 'card.skyward_volley.title',
-        tagKey: 'card.tag.antiAir',
-        descKey: 'card.skyward_volley.desc',
-        accent: 'frost',
+        id: 'sharpshooter',
+        rarity: 'rare',
+        titleKey: 'card.sharpshooter.title',
+        tagKeys: ['card.tag.hero', 'card.tag.damageUp'],
+        descKey: 'card.sharpshooter.desc',
     },
     {
         id: 'shrapnel_shells',
+        rarity: 'rare',
         titleKey: 'card.shrapnel_shells.title',
-        tagKey: 'card.tag.artillery',
+        tagKeys: ['card.tag.mortarTower', 'card.tag.damageUp'],
         descKey: 'card.shrapnel_shells.desc',
-        accent: 'coral',
+    },
+    {
+        id: 'skyward_volley',
+        rarity: 'rare',
+        titleKey: 'card.skyward_volley.title',
+        tagKeys: ['card.tag.archerAndHero', 'card.tag.antiAirDmg'],
+        descKey: 'card.skyward_volley.desc',
+    },
+    {
+        id: 'masonry_mastery',
+        rarity: 'rare',
+        titleKey: 'card.masonry_mastery.title',
+        tagKeys: ['card.tag.fortress', 'card.tag.fortifyHp'],
+        descKey: 'card.masonry_mastery.desc',
     },
     {
         id: 'armor_piercer',
+        rarity: 'epic',
         titleKey: 'card.armor_piercer.title',
-        tagKey: 'card.tag.antiShield',
+        tagKeys: ['card.tag.hero', 'card.tag.shieldBreak'],
         descKey: 'card.armor_piercer.desc',
-        accent: 'gold',
+    },
+    {
+        id: 'tower_craft',
+        rarity: 'epic',
+        titleKey: 'card.tower_craft.title',
+        tagKeys: ['card.tag.allTowers', 'card.tag.damageAndSpeed'],
+        descKey: 'card.tower_craft.desc',
+    },
+    {
+        id: 'piercing_arrows',
+        rarity: 'exquisite',
+        titleKey: 'card.piercing_arrows.title',
+        tagKeys: ['card.tag.hero', 'card.tag.pierce'],
+        descKey: 'card.piercing_arrows.desc',
+    },
+    {
+        id: 'royal_arsenal',
+        rarity: 'exquisite',
+        titleKey: 'card.royal_arsenal.title',
+        tagKeys: ['card.tag.allTowers', 'card.tag.damageUp'],
+        descKey: 'card.royal_arsenal.desc',
     },
 ];
 

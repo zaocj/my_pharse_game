@@ -402,12 +402,15 @@ export class DomOverlay {
                             ${cards
                                 .map(
                                     (c, idx) => `
-                                <button class="bb-choice-card bb-choice-${c.accent}" data-choice="${idx}">
+                                <button class="bb-choice-card bb-rarity-${c.rarity}" data-choice="${idx}">
                                     <div class="bb-choice-top">
-                                        <span class="bb-choice-tag">${t(c.tagKey)}</span>
+                                        <span class="bb-rarity-pill bb-rarity-pill-${c.rarity}">${t(`card.rarity.${c.rarity}`)}</span>
                                         <span class="bb-key-cap">${idx + 1}</span>
                                     </div>
                                     <div class="bb-choice-title">${t(c.titleKey)}</div>
+                                    <div class="bb-choice-tags">
+                                        ${c.tagKeys.map((tk) => `<span class="bb-tag-chip">${t(tk)}</span>`).join('')}
+                                    </div>
                                     <div class="bb-choice-desc">${t(c.descKey)}</div>
                                 </button>
                             `

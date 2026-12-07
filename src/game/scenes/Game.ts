@@ -1,6 +1,6 @@
 import Phaser, { Scene } from 'phaser';
 import { ALL_FRONTS, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
-import { DISCOVERY_ENEMY_TIPS, LEVEL_UP_CARDS, LevelUpCard } from '../config/gameData';
+import { CARD_RARITY_WEIGHTS, DISCOVERY_ENEMY_TIPS, LEVEL_UP_CARDS, LevelUpCard } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Enemy } from '../entities/Enemy';
@@ -522,13 +522,9 @@ export class Game extends Scene {
             }
         });
 
-        // R key: dismantle nearby built turret first; otherwise trigger early Next Wave during intermission
+        // R key: trigger early Next Wave during intermission
         kb.on('keydown-R', () => {
             if (this.isPausedOrOver()) return;
-            if (this.interaction.triggerHotkey('dismantle')) {
-                this.syncHud();
-                return;
-            }
             if (!this.waves.isWaveActive) {
                 this.handleEarlyNextWave();
             }
@@ -624,10 +620,25 @@ export class Game extends Scene {
         this.tweens.pauseAll();
         this.hero.onPointerUp();
 
-        // Pick 3 distinct cards from LEVEL_UP_CARDS
+        // Weighted draw of 3 distinct cards according to 4-tier rarity weights
         const pool = [...LEVEL_UP_CARDS];
-        Phaser.Utils.Array.Shuffle(pool);
-        this.currentLevelUpChoices = pool.slice(0, 3);
+        const picked: LevelUpCard[] = [];
+        while (picked.length < 3 && pool.length > 0) {
+            let totalWeight = 0;
+            for (const c of pool) totalWeight += CARD_RARITY_WEIGHTS[c.rarity];
+            let roll = Math.random() * totalWeight;
+            let chosenIdx = pool.length - 1;
+            for (let i = 0; i < pool.length; i++) {
+                roll -= CARD_RARITY_WEIGHTS[pool[i].rarity];
+                if (roll <= 0) {
+                    chosenIdx = i;
+                    break;
+                }
+            }
+            picked.push(pool[chosenIdx]);
+            pool.splice(chosenIdx, 1);
+        }
+        this.currentLevelUpChoices = picked;
 
         this.syncHud();
         this.overlay.showLevelUpModal(this.runState.level, this.currentLevelUpChoices, (card) => {
@@ -680,6 +691,10 @@ export class Game extends Scene {
                 break;
             case 'armor_piercer':
                 this.runState.heroShieldIgnore = Math.min(1, this.runState.heroShieldIgnore + 0.5);
+                break;
+            case 'royal_arsenal':
+                this.runState.turretDamageMult *= 1.3;
+                this.runState.heroDamageMult *= 1.2;
                 break;
         }
 

@@ -97,8 +97,12 @@ export class Enemy {
         this.hp = this.maxHp;
         this.damage = Math.round(cfg.damage * waveDmgScale * (isElite && !this.isBoss ? 1.45 : 1));
         this.baseSpeed = cfg.speed * (isElite && !this.isBoss ? 0.94 : 1);
-        this.goldReward = Math.round(cfg.goldReward * (isElite && !this.isBoss ? 2.4 : 1));
-        this.xpReward = Math.round(cfg.xpReward * (isElite && !this.isBoss ? 2.3 : 1));
+        const waveGoldScale = 1 + Math.max(0, waveNumber - 1) * BALANCE.goldRewardPerWave;
+        // Boss summons drop no gold and half XP, so stalling a Boss to farm its summons doesn't pay
+        const summonGoldMult = isSummon ? 0 : 1;
+        const summonXpMult = isSummon ? 0.5 : 1;
+        this.goldReward = Math.round(cfg.goldReward * (isElite && !this.isBoss ? 2.4 : 1) * waveGoldScale * summonGoldMult);
+        this.xpReward = Math.round(cfg.xpReward * (isElite && !this.isBoss ? 2.3 : 1) * summonXpMult);
 
         const depth = this.isFlying ? 37 : this.isBoss ? 33 : isElite ? 31 : 28;
         this.container = scene.add.container(x, y).setDepth(depth);

@@ -116,7 +116,6 @@ export const en = {
     'interact.heavyCrossbow': 'Heavy Crossbow',
     'interact.heavyCrossbowEquipped': 'Heavy Crossbow (Equipped)',
     'interact.towerDmg': 'All Towers +25% DMG (T{tier})',
-    'interact.expandTurretSlot': 'Expand Turret Slot',
     'interact.citadelTitle': 'Citadel Command Core',
     'interact.citadelSub': 'Core {hp}/{maxHp} • Spend gold on blessings, hero power & overdrive',
     'interact.buyBlessing': 'Buy Blessing (3-Choice)',
@@ -155,7 +154,7 @@ export const en = {
     'card.rarity.common': 'Common',
     'card.rarity.rare': 'Rare',
     'card.rarity.epic': 'Epic',
-    'card.rarity.exquisite': 'Exquisite',
+    'card.rarity.legendary': 'Legendary',
     'card.tag.hero': 'Hero',
     'card.tag.frostTower': 'Frost Tower',
     'card.tag.archerTower': 'Archer Tower',
@@ -282,6 +281,26 @@ export const en = {
     'gameover.upgradeTalents': 'UPGRADE PERMANENT TALENTS',
     'gameover.mainMenu': 'MAIN MENU',
     'gameover.playAgain': 'PLAY AGAIN',
+    // Run goal, chapters & victory
+    'hud.waveGoalTitle': 'WAVE {wave} / {goal}',
+    'hud.waveNextGoalTitle': 'NEXT: WAVE {wave} / {goal}',
+    'hud.chapterBadge': 'CHAPTER {chapter} CLEAR',
+    'hud.chapterReward': '+{gold} Gold bonus. Keep holding the line!',
+    'victory.badge': 'BASTION HELD',
+    'victory.title': 'Victory! You survived {goal} waves',
+    'victory.bonus': 'VICTORY BONUS',
+    'victory.continue': 'Continue (Endless)',
+
+    // New permanent talents
+    'meta.extraSlot.name': 'Forward Plans',
+    'meta.extraSlot.desc': 'Start each run with extra gate tower slots already unlocked.',
+    'meta.extraSlot.effect': '+{val} unlocked slot(s)',
+    'meta.heroVitality.name': 'Iron Constitution',
+    'meta.heroVitality.desc': 'Permanently raises Hero max HP.',
+    'meta.heroVitality.effect': '+{val} Hero HP',
+    'meta.scholar.name': 'War College',
+    'meta.scholar.desc': 'Gain more XP from every gem.',
+    'meta.scholar.effect': '+{val}% XP',
 } as const;
 
 export type TranslationKey = keyof typeof en;

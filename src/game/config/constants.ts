@@ -169,14 +169,32 @@ export const BALANCE = {
     slotUnlockBaseCost: 55,
 
     baseStartingGold: 110,
-    baseXpToLevel: 45,
-    xpLevelScale: 1.35,
+    /** XP needed for Lv.1 -> Lv.2. Each further level needs `xpPerLevel` more (linear, not exponential,
+     *  so early levels don't come every few seconds and late waves still grant roughly one level each). */
+    baseXpToLevel: 70,
+    xpPerLevel: 40,
 
     waveIntermissionSeconds: 14,
     waveWarningPostStartSeconds: 3.0,
     earlyWaveBonusBase: 18,
     twoSidedSpawnDelayMult: 1.25,
     proximityRadius: 68,
+
+    /** Citadel "Temper Hero" and Forge "All Tower DMG" each stop at this many tiers; price grows x1.6 per tier */
+    globalUpgradeMaxTier: 5,
+    globalUpgradeCostGrowth: 1.6,
+    temperHeroBaseCost: 80,
+    forgeTowerDmgBaseCost: 75,
+    /** Enemy gold drops grow +3% per wave so the economy keeps pace with enemy HP */
+    goldRewardPerWave: 0.03,
+
+    /** Clearing this wave wins the run (the player may continue in endless mode) */
+    victoryWave: 15,
+    victoryBankBonus: 150,
+    /** Every Nth wave (the Boss wave) closes a chapter and pays a gold bonus */
+    chapterWaves: 5,
+    chapterGoldBase: 50,
+    chapterGoldPerChapter: 25,
 
     bossBaseHp: 1100,
     bossHpPerWave: 260,
@@ -187,5 +205,7 @@ export const BALANCE = {
     bossSlamCooldownSeconds: 6.0,
     bossSummonCooldownSeconds: 9.0,
     bossMaxSummons: 8,
+    /** Each Boss may summon at most this many times, so it can't be stalled outside the wall as a farm */
+    bossMaxSummonRounds: 4,
     bossEnrageSpeedMult: 1.25,
 } as const;

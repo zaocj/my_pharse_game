@@ -627,7 +627,7 @@ html, body {
     border-top: 5px solid #8E7CC3;
     background: linear-gradient(180deg, rgba(142, 124, 195, 0.1) 0%, var(--paper-bg) 48%);
 }
-.bb-rarity-exquisite {
+.bb-rarity-legendary {
     border-top: 5px solid #D69E2E;
     background: linear-gradient(180deg, rgba(253, 203, 110, 0.16) 0%, var(--paper-bg) 52%);
 }
@@ -745,7 +745,7 @@ html, body {
 .bb-strip-rarity-common { border-left: 3px solid #9AA5B1; }
 .bb-strip-rarity-rare { border-left: 3px solid #5B9BD5; }
 .bb-strip-rarity-epic { border-left: 3px solid #8E7CC3; }
-.bb-strip-rarity-exquisite { border-left: 3px solid #D69E2E; }
+.bb-strip-rarity-legendary { border-left: 3px solid #D69E2E; }
 
 .bb-strip-evo {
     background: rgba(253, 203, 110, 0.34);
@@ -868,7 +868,7 @@ html, body {
 .bb-deck-rarity-common { border-left: 4px solid #9AA5B1; }
 .bb-deck-rarity-rare { border-left: 4px solid #5B9BD5; }
 .bb-deck-rarity-epic { border-left: 4px solid #8E7CC3; }
-.bb-deck-rarity-exquisite { border-left: 4px solid #D69E2E; }
+.bb-deck-rarity-legendary { border-left: 4px solid #D69E2E; }
 
 .bb-deck-head {
     display: flex;
@@ -929,7 +929,7 @@ html, body {
     background: rgba(142, 124, 195, 0.22);
     color: #5B468F;
 }
-.bb-rarity-pill-exquisite {
+.bb-rarity-pill-legendary {
     background: rgba(253, 203, 110, 0.36);
     color: #9A6B12;
 }

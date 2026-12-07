@@ -141,7 +141,7 @@ export class InteractionSystem {
             );
         } else {
             this.drawFocusRing(forge.x, forge.y, 44 * pulse, PALETTE.goldMustard);
-            this.activeContext = this.buildForgeContext(runState, turrets);
+            this.activeContext = this.buildForgeContext(runState);
         }
 
         return this.activeContext;
@@ -448,15 +448,18 @@ export class InteractionSystem {
         });
 
         // 2. Infinite Hero Tempering (+18% Hero DMG & +15 Max HP)
-        const temperCost = runState.getCitadelHeroTemperCost();
+        const temperMaxed = runState.isHeroTemperMaxed();
+        const temperCost = temperMaxed ? 0 : runState.getCitadelHeroTemperCost();
         actions.push({
             id: 'citadel-temper-hero',
-            label: t('interact.temperHero', { tier: runState.citadelHeroTemperLevel + 1 }),
+            label: t('interact.temperHero', { tier: Math.min(runState.citadelHeroTemperLevel + 1, BALANCE.globalUpgradeMaxTier) }),
             cost: temperCost,
             hotkey: '2',
             accent: 'sage',
-            canAfford: runState.gold >= temperCost,
+            canAfford: !temperMaxed && runState.gold >= temperCost,
+            disabledReason: temperMaxed ? t('common.maxTag') : undefined,
             execute: () => {
+                if (runState.isHeroTemperMaxed()) return;
                 if (runState.spendGold(temperCost)) {
                     runState.citadelHeroTemperLevel += 1;
                     runState.heroDamageMult += 0.18;
@@ -535,7 +538,7 @@ export class InteractionSystem {
         };
     }
 
-    private buildForgeContext(runState: RunState, turrets: TurretSlot[]): InteractionContext {
+    private buildForgeContext(runState: RunState): InteractionContext {
         const loc = I18nManager.getInstance().getLocale();
         const actions: InteractionAction[] = [];
 
@@ -577,15 +580,18 @@ export class InteractionSystem {
             },
         });
 
-        const towerDmgCost = runState.getForgeTurretUpgradeCost();
+        const towerDmgMaxed = runState.isForgeTowerDmgMaxed();
+        const towerDmgCost = towerDmgMaxed ? 0 : runState.getForgeTurretUpgradeCost();
         actions.push({
             id: 'forge-tower-dmg',
-            label: t('interact.towerDmg', { tier: runState.forgeTurretDamageLevel + 1 }),
+            label: t('interact.towerDmg', { tier: Math.min(runState.forgeTurretDamageLevel + 1, BALANCE.globalUpgradeMaxTier) }),
             cost: towerDmgCost,
             hotkey: '3',
             accent: 'frost',
-            canAfford: runState.gold >= towerDmgCost,
+            canAfford: !towerDmgMaxed && runState.gold >= towerDmgCost,
+            disabledReason: towerDmgMaxed ? t('common.maxTag') : undefined,
             execute: () => {
+                if (runState.isForgeTowerDmgMaxed()) return;
                 if (runState.spendGold(towerDmgCost)) {
                     runState.forgeTurretDamageLevel += 1;
                     runState.turretDamageMult += 0.25;
@@ -594,25 +600,7 @@ export class InteractionSystem {
             },
         });
 
-        const nextLockedSlot = turrets.find((slot) => !slot.unlocked);
-        if (nextLockedSlot) {
-            const slotCost = runState.getNextSlotUnlockCost();
-            actions.push({
-                id: 'forge-expand-slot',
-                label: t('interact.expandTurretSlot'),
-                cost: slotCost,
-                hotkey: '4',
-                accent: 'gold',
-                canAfford: runState.gold >= slotCost,
-                execute: () => {
-                    if (runState.spendGold(slotCost)) {
-                        runState.unlockedExtraSlotsCount += 1;
-                        nextLockedSlot.unlock();
-                        this.sound.play('build');
-                    }
-                },
-            });
-        }
+        // Turret slots are expanded at the slot itself (walk up to a locked slot), so the player picks where.
 
         return {
             key: `${loc}-forge`,

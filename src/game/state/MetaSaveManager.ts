@@ -6,12 +6,19 @@ export interface MetaSaveData {
     muted: boolean;
     locale: 'en' | 'zh';
     seenEnemies: EnemyType[];
+    /** Number of runs that reached the victory wave */
+    victories: number;
     talents: {
         startingGold: number;
         heroMight: number;
         wallArmor: number;
+        extraSlot: number;
+        heroVitality: number;
+        scholar: number;
     };
 }
+
+type TalentId = keyof MetaSaveData['talents'];
 
 const STORAGE_KEY = 'bastion_and_beyond_save_v1';
 
@@ -21,12 +28,22 @@ const DEFAULT_SAVE: MetaSaveData = {
     muted: false,
     locale: 'en',
     seenEnemies: [],
+    victories: 0,
     talents: {
         startingGold: 0,
         heroMight: 0,
         wallArmor: 0,
+        extraSlot: 0,
+        heroVitality: 0,
+        scholar: 0,
     },
 };
+
+function clampTalent(id: TalentId, raw: unknown): number {
+    const max = META_UPGRADES.find((u) => u.id === id)?.maxLevel ?? 0;
+    const n = typeof raw === 'number' && Number.isFinite(raw) ? Math.floor(raw) : 0;
+    return Math.max(0, Math.min(max, n));
+}
 
 export class MetaSaveManager {
     private static instance: MetaSaveManager | null = null;
@@ -56,10 +73,14 @@ export class MetaSaveManager {
                 seenEnemies: Array.isArray(parsed.seenEnemies)
                     ? parsed.seenEnemies.filter((v): v is EnemyType => typeof v === 'string')
                     : [],
+                victories: typeof parsed.victories === 'number' ? Math.max(0, Math.floor(parsed.victories)) : 0,
                 talents: {
-                    startingGold: Math.max(0, Math.min(5, Math.floor(parsed.talents?.startingGold ?? 0))),
-                    heroMight: Math.max(0, Math.min(5, Math.floor(parsed.talents?.heroMight ?? 0))),
-                    wallArmor: Math.max(0, Math.min(5, Math.floor(parsed.talents?.wallArmor ?? 0))),
+                    startingGold: clampTalent('startingGold', parsed.talents?.startingGold),
+                    heroMight: clampTalent('heroMight', parsed.talents?.heroMight),
+                    wallArmor: clampTalent('wallArmor', parsed.talents?.wallArmor),
+                    extraSlot: clampTalent('extraSlot', parsed.talents?.extraSlot),
+                    heroVitality: clampTalent('heroVitality', parsed.talents?.heroVitality),
+                    scholar: clampTalent('scholar', parsed.talents?.scholar),
                 },
             };
         } catch {
@@ -82,6 +103,7 @@ export class MetaSaveManager {
             muted: this.data.muted,
             locale: this.data.locale,
             seenEnemies: [...this.data.seenEnemies],
+            victories: this.data.victories,
             talents: { ...this.data.talents },
         };
     }
@@ -116,18 +138,38 @@ export class MetaSaveManager {
         this.persist();
     }
 
-    public recordRunResult(waveReached: number, runGoldEarned: number): { isNewBest: boolean; bankedAdded: number } {
+    /** Banked-gold reward for a run's totals (before subtracting anything already paid out mid-run). */
+    public static runBankReward(waveReached: number, runGoldEarned: number): number {
+        return Math.max(15, Math.floor(runGoldEarned * 0.45) + waveReached * 10);
+    }
+
+    /**
+     * Settles a run into the bank. `alreadyBanked` is what this run already paid out at an earlier
+     * settlement (victory, then continuing in endless mode), so the same gold is never banked twice.
+     */
+    public recordRunResult(
+        waveReached: number,
+        runGoldEarned: number,
+        alreadyBanked = 0
+    ): { isNewBest: boolean; bankedAdded: number } {
         const isNewBest = waveReached > this.data.bestWave;
         if (isNewBest) {
             this.data.bestWave = waveReached;
         }
-        const bankedAdded = Math.max(15, Math.floor(runGoldEarned * 0.45) + waveReached * 10);
+        const bankedAdded = Math.max(0, MetaSaveManager.runBankReward(waveReached, runGoldEarned) - alreadyBanked);
         this.data.bankedGold += bankedAdded;
         this.persist();
         return { isNewBest, bankedAdded };
     }
 
-    public getUpgradeCost(id: keyof MetaSaveData['talents']): number {
+    /** Records a victory and pays the flat victory bonus into the bank. */
+    public recordVictory(bonus: number): void {
+        this.data.victories += 1;
+        this.data.bankedGold += bonus;
+        this.persist();
+    }
+
+    public getUpgradeCost(id: TalentId): number {
         const def = META_UPGRADES.find((u) => u.id === id);
         if (!def) return 9999;
         const level = this.data.talents[id];
@@ -135,7 +177,7 @@ export class MetaSaveManager {
         return def.baseCost + level * def.costStep;
     }
 
-    public purchaseUpgrade(id: keyof MetaSaveData['talents']): boolean {
+    public purchaseUpgrade(id: TalentId): boolean {
         const def = META_UPGRADES.find((u) => u.id === id);
         if (!def) return false;
         const level = this.data.talents[id];

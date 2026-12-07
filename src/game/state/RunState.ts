@@ -1,7 +1,9 @@
 import { BALANCE } from '../config/constants';
 import {
     CARD_EVOLUTIONS,
+    CARD_RARITY_ORDER,
     CARD_RARITY_WEIGHTS,
+    CardRarity,
     CardEvolutionDef,
     EvolutionId,
     LEVEL_UP_CARDS,
@@ -32,6 +34,7 @@ export class RunState {
 
     // Economy & defense modifiers
     public pickupRadiusMult: number;
+    public xpGainMult: number;
     public goldGainMult: number;
     public turretDamageMult: number;
     public turretFireRateMult: number;
@@ -89,9 +92,10 @@ export class RunState {
         this.heroSpeedMult = 1;
         this.heroBonusRange = 0;
         this.heroPierce = 0;
-        this.heroMaxHpBonus = 0;
+        this.heroMaxHpBonus = meta.talents.heroVitality * 15;
 
         this.pickupRadiusMult = 1;
+        this.xpGainMult = 1 + meta.talents.scholar * 0.06;
         this.goldGainMult = 1;
         this.turretDamageMult = 1;
         this.turretFireRateMult = 1;
@@ -141,16 +145,22 @@ export class RunState {
         return true;
     }
 
-    /** Returns true if a level-up was triggered */
-    public addXp(amount: number): boolean {
-        this.xp += amount;
-        if (this.xp >= this.xpToNext) {
+    /** XP required to go from `level` to `level + 1` (linear curve). */
+    public static xpRequiredForLevel(level: number): number {
+        return BALANCE.baseXpToLevel + BALANCE.xpPerLevel * Math.max(0, level - 1);
+    }
+
+    /** Adds XP and returns how many levels were gained (can be more than 1 for a big XP pickup). */
+    public addXp(amount: number): number {
+        this.xp += amount * this.xpGainMult;
+        let gained = 0;
+        while (this.xp >= this.xpToNext) {
             this.xp -= this.xpToNext;
             this.level += 1;
-            this.xpToNext = Math.round(BALANCE.baseXpToLevel * Math.pow(BALANCE.xpLevelScale, this.level - 1));
-            return true;
+            this.xpToNext = RunState.xpRequiredForLevel(this.level);
+            gained += 1;
         }
-        return false;
+        return gained;
     }
 
     // ---------- Card Stacking, Evolutions, Reroll & Banish ----------
@@ -254,33 +264,32 @@ export class RunState {
         const pool = LEVEL_UP_CARDS.filter((c) => this.isCardEligible(c) && !excludeIds.has(c.id));
         const picked: LevelUpCard[] = [];
 
+        const weightedIndex = (weights: number[]): number => {
+            const total = weights.reduce((a, b) => a + b, 0);
+            let roll = rng() * total;
+            for (let i = 0; i < weights.length; i++) {
+                roll -= weights[i];
+                if (roll <= 0) return i;
+            }
+            return weights.length - 1;
+        };
+
         while (picked.length < count && pool.length > 0) {
-            let totalWeight = 0;
-            const weights = pool.map((c) => {
-                let w = CARD_RARITY_WEIGHTS[c.rarity];
-                // Slight affinity boost for towers the player actually built
-                if (c.towerAffinity && builtTurretTypes.has(c.towerAffinity)) {
-                    w *= 1.25;
-                }
-                // Slight boost when this card would complete an evolution
-                if (this.getPendingEvolutionForCard(c.id)) {
-                    w *= 1.45;
-                }
-                totalWeight += w;
+            // Step 1: roll a rarity tier, only among tiers that still have eligible cards
+            const tiers: CardRarity[] = CARD_RARITY_ORDER.filter((r) => pool.some((c) => c.rarity === r));
+            const tier = tiers[weightedIndex(tiers.map((r) => CARD_RARITY_WEIGHTS[r]))];
+
+            // Step 2: pick a card inside that tier; tower affinity & evolution completion only reweight within the tier
+            const tierCards = pool.filter((c) => c.rarity === tier);
+            const cardWeights = tierCards.map((c) => {
+                let w = 1;
+                if (c.towerAffinity && builtTurretTypes.has(c.towerAffinity)) w *= 1.25;
+                if (this.getPendingEvolutionForCard(c.id)) w *= 1.45;
                 return w;
             });
-
-            let roll = rng() * totalWeight;
-            let chosenIdx = pool.length - 1;
-            for (let i = 0; i < pool.length; i++) {
-                roll -= weights[i];
-                if (roll <= 0) {
-                    chosenIdx = i;
-                    break;
-                }
-            }
-            picked.push(pool[chosenIdx]);
-            pool.splice(chosenIdx, 1);
+            const card = tierCards[weightedIndex(cardWeights)];
+            picked.push(card);
+            pool.splice(pool.indexOf(card), 1);
         }
 
         // Never soft-lock if all cards are maxed/banished on extreme endless waves
@@ -341,8 +350,17 @@ export class RunState {
         return 140 + this.citadelBlessingsBought * 80;
     }
 
+    /** Price of tier `tier` (0-based) of a capped global upgrade, rounded to 5g. */
+    public static globalUpgradeCost(baseCost: number, tier: number): number {
+        return Math.round((baseCost * Math.pow(BALANCE.globalUpgradeCostGrowth, tier)) / 5) * 5;
+    }
+
+    public isHeroTemperMaxed(): boolean {
+        return this.citadelHeroTemperLevel >= BALANCE.globalUpgradeMaxTier;
+    }
+
     public getCitadelHeroTemperCost(): number {
-        return 80 + this.citadelHeroTemperLevel * 60;
+        return RunState.globalUpgradeCost(BALANCE.temperHeroBaseCost, this.citadelHeroTemperLevel);
     }
 
     public getOverdriveCost(): number {
@@ -408,8 +426,12 @@ export class RunState {
         return BALANCE.slotUnlockBaseCost + this.unlockedExtraSlotsCount * 25;
     }
 
+    public isForgeTowerDmgMaxed(): boolean {
+        return this.forgeTurretDamageLevel >= BALANCE.globalUpgradeMaxTier;
+    }
+
     public getForgeTurretUpgradeCost(): number {
-        return 75 + this.forgeTurretDamageLevel * 60;
+        return RunState.globalUpgradeCost(BALANCE.forgeTowerDmgBaseCost, this.forgeTurretDamageLevel);
     }
 
     public isWeaponUnlocked(form: WeaponForm): boolean {

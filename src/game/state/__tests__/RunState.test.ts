@@ -11,10 +11,14 @@ function makeMeta(): MetaSaveData {
         muted: false,
         locale: 'en',
         seenEnemies: [],
+        victories: 0,
         talents: {
             startingGold: 0,
             heroMight: 0,
             wallArmor: 0,
+            extraSlot: 0,
+            heroVitality: 0,
+            scholar: 0,
         },
     };
 }
@@ -206,7 +210,7 @@ describe('RunState roguelite card pool, evolutions, reroll/banish & Lone Hero', 
 
         expect(rs.getCitadelHeroTemperCost()).toBe(80);
         rs.citadelHeroTemperLevel = 3;
-        expect(rs.getCitadelHeroTemperCost()).toBe(260);
+        expect(rs.getCitadelHeroTemperCost()).toBe(330);
 
         // War Drum Overdrive (+40% attack speed for hero & turrets) and dt decay
         expect(rs.getOverdriveSpeedMult()).toBe(1);

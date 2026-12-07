@@ -1,6 +1,6 @@
 import Phaser, { Scene } from 'phaser';
-import { ALL_FRONTS, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
-import { DISCOVERY_ENEMY_TIPS, LevelUpCard, TurretType } from '../config/gameData';
+import { ALL_FRONTS, BALANCE, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
+import { DISCOVERY_ENEMY_TIPS, LevelUpCard, META_EXTRA_SLOT_ORDER, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Enemy } from '../entities/Enemy';
@@ -64,6 +64,12 @@ export class Game extends Scene {
     private isBuildModalOpen = false;
     private isLevelUpPaused = false;
     private isGameOver = false;
+    private isVictoryPaused = false;
+    private victoryReached = false;
+    private pendingVictory = false;
+    /** Banked gold already paid out at the victory screen, so a later game over doesn't bank it twice */
+    private alreadyBanked = 0;
+    private wasWaveActive = false;
     private pendingLevelUps = 0;
     private levelUpInputUnlockAt = 0;
     private currentLevelUpChoices: LevelUpCard[] = [];
@@ -83,6 +89,11 @@ export class Game extends Scene {
         this.isBuildModalOpen = false;
         this.isLevelUpPaused = false;
         this.isGameOver = false;
+        this.isVictoryPaused = false;
+        this.victoryReached = false;
+        this.pendingVictory = false;
+        this.alreadyBanked = 0;
+        this.wasWaveActive = false;
         this.pendingLevelUps = 0;
         this.levelUpInputUnlockAt = 0;
         this.currentLevelUpChoices = [];
@@ -136,10 +147,11 @@ export class Game extends Scene {
                 );
             }
 
+            // "Forward Plans" talent pre-unlocks extra gate tower slots
+            const talentSlots = META_EXTRA_SLOT_ORDER.slice(0, meta.talents.extraSlot);
             for (const slot of front.turretSlots) {
-                this.turrets.push(
-                    new TurretSlot(this, slot.id, front.side, slot.x, slot.y, slot.initialUnlocked, slot.labelKey)
-                );
+                const unlocked = slot.initialUnlocked || talentSlots.includes(slot.id);
+                this.turrets.push(new TurretSlot(this, slot.id, front.side, slot.x, slot.y, unlocked, slot.labelKey));
             }
 
             for (const bp of front.outposts) {
@@ -214,6 +226,10 @@ export class Game extends Scene {
             this.handleEnemySpawned(enemy);
         });
         this.runState.wave = this.waves.currentWave;
+        if (this.wasWaveActive && !this.waves.isWaveActive) {
+            this.handleWaveCleared(this.waves.currentWave);
+        }
+        this.wasWaveActive = this.waves.isWaveActive;
 
         this.bossController.update(
             dt,
@@ -261,6 +277,13 @@ export class Game extends Scene {
         this.overlay.updateContextPanel(ctx);
 
         this.drawAimIndicator();
+
+        // Show the victory screen once the wave-end vacuum has banked every pickup
+        if (this.pendingVictory && !this.combat.hasLivePickups()) {
+            this.pendingVictory = false;
+            this.triggerVictory();
+            return;
+        }
 
         this.hudSyncAccum += dt;
         if (this.hudSyncAccum >= 0.08) {
@@ -595,7 +618,63 @@ export class Game extends Scene {
     }
 
     private isPausedOrOver(): boolean {
-        return this.isManualPaused || this.isBuildModalOpen || this.isLevelUpPaused || this.isGameOver;
+        return (
+            this.isManualPaused || this.isBuildModalOpen || this.isLevelUpPaused || this.isGameOver || this.isVictoryPaused
+        );
+    }
+
+    private handleWaveCleared(wave: number): void {
+        // Every coin & gem left on the map flies to the hero
+        this.combat.vacuumAllPickups();
+
+        // Every Boss wave closes a chapter
+        if (wave > 0 && wave % BALANCE.chapterWaves === 0) {
+            const chapter = wave / BALANCE.chapterWaves;
+            const gold = BALANCE.chapterGoldBase + BALANCE.chapterGoldPerChapter * chapter;
+            this.runState.addGold(gold, false);
+            this.soundSynth.play('coin');
+            this.overlay.showChapterToast(chapter, gold);
+        }
+
+        if (wave === BALANCE.victoryWave && !this.victoryReached) {
+            this.victoryReached = true;
+            this.pendingVictory = true;
+        }
+        this.syncHud();
+    }
+
+    private triggerVictory(): void {
+        this.isVictoryPaused = true;
+        this.tweens.pauseAll();
+        this.hero.onPointerUp();
+        this.soundSynth.play('levelup');
+
+        const meta = MetaSaveManager.getInstance();
+        meta.recordVictory(BALANCE.victoryBankBonus);
+        const result = meta.recordRunResult(BALANCE.victoryWave, this.runState.totalGoldEarned);
+        this.alreadyBanked = result.bankedAdded;
+
+        this.overlay.updateContextPanel(null);
+        this.overlay.showGameOverModal(
+            {
+                waveReached: BALANCE.victoryWave,
+                kills: this.runState.kills,
+                goldEarned: this.runState.totalGoldEarned,
+                bankedAdded: result.bankedAdded + BALANCE.victoryBankBonus,
+                isNewBest: result.isNewBest,
+                victoryBonus: BALANCE.victoryBankBonus,
+            },
+            () => this.scene.restart(),
+            () => this.scene.start('MainMenu'),
+            () => {
+                // Endless mode: keep playing this run; a later game over banks only what's new
+                this.isVictoryPaused = false;
+                this.overlay.hideModal();
+                this.tweens.resumeAll();
+                this.syncHud();
+                if (this.pendingLevelUps > 0) this.openLevelUpModal();
+            }
+        );
     }
 
     private drawAimIndicator(): void {
@@ -623,7 +702,7 @@ export class Game extends Scene {
     }
 
     private toggleBuildModal(): void {
-        if (this.isGameOver || this.isLevelUpPaused || this.isManualPaused) return;
+        if (this.isGameOver || this.isLevelUpPaused || this.isManualPaused || this.isVictoryPaused) return;
         this.isBuildModalOpen = !this.isBuildModalOpen;
         if (this.isBuildModalOpen) {
             this.updateLoneHeroState();
@@ -637,7 +716,7 @@ export class Game extends Scene {
     }
 
     private toggleManualPause(): void {
-        if (this.isGameOver || this.isLevelUpPaused) return;
+        if (this.isGameOver || this.isLevelUpPaused || this.isVictoryPaused) return;
         if (this.isBuildModalOpen) {
             this.isBuildModalOpen = false;
         }
@@ -659,7 +738,7 @@ export class Game extends Scene {
 
     private queueLevelUp(): void {
         this.pendingLevelUps += 1;
-        if (!this.isLevelUpPaused && !this.isGameOver) {
+        if (!this.isLevelUpPaused && !this.isGameOver && !this.isVictoryPaused) {
             this.openLevelUpModal();
         }
     }
@@ -878,7 +957,11 @@ export class Game extends Scene {
         this.soundSynth.play('gameover');
 
         const waveReached = Math.max(1, this.waves.currentWave);
-        const result = MetaSaveManager.getInstance().recordRunResult(waveReached, this.runState.totalGoldEarned);
+        const result = MetaSaveManager.getInstance().recordRunResult(
+            waveReached,
+            this.runState.totalGoldEarned,
+            this.alreadyBanked
+        );
 
         this.overlay.updateContextPanel(null);
         this.overlay.showGameOverModal(

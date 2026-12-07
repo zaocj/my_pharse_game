@@ -195,14 +195,20 @@ export const DISCOVERY_ENEMY_TIPS: Partial<Record<EnemyType, TranslationKey>> = 
     colossus: 'enemy.colossus.tip',
 };
 
-export type CardRarity = 'common' | 'rare' | 'epic' | 'exquisite';
+export type CardRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
+/**
+ * Chance of each rarity TIER per draw (a tier is rolled first, then a card inside that tier), so the
+ * odds don't depend on how many cards each tier happens to contain. Sums to 100.
+ */
 export const CARD_RARITY_WEIGHTS: Record<CardRarity, number> = {
-    common: 40,
-    rare: 32,
-    epic: 20,
-    exquisite: 12,
+    common: 50,
+    rare: 30,
+    epic: 15,
+    legendary: 5,
 };
+
+export const CARD_RARITY_ORDER: CardRarity[] = ['common', 'rare', 'epic', 'legendary'];
 
 export interface LevelUpCard {
     id: string;
@@ -345,7 +351,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     },
     {
         id: 'piercing_arrows',
-        rarity: 'exquisite',
+        rarity: 'legendary',
         maxStacks: 3,
         titleKey: 'card.piercing_arrows.title',
         tagKeys: ['card.tag.hero', 'card.tag.pierce'],
@@ -353,7 +359,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     },
     {
         id: 'royal_arsenal',
-        rarity: 'exquisite',
+        rarity: 'legendary',
         maxStacks: 3,
         titleKey: 'card.royal_arsenal.title',
         tagKeys: ['card.tag.allTowers', 'card.tag.damageUp'],
@@ -361,7 +367,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     },
     {
         id: 'cluster_shells',
-        rarity: 'exquisite',
+        rarity: 'legendary',
         maxStacks: 1,
         titleKey: 'card.cluster_shells.title',
         tagKeys: ['card.tag.mortarTower', 'card.tag.cluster'],
@@ -370,7 +376,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     },
     {
         id: 'lone_hero',
-        rarity: 'exquisite',
+        rarity: 'legendary',
         maxStacks: 1,
         titleKey: 'card.lone_hero.title',
         tagKeys: ['card.tag.hero', 'card.tag.loneHero'],
@@ -378,7 +384,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     },
     {
         id: 'golden_bastion',
-        rarity: 'exquisite',
+        rarity: 'legendary',
         maxStacks: 1,
         titleKey: 'card.golden_bastion.title',
         tagKeys: ['card.tag.economy', 'card.tag.goldPower'],
@@ -417,7 +423,7 @@ export const CARD_EVOLUTIONS: CardEvolutionDef[] = [
 ];
 
 export interface MetaUpgradeDef {
-    id: 'startingGold' | 'heroMight' | 'wallArmor';
+    id: 'startingGold' | 'heroMight' | 'wallArmor' | 'extraSlot' | 'heroVitality' | 'scholar';
     nameKey: TranslationKey;
     descKey: TranslationKey;
     effectKey: TranslationKey;
@@ -458,4 +464,37 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         baseCost: 55,
         costStep: 50,
     },
+    {
+        id: 'extraSlot',
+        nameKey: 'meta.extraSlot.name',
+        descKey: 'meta.extraSlot.desc',
+        effectKey: 'meta.extraSlot.effect',
+        effectPerLevel: 1,
+        maxLevel: 2,
+        baseCost: 120,
+        costStep: 120,
+    },
+    {
+        id: 'heroVitality',
+        nameKey: 'meta.heroVitality.name',
+        descKey: 'meta.heroVitality.desc',
+        effectKey: 'meta.heroVitality.effect',
+        effectPerLevel: 15,
+        maxLevel: 5,
+        baseCost: 50,
+        costStep: 45,
+    },
+    {
+        id: 'scholar',
+        nameKey: 'meta.scholar.name',
+        descKey: 'meta.scholar.desc',
+        effectKey: 'meta.scholar.effect',
+        effectPerLevel: 6,
+        maxLevel: 5,
+        baseCost: 60,
+        costStep: 50,
+    },
 ];
+
+/** Turret slots pre-unlocked by the "extraSlot" talent, in order (gate-south towers, threatened side first). */
+export const META_EXTRA_SLOT_ORDER: string[] = ['R-slot-s1', 'L-slot-s1'];

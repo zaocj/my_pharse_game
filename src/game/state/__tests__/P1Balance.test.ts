@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../../config/constants';
+import { CARD_RARITY_WEIGHTS, CardRarity, LEVEL_UP_CARDS } from '../../config/gameData';
+import { MetaSaveData, MetaSaveManager } from '../MetaSaveManager';
+import { RunState } from '../RunState';
+
+function makeMeta(): MetaSaveData {
+    return {
+        bestWave: 0,
+        bankedGold: 0,
+        muted: false,
+        locale: 'en',
+        seenEnemies: [],
+        victories: 0,
+        talents: { startingGold: 0, heroMight: 0, wallArmor: 0, extraSlot: 0, heroVitality: 0, scholar: 0 },
+    };
+}
+
+/** Deterministic PRNG so the distribution test is stable */
+function mulberry32(seed: number): () => number {
+    return () => {
+        seed |= 0;
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+describe('P1: linear XP curve', () => {
+    it('needs 70 XP for Lv.2 and 40 more per level after that', () => {
+        expect(RunState.xpRequiredForLevel(1)).toBe(70);
+        expect(RunState.xpRequiredForLevel(2)).toBe(110);
+        expect(RunState.xpRequiredForLevel(10)).toBe(70 + 40 * 9);
+    });
+
+    it('grants several levels from one big XP gain instead of only one', () => {
+        const rs = new RunState(makeMeta());
+        const gained = rs.addXp(70 + 110 + 5);
+        expect(gained).toBe(2);
+        expect(rs.level).toBe(3);
+        expect(rs.xp).toBe(5);
+        expect(rs.xpToNext).toBe(150);
+    });
+
+    it('applies the War College talent to XP gains', () => {
+        const meta = makeMeta();
+        meta.talents.scholar = 5;
+        const rs = new RunState(meta);
+        rs.addXp(50);
+        expect(rs.xp).toBeCloseTo(65);
+    });
+});
+
+describe('P1: rarity rolled per tier', () => {
+    it('matches the tier weights regardless of how many cards a tier has', () => {
+        const rs = new RunState(makeMeta());
+        const rng = mulberry32(42);
+        const counts: Record<CardRarity, number> = { common: 0, rare: 0, epic: 0, legendary: 0 };
+        const N = 20000;
+        for (let i = 0; i < N; i++) {
+            counts[rs.drawLevelUpChoices(1, new Set(), new Set(), rng)[0].rarity] += 1;
+        }
+        for (const r of Object.keys(counts) as CardRarity[]) {
+            expect(counts[r] / N).toBeCloseTo(CARD_RARITY_WEIGHTS[r] / 100, 1);
+        }
+    });
+
+    it('falls back to other tiers when a tier is exhausted', () => {
+        const rs = new RunState(makeMeta());
+        for (const c of LEVEL_UP_CARDS) if (c.rarity === 'common') rs.banishedCardIds.add(c.id);
+        const rng = mulberry32(7);
+        for (let i = 0; i < 200; i++) {
+            expect(rs.drawLevelUpChoices(1, new Set(), new Set(), rng)[0].rarity).not.toBe('common');
+        }
+    });
+});
+
+describe('P1: capped global upgrades', () => {
+    it('prices Temper Hero 80 / 130 / 205 / 330 / 525 and caps at 5 tiers', () => {
+        const rs = new RunState(makeMeta());
+        const prices: number[] = [];
+        for (let i = 0; i < BALANCE.globalUpgradeMaxTier; i++) {
+            rs.citadelHeroTemperLevel = i;
+            prices.push(rs.getCitadelHeroTemperCost());
+        }
+        expect(prices).toEqual([80, 130, 205, 330, 525]);
+        rs.citadelHeroTemperLevel = 5;
+        expect(rs.isHeroTemperMaxed()).toBe(true);
+        rs.forgeTurretDamageLevel = 5;
+        expect(rs.isForgeTowerDmgMaxed()).toBe(true);
+    });
+});
+
+describe('P1: victory then endless never banks the same gold twice', () => {
+    it('subtracts what was already banked at the victory screen', () => {
+        const mgr = MetaSaveManager.getInstance();
+        const before = mgr.getData().bankedGold;
+        const atVictory = mgr.recordRunResult(15, 1000);
+        expect(atVictory.bankedAdded).toBe(MetaSaveManager.runBankReward(15, 1000));
+        const atGameOver = mgr.recordRunResult(18, 1400, atVictory.bankedAdded);
+        expect(atGameOver.bankedAdded).toBe(MetaSaveManager.runBankReward(18, 1400) - atVictory.bankedAdded);
+        expect(mgr.getData().bankedGold - before).toBe(MetaSaveManager.runBankReward(18, 1400));
+    });
+});

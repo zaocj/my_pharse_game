@@ -8,6 +8,8 @@ export class Pickup {
     public x: number;
     public y: number;
     public alive = true;
+    /** Set at wave end: fly to the hero from anywhere on the map, ignoring pickup radius */
+    public forceMagnet = false;
 
     private sprite: Phaser.GameObjects.Image;
     private age = 0;
@@ -57,7 +59,12 @@ export class Pickup {
                 this.alive = false;
                 return true;
             }
-            if (dist < pickupRadius) {
+            if (this.forceMagnet) {
+                // Fast enough to cross the whole map in about half a second
+                const step = Math.min(dist, (700 + dist * 2.2) * dt);
+                this.x += (dx / dist) * step;
+                this.y += (dy / dist) * step;
+            } else if (dist < pickupRadius) {
                 const pullSpeed = 320 + (1 - dist / pickupRadius) * 280;
                 this.x += (dx / dist) * pullSpeed * dt;
                 this.y += (dy / dist) * pullSpeed * dt;

@@ -21,6 +21,7 @@ export class BossController {
     private activeBoss: Enemy | null = null;
     private bossWave = 5;
     private summonTimer: number = BALANCE.bossSummonCooldownSeconds;
+    private summonRoundsUsed = 0;
     private slamTimer: number = BALANCE.bossSlamCooldownSeconds;
     private slamState: 'idle' | 'windup' = 'idle';
     private slamWindupElapsed = 0;
@@ -36,6 +37,7 @@ export class BossController {
         this.activeBoss = boss;
         this.bossWave = waveNumber;
         this.summonTimer = BALANCE.bossSummonCooldownSeconds;
+        this.summonRoundsUsed = 0;
         this.slamTimer = BALANCE.bossSlamCooldownSeconds;
         this.slamState = 'idle';
         this.slamWindupElapsed = 0;
@@ -73,7 +75,7 @@ export class BossController {
 
         // Skill 1: War Drum Summon while outside its own front wall
         const front = FRONTS[boss.side];
-        if (outward(boss.x, front) > 0) {
+        if (outward(boss.x, front) > 0 && this.summonRoundsUsed < BALANCE.bossMaxSummonRounds) {
             this.summonTimer -= dt;
             if (this.summonTimer <= 0) {
                 this.summonTimer = BALANCE.bossSummonCooldownSeconds;
@@ -99,6 +101,7 @@ export class BossController {
                     onSpawnSummon(summon);
                 }
                 if (canSpawn > 0) {
+                    this.summonRoundsUsed += 1;
                     const pan = boss.side === 'left' ? -0.5 : 0.5;
                     this.sound.play('bossHorn', pan);
                     onSpawnShards(boss.x, boss.y, PALETTE.goldMustard, 6);

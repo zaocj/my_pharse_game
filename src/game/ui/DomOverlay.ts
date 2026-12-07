@@ -8,6 +8,7 @@ import {
     LevelUpCard,
     META_UPGRADES,
 } from '../config/gameData';
+import { BALANCE } from '../config/constants';
 import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
@@ -29,6 +30,8 @@ export interface SettlementStats {
     goldEarned: number;
     bankedAdded: number;
     isNewBest: boolean;
+    /** Set when this settlement is the victory screen (cleared BALANCE.victoryWave) */
+    victoryBonus?: number;
 }
 
 export interface LevelUpModalState {
@@ -331,6 +334,31 @@ export class DomOverlay {
         }, 5000);
     }
 
+    /** Chapter cleared (every Boss wave): short celebratory toast with the gold bonus. */
+    public showChapterToast(chapter: number, gold: number): void {
+        this.activeToastEnemy = null;
+        this.activeToastEvolution = null;
+        const slot = document.getElementById('hud-toast-slot');
+        if (slot) {
+            slot.innerHTML = `
+                <div class="bb-discovery-toast bb-evolution-toast">
+                    <div class="bb-discovery-head">
+                        <span class="bb-badge bb-badge-gold">${t('hud.chapterBadge', { chapter })}</span>
+                    </div>
+                    <div class="bb-discovery-tip">${t('hud.chapterReward', { gold })}</div>
+                </div>
+            `;
+        }
+        if (this.toastTimerId !== null) {
+            window.clearTimeout(this.toastTimerId);
+        }
+        this.toastTimerId = window.setTimeout(() => {
+            this.toastTimerId = null;
+            const s = document.getElementById('hud-toast-slot');
+            if (s) s.innerHTML = '';
+        }, 4000);
+    }
+
     private renderEvolutionToast(evo: CardEvolutionDef): void {
         const slot = document.getElementById('hud-toast-slot');
         if (!slot) return;
@@ -447,7 +475,12 @@ export class DomOverlay {
         };
 
         if (wave.isWaveActive) {
-            if (waveTitle) waveTitle.textContent = t('hud.waveTitle', { wave: wave.wave });
+            if (waveTitle) {
+                waveTitle.textContent =
+                    wave.wave <= BALANCE.victoryWave
+                        ? t('hud.waveGoalTitle', { wave: wave.wave, goal: BALANCE.victoryWave })
+                        : t('hud.waveTitle', { wave: wave.wave });
+            }
             if (waveSub) {
                 const baseSub = t('hud.waveActiveSub', {
                     count: wave.remaining,
@@ -464,7 +497,12 @@ export class DomOverlay {
             }
         } else {
             const nextNum = runState.wave + 1;
-            if (waveTitle) waveTitle.textContent = t('hud.waveNextTitle', { wave: nextNum });
+            if (waveTitle) {
+                waveTitle.textContent =
+                    nextNum <= BALANCE.victoryWave
+                        ? t('hud.waveNextGoalTitle', { wave: nextNum, goal: BALANCE.victoryWave })
+                        : t('hud.waveNextTitle', { wave: nextNum });
+            }
             if (waveSub) {
                 const baseSub = t('hud.waveStartsIn', {
                     sec: Math.ceil(wave.intermissionTimer),
@@ -882,18 +920,29 @@ export class DomOverlay {
         render();
     }
 
-    public showGameOverModal(stats: SettlementStats, onPlayAgain: () => void, onMainMenu: () => void): void {
+    public showGameOverModal(
+        stats: SettlementStats,
+        onPlayAgain: () => void,
+        onMainMenu: () => void,
+        onContinueEndless?: () => void
+    ): void {
         const slot = document.getElementById('hud-modal-slot');
         if (!slot) return;
         const metaMgr = MetaSaveManager.getInstance();
+        const isVictory = stats.victoryBonus !== undefined;
 
         const render = () => {
             const meta = metaMgr.getData();
             slot.innerHTML = `
                 <div class="bb-modal-backdrop">
                     <div class="bb-paper-card bb-gameover-card">
-                        <div class="bb-badge bb-badge-coral">${stats.isNewBest ? t('gameover.newBest') : t('gameover.fallen')}</div>
-                        <h2 class="bb-modal-title">${t('gameover.title')}</h2>
+                        ${
+                            isVictory
+                                ? `<div class="bb-badge bb-badge-mint">${t('victory.badge')}</div>
+                        <h2 class="bb-modal-title">${t('victory.title', { goal: BALANCE.victoryWave })}</h2>`
+                                : `<div class="bb-badge bb-badge-coral">${stats.isNewBest ? t('gameover.newBest') : t('gameover.fallen')}</div>
+                        <h2 class="bb-modal-title">${t('gameover.title')}</h2>`
+                        }
                         <div class="bb-stats-row">
                             <div class="bb-stat-pill">
                                 <span class="bb-stat-label">${t('gameover.waveReached')}</span>
@@ -911,6 +960,14 @@ export class DomOverlay {
                                 <span class="bb-stat-label">${t('gameover.bankedGold')}</span>
                                 <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g <small>(+${stats.bankedAdded}g)</small></span>
                             </div>
+                            ${
+                                isVictory
+                                    ? `<div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('victory.bonus')}</span>
+                                <span class="bb-stat-val bb-gold-text">+${stats.victoryBonus}g</span>
+                            </div>`
+                                    : ''
+                            }
                         </div>
 
                         <div class="bb-section-title">${t('gameover.upgradeTalents')}</div>
@@ -920,7 +977,12 @@ export class DomOverlay {
 
                         <div class="bb-gameover-footer">
                             <button class="bb-btn bb-btn-ghost" data-action="menu">${t('gameover.mainMenu')}</button>
-                            <button class="bb-btn bb-btn-primary bb-btn-lg" data-action="again">${t('gameover.playAgain')}</button>
+                            <button class="bb-btn ${isVictory ? 'bb-btn-ghost' : 'bb-btn-primary bb-btn-lg'}" data-action="again">${t('gameover.playAgain')}</button>
+                            ${
+                                isVictory && onContinueEndless
+                                    ? `<button class="bb-btn bb-btn-primary bb-btn-lg" data-action="continue">${t('victory.continue')}</button>`
+                                    : ''
+                            }
                         </div>
                     </div>
                 </div>
@@ -929,6 +991,10 @@ export class DomOverlay {
             slot.querySelector('[data-action="again"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 onPlayAgain();
+            });
+            slot.querySelector('[data-action="continue"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onContinueEndless?.();
             });
             slot.querySelector('[data-action="menu"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();

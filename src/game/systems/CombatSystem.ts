@@ -992,20 +992,41 @@ export class CombatSystem {
         const radius = runState.getPickupRadius();
         for (const p of this.pickups) {
             if (!p.alive) continue;
+            // Wave-end vacuum while the hero is down: credit straight away instead of waiting for respawn
+            if (p.forceMagnet && hero.isDead) {
+                p.alive = false;
+                this.creditPickup(p, runState, callbacks);
+                continue;
+            }
             const collected = p.update(dt, hero.x, hero.y, !hero.isDead, radius);
             if (collected) {
-                if (p.kind === 'gold') {
-                    runState.addGold(p.value, true);
-                    this.sound.play('coin');
-                } else {
-                    const leveled = runState.addXp(p.value);
-                    this.sound.play('xp');
-                    if (leveled) {
-                        this.sound.play('levelup');
-                        callbacks.onLevelUp();
-                    }
-                }
+                this.creditPickup(p, runState, callbacks);
             }
+        }
+    }
+
+    private creditPickup(p: Pickup, runState: RunState, callbacks: CombatCallbacks): void {
+        if (p.kind === 'gold') {
+            runState.addGold(p.value, true);
+            this.sound.play('coin');
+        } else {
+            const levelsGained = runState.addXp(p.value);
+            this.sound.play('xp');
+            if (levelsGained > 0) {
+                this.sound.play('levelup');
+                for (let l = 0; l < levelsGained; l++) callbacks.onLevelUp();
+            }
+        }
+    }
+
+    public hasLivePickups(): boolean {
+        return this.pickups.some((p) => p.alive);
+    }
+
+    /** Wave cleared: every gold coin & XP gem left on the map flies to the hero (or is credited if the hero is down). */
+    public vacuumAllPickups(): void {
+        for (const p of this.pickups) {
+            if (p.alive) p.forceMagnet = true;
         }
     }
 
@@ -1034,8 +1055,8 @@ export class CombatSystem {
                 } else {
                     this.sound.play('kill');
                     this.spawnShards(e.x, e.y, e.color, e.isElite ? 6 : 5);
-                    this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, e.goldReward));
-                    this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
+                    if (e.goldReward > 0) this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, e.goldReward));
+                    if (e.xpReward > 0) this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
                 }
                 // Glacial Shatter: slowed enemies burst on death, splashing frost damage & chill
                 if (runState.hasShatterFrost && e.isSlowed) {

@@ -30,8 +30,11 @@ export interface InteractionContext {
     actions: InteractionAction[];
 }
 
-/** A dismantle needs a second press (key or click) within this window to go through. */
-const DISMANTLE_CONFIRM_WINDOW_MS = 2500;
+/** Confirm-gated actions need a second press (key or click) within this window to go through. */
+const CONFIRM_WINDOW_MS = 2500;
+/** At the Citadel and the Forge, spending at least this much gold asks for a confirming second press,
+ *  because the same 1-4 keys mean cheap actions elsewhere on the map. */
+const BIG_SPEND_CONFIRM_GOLD = 100;
 
 export class InteractionSystem {
     private sound = SoundSynth.getInstance();
@@ -39,7 +42,8 @@ export class InteractionSystem {
     private rangeGfx: Phaser.GameObjects.Graphics;
     private pulsePhase = 0;
     public activeContext: InteractionContext | null = null;
-    private dismantleArmed: { slotId: string; expiresAt: number } | null = null;
+    /** The action waiting for its confirming second press, and which structure it belongs to */
+    private armed: { focus: string; actionId: string; expiresAt: number } | null = null;
 
     constructor(scene: Phaser.Scene) {
         this.ringGfx = scene.add.graphics().setDepth(32);
@@ -62,7 +66,7 @@ export class InteractionSystem {
         this.rangeGfx.clear();
 
         if (hero.isDead) {
-            this.dismantleArmed = null;
+            this.armed = null;
             this.activeContext = null;
             return null;
         }
@@ -102,14 +106,16 @@ export class InteractionSystem {
         if (dForge <= maxDist) candidates.push({ kind: 'forge', dist: dForge, target: forge });
 
         if (candidates.length === 0) {
-            this.dismantleArmed = null;
+            this.armed = null;
             this.activeContext = null;
             return null;
         }
 
         candidates.sort((a, b) => a.dist - b.dist);
         const chosen = candidates[0];
-        this.expireDismantleArm(chosen.kind === 'turret' ? chosen.target.id : null);
+        this.expireArmed(
+            chosen.kind === 'turret' ? `turret:${chosen.target.id}` : chosen.kind === 'citadel' || chosen.kind === 'forge' ? chosen.kind : null
+        );
         const pulse = 1 + Math.sin(this.pulsePhase) * 0.06;
 
         if (chosen.kind === 'turret') {
@@ -165,10 +171,38 @@ export class InteractionSystem {
         return false;
     }
 
-    private expireDismantleArm(focusedTurretId: string | null): void {
-        if (!this.dismantleArmed) return;
-        if (this.dismantleArmed.slotId !== focusedTurretId || performance.now() > this.dismantleArmed.expiresAt) {
-            this.dismantleArmed = null;
+    /** Drops a pending confirmation when it times out or the hero walks to another structure. */
+    private expireArmed(focus: string | null): void {
+        if (!this.armed) return;
+        if (this.armed.focus !== focus || performance.now() > this.armed.expiresAt) {
+            this.armed = null;
+        }
+    }
+
+    private isArmed(focus: string, actionId: string): boolean {
+        const a = this.armed;
+        return a !== null && a.focus === focus && a.actionId === actionId && performance.now() <= a.expiresAt;
+    }
+
+    /** Wraps an action so the first press only arms it and a second press within the window runs it. */
+    private confirmGate(focus: string, actionId: string, run: () => void): () => void {
+        return () => {
+            if (!this.isArmed(focus, actionId)) {
+                this.armed = { focus, actionId, expiresAt: performance.now() + CONFIRM_WINDOW_MS };
+                this.sound.play('block');
+                return;
+            }
+            this.armed = null;
+            run();
+        };
+    }
+
+    /** Adds the confirm step to every affordable action costing BIG_SPEND_CONFIRM_GOLD or more. */
+    private gateBigSpends(focus: string, actions: InteractionAction[]): void {
+        for (const a of actions) {
+            if (a.cost < BIG_SPEND_CONFIRM_GOLD || !a.canAfford || a.disabledReason) continue;
+            if (this.isArmed(focus, a.id)) a.label = t('interact.confirmPurchase');
+            a.execute = this.confirmGate(focus, a.id, a.execute);
         }
     }
 
@@ -303,29 +337,25 @@ export class InteractionSystem {
 
         // Dismantle uses its own key (4, never shared with build 1-3) and needs a confirming second press.
         const refund = slot.getDismantleRefund();
-        const isArmed = this.dismantleArmed?.slotId === slot.id;
+        const dismantleFocus = `turret:${slot.id}`;
         actions.push({
             id: 'dismantle-turret',
-            label: isArmed ? t('interact.dismantleConfirm') : t('interact.dismantleTower'),
+            label: this.isArmed(dismantleFocus, 'dismantle-turret')
+                ? t('interact.dismantleConfirm')
+                : t('interact.dismantleTower'),
             cost: 0,
             costLabel: `+${refund}g`,
             hotkey: '4',
             accent: 'coral',
             canAfford: true,
             skipPrimaryHotkey: true,
-            execute: () => {
-                if (this.dismantleArmed?.slotId !== slot.id || performance.now() > this.dismantleArmed.expiresAt) {
-                    this.dismantleArmed = { slotId: slot.id, expiresAt: performance.now() + DISMANTLE_CONFIRM_WINDOW_MS };
-                    this.sound.play('block');
-                    return;
-                }
-                this.dismantleArmed = null;
+            execute: this.confirmGate(dismantleFocus, 'dismantle-turret', () => {
                 const gained = slot.dismantle();
                 if (gained > 0) {
                     runState.addGold(gained, false);
                 }
                 this.sound.play('coin');
-            },
+            }),
         });
 
         return {
@@ -530,6 +560,8 @@ export class InteractionSystem {
             },
         });
 
+        this.gateBigSpends('citadel', actions);
+
         return {
             key: `${loc}-citadel`,
             title: t('interact.citadelTitle'),
@@ -601,6 +633,8 @@ export class InteractionSystem {
         });
 
         // Turret slots are expanded at the slot itself (walk up to a locked slot), so the player picks where.
+
+        this.gateBigSpends('forge', actions);
 
         return {
             key: `${loc}-forge`,

@@ -49,7 +49,7 @@ export const en = {
     'hud.loneHeroBadge': 'LONE +{pct}%',
     'hud.goldenBastionBadge': 'VAULT +{pct}%',
     'hud.overdriveBadge': 'OVERDRIVE {sec}s',
-    'hud.buildBtn': 'BUILD ({count}) [B]',
+    'hud.buildBtn': 'DECK / STATS ({count}) [B]',
     'hud.nextDir.left': '← Left',
     'hud.nextDir.right': 'Right →',
     'hud.nextDir.both': '⇄ Both',
@@ -102,6 +102,7 @@ export const en = {
     'interact.repairTower': 'Repair Tower',
     'interact.dismantleTower': 'Dismantle',
     'interact.dismantleConfirm': 'Press again to dismantle',
+    'interact.confirmPurchase': 'Press again to confirm',
     'interact.wallBreached': '{name} (Breached!)',
     'interact.integrity': 'Integrity {hp} / {maxHp}',
     'interact.rebuildWall': 'Rebuild {name}',
@@ -139,6 +140,8 @@ export const en = {
 
     // Level-Up Modal & Cards
     'levelup.badge': 'LEVEL {level} REACHED',
+    'levelup.blessingBadge': 'CITADEL BLESSING',
+    'levelup.bossBadge': 'BOSS REWARD',
     'levelup.title': 'Choose a Bastion Blessing',
     'levelup.subtitle': 'Game paused — pick 1 upgrade (Click or press 1 / 2 / 3 • R to reroll)',
     'levelup.rerollFree': 'Reroll (Free ×{count}) [R]',
@@ -187,7 +190,7 @@ export const en = {
     'card.piercing_arrows.title': 'Piercing Arrows',
     'card.piercing_arrows.desc': 'Hero arrows pierce +1 additional enemy.',
     'card.masonry_mastery.title': 'Masonry Mastery',
-    'card.masonry_mastery.desc': 'All walls, gate & barricades gain +30% Max HP and heal 20% immediately.',
+    'card.masonry_mastery.desc': 'Citadel, walls, gates, towers & barricades gain +30% Max HP and heal 20% immediately.',
     'card.magnetic_aura.title': 'Magnetic Aura',
     'card.magnetic_aura.desc': 'Pickup magnet radius +50% and all Gold drops +15%.',
     'card.sharpshooter.title': 'Sharpshooter',
@@ -251,7 +254,7 @@ export const en = {
     'pause.menu': 'MAIN MENU',
 
     // Build Overview Modal
-    'build.badge': 'CURRENT BUILD',
+    'build.badge': 'DECK & STATS',
     'build.title': 'Bastion Deck & Stats',
     'build.subtitle': 'Game paused — press B or click Close to return to battle.',
     'build.close': 'RESUME (B)',

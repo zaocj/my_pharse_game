@@ -17,6 +17,15 @@ import { DomOverlay } from '../ui/DomOverlay';
 /** Ignore level-up picks / rerolls / banishes this long after the modal opens, so hotkeys pressed mid-combat don't pick a card by accident. */
 const LEVEL_UP_INPUT_LOCK_MS = 400;
 
+/** Why a 3-choice card pick is pending: a real level-up, a bought Citadel Blessing, or a Boss kill reward */
+type ChoiceSource = 'level' | 'blessing' | 'boss';
+
+interface PendingChoice {
+    source: ChoiceSource;
+    /** For 'level': the level this pick celebrates (several can queue from one big XP gain) */
+    level: number;
+}
+
 interface EdgeWarningIndicator {
     container: Phaser.GameObjects.Container;
     countText: Phaser.GameObjects.Text;
@@ -70,7 +79,8 @@ export class Game extends Scene {
     /** Banked gold already paid out at the victory screen, so a later game over doesn't bank it twice */
     private alreadyBanked = 0;
     private wasWaveActive = false;
-    private pendingLevelUps = 0;
+    private pendingChoices: PendingChoice[] = [];
+    private lastAnnouncedLevel = 1;
     private levelUpInputUnlockAt = 0;
     private currentLevelUpChoices: LevelUpCard[] = [];
     private hudSyncAccum = 0;
@@ -94,7 +104,8 @@ export class Game extends Scene {
         this.pendingVictory = false;
         this.alreadyBanked = 0;
         this.wasWaveActive = false;
-        this.pendingLevelUps = 0;
+        this.pendingChoices = [];
+        this.lastAnnouncedLevel = 1;
         this.levelUpInputUnlockAt = 0;
         this.currentLevelUpChoices = [];
         this.hudSyncAccum = 0;
@@ -250,13 +261,13 @@ export class Game extends Scene {
             this.turrets,
             this.barricades,
             {
-                onLevelUp: () => this.queueLevelUp(),
+                onLevelUp: () => this.queueLevelUp('level'),
                 onCitadelDestroyed: () => this.triggerGameOver(),
                 onBossKilled: (boss) => {
                     this.bossController.handleBossDefeated(
                         boss,
                         (x, y, color, count) => this.combat.spawnShards(x, y, color, count),
-                        () => this.queueLevelUp()
+                        () => this.queueLevelUp('boss')
                     );
                     this.syncHud();
                 },
@@ -272,7 +283,7 @@ export class Game extends Scene {
             this.turrets,
             this.walls,
             this.barricades,
-            () => this.queueLevelUp()
+            () => this.queueLevelUp('blessing')
         );
         this.overlay.updateContextPanel(ctx);
 
@@ -672,7 +683,7 @@ export class Game extends Scene {
                 this.overlay.hideModal();
                 this.tweens.resumeAll();
                 this.syncHud();
-                if (this.pendingLevelUps > 0) this.openLevelUpModal();
+                if (this.pendingChoices.length > 0) this.openLevelUpModal();
             }
         );
     }
@@ -736,8 +747,9 @@ export class Game extends Scene {
         }
     }
 
-    private queueLevelUp(): void {
-        this.pendingLevelUps += 1;
+    private queueLevelUp(source: ChoiceSource): void {
+        if (source === 'level') this.lastAnnouncedLevel += 1;
+        this.pendingChoices.push({ source, level: this.lastAnnouncedLevel });
         if (!this.isLevelUpPaused && !this.isGameOver && !this.isVictoryPaused) {
             this.openLevelUpModal();
         }
@@ -785,7 +797,7 @@ export class Game extends Scene {
         this.syncHud();
         this.overlay.showLevelUpModal(
             {
-                level: this.runState.level,
+                badge: this.getChoiceBadge(),
                 cards: this.currentLevelUpChoices,
                 runState: this.runState,
                 canReroll,
@@ -801,6 +813,14 @@ export class Game extends Scene {
                 onBanish: (idx) => this.handleLevelUpBanish(idx),
             }
         );
+    }
+
+    /** Badge for the pick currently shown (the head of the queue). Multi-level gains show each level in order. */
+    private getChoiceBadge(): string {
+        const head = this.pendingChoices[0];
+        if (head?.source === 'blessing') return t('levelup.blessingBadge');
+        if (head?.source === 'boss') return t('levelup.bossBadge');
+        return t('levelup.badge', { level: head?.level ?? this.runState.level });
     }
 
     private isLevelUpInputLocked(): boolean {
@@ -932,9 +952,9 @@ export class Game extends Scene {
         } else {
             this.soundSynth.play('build');
         }
-        this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
+        this.pendingChoices.shift();
 
-        if (this.pendingLevelUps > 0) {
+        if (this.pendingChoices.length > 0) {
             this.openLevelUpModal();
             return;
         }

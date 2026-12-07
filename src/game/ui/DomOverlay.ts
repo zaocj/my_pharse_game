@@ -35,7 +35,8 @@ export interface SettlementStats {
 }
 
 export interface LevelUpModalState {
-    level: number;
+    /** Top badge text: "Level N reached", "Citadel Blessing" or "Boss Reward" */
+    badge: string;
     cards: LevelUpCard[];
     runState: RunState;
     canReroll: boolean;
@@ -622,7 +623,7 @@ export class DomOverlay {
         if (!slot) return;
 
         const render = () => {
-            const { level, cards, runState, canReroll, rerollCost, freeRerollsLeft, banishesLeft, banishCost, canBanish } =
+            const { badge, cards, runState, canReroll, rerollCost, freeRerollsLeft, banishesLeft, banishCost, canBanish } =
                 state;
             const rerollLabel =
                 freeRerollsLeft > 0
@@ -661,7 +662,7 @@ export class DomOverlay {
             slot.innerHTML = `
                 <div class="bb-modal-backdrop">
                     <div class="bb-paper-card bb-levelup-card">
-                        <div class="bb-badge bb-badge-mint">${t('levelup.badge', { level })}</div>
+                        <div class="bb-badge bb-badge-mint">${badge}</div>
                         <h2 class="bb-modal-title">${t('levelup.title')}</h2>
                         <p class="bb-modal-sub">${t('levelup.subtitle')}</p>
                         <div class="bb-choice-grid">

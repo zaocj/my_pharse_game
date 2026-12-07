@@ -51,7 +51,7 @@ export const zh: Record<TranslationKey, string> = {
     'hud.loneHeroBadge': '孤胆 +{pct}%',
     'hud.goldenBastionBadge': '金垒 +{pct}%',
     'hud.overdriveBadge': '超载 {sec}s',
-    'hud.buildBtn': '构筑 ({count}) [B]',
+    'hud.buildBtn': '卡组/属性 ({count}) [B]',
     'hud.nextDir.left': '← 左侧',
     'hud.nextDir.right': '右侧 →',
     'hud.nextDir.both': '⇄ 两侧',
@@ -104,6 +104,7 @@ export const zh: Record<TranslationKey, string> = {
     'interact.repairTower': '修复炮塔',
     'interact.dismantleTower': '拆除炮塔',
     'interact.dismantleConfirm': '再按一次确认拆除',
+    'interact.confirmPurchase': '再按一次确认购买',
     'interact.wallBreached': '{name}（已破损！）',
     'interact.integrity': '耐久度 {hp} / {maxHp}',
     'interact.rebuildWall': '重建{name}',
@@ -141,6 +142,8 @@ export const zh: Record<TranslationKey, string> = {
 
     // Level-Up Modal & Cards
     'levelup.badge': '升级至 LV.{level}',
+    'levelup.blessingBadge': '城邦祝福',
+    'levelup.bossBadge': '首领奖励',
     'levelup.title': '选择一项城邦祝福',
     'levelup.subtitle': '游戏已暂停 — 3 选 1 强化（点击卡片或按 1 / 2 / 3 • 按 R 刷新）',
     'levelup.rerollFree': '刷新 (免费 ×{count}) [R]',
@@ -189,7 +192,7 @@ export const zh: Record<TranslationKey, string> = {
     'card.piercing_arrows.title': '穿云箭矢',
     'card.piercing_arrows.desc': '英雄箭矢可额外穿透 +1 个目标。',
     'card.masonry_mastery.title': '石匠精通',
-    'card.masonry_mastery.desc': '所有城墙、城门与路障最大生命 +30%，并立即修复 20%。',
+    'card.masonry_mastery.desc': '主堡、城墙、城门、炮塔与路障最大生命 +30%，并立即修复 20%。',
     'card.magnetic_aura.title': '磁力光环',
     'card.magnetic_aura.desc': '掉落物磁吸范围 +50%，所有金币获取 +15%。',
     'card.sharpshooter.title': '百步穿杨',
@@ -253,7 +256,7 @@ export const zh: Record<TranslationKey, string> = {
     'pause.menu': '返回主菜单',
 
     // Build Overview Modal
-    'build.badge': '当前构筑',
+    'build.badge': '卡组与属性',
     'build.title': '卡组与实时属性',
     'build.subtitle': '游戏已暂停 — 按 B 键或点击返回继续战斗。',
     'build.close': '返回战斗 (B)',

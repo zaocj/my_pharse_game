@@ -1,4 +1,13 @@
-import { DISCOVERY_ENEMY_TIPS, ENEMY_CONFIGS, EnemyType, LevelUpCard, META_UPGRADES } from '../config/gameData';
+import {
+    CARD_EVOLUTIONS,
+    CardEvolutionDef,
+    DISCOVERY_ENEMY_TIPS,
+    ENEMY_CONFIGS,
+    EnemyType,
+    LEVEL_UP_CARDS,
+    LevelUpCard,
+    META_UPGRADES,
+} from '../config/gameData';
 import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
@@ -8,6 +17,7 @@ import { WaveDirectionSummary, WaveHudSnapshot } from '../systems/WaveManager';
 
 export interface HudHandlers {
     onNextWave: () => void;
+    onToggleBuild: () => void;
     onTogglePause: () => void;
     onToggleMute: () => boolean;
     onToggleLocale: () => void;
@@ -21,13 +31,33 @@ export interface SettlementStats {
     isNewBest: boolean;
 }
 
+export interface LevelUpModalState {
+    level: number;
+    cards: LevelUpCard[];
+    runState: RunState;
+    canReroll: boolean;
+    rerollCost: number;
+    freeRerollsLeft: number;
+    banishesLeft: number;
+    banishCost: number;
+    canBanish: boolean;
+}
+
+export interface LevelUpModalHandlers {
+    onPick: (card: LevelUpCard) => void;
+    onReroll: () => void;
+    onBanish: (index: number) => void;
+}
+
 export class DomOverlay {
     private static instance: DomOverlay | null = null;
     private root: HTMLElement;
     private lastContextKey = '';
     private activeModalRerender: (() => void) | null = null;
     private activeToastEnemy: EnemyType | null = null;
+    private activeToastEvolution: CardEvolutionDef | null = null;
     private toastTimerId: number | null = null;
+    private lastBuildStripKey = '';
 
     private constructor() {
         let el = document.getElementById('ui-overlay');
@@ -52,6 +82,8 @@ export class DomOverlay {
             this.toastTimerId = null;
         }
         this.activeToastEnemy = null;
+        this.activeToastEvolution = null;
+        this.lastBuildStripKey = '';
         this.root.innerHTML = '';
         this.lastContextKey = '';
         this.activeModalRerender = null;
@@ -145,6 +177,9 @@ export class DomOverlay {
                         <span class="bb-core-label" id="hud-core-label">${t('hud.core')}</span>
                         <span id="hud-core-hp">500</span>
                     </div>
+                    <div class="bb-pill bb-pill-lone" id="hud-lone-pill" style="display:none">
+                        <span id="hud-lone-text"></span>
+                    </div>
                 </div>
 
                 <div class="bb-hud-group bb-hud-center">
@@ -161,12 +196,14 @@ export class DomOverlay {
                 </div>
 
                 <div class="bb-hud-group bb-hud-right">
+                    <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-build">${t('hud.buildBtn', { count: 0 })}</button>
                     <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-lang">${t('lang.toggle')}</button>
                     <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-mute">${isMuted ? t('common.mutedShort') : t('common.soundShort')}</button>
                     <button class="bb-btn bb-btn-slate bb-btn-sm" id="hud-pause">${t('common.pauseBtn')}</button>
                 </div>
             </div>
 
+            <div class="bb-build-strip" id="hud-build-strip"></div>
             <div class="bb-boss-slot" id="hud-boss-slot"></div>
             <div class="bb-toast-slot" id="hud-toast-slot"></div>
             <div class="bb-context-dock" id="hud-context-dock"></div>
@@ -177,6 +214,12 @@ export class DomOverlay {
         nextBtn?.addEventListener('click', (e) => {
             e.stopPropagation();
             handlers.onNextWave();
+        });
+
+        const buildBtn = this.root.querySelector('#hud-build');
+        buildBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handlers.onToggleBuild();
         });
 
         const pauseBtn = this.root.querySelector('#hud-pause');
@@ -211,7 +254,10 @@ export class DomOverlay {
         if (pauseBtn) pauseBtn.textContent = t('common.pauseBtn');
 
         this.lastContextKey = '';
-        if (this.activeToastEnemy) {
+        this.lastBuildStripKey = '';
+        if (this.activeToastEvolution) {
+            this.renderEvolutionToast(this.activeToastEvolution);
+        } else if (this.activeToastEnemy) {
             this.renderEnemyToast(this.activeToastEnemy);
         }
         if (this.activeModalRerender) {
@@ -246,6 +292,7 @@ export class DomOverlay {
     public showEnemyDiscoveryToast(type: EnemyType): void {
         const tipKey = DISCOVERY_ENEMY_TIPS[type];
         if (!tipKey) return;
+        this.activeToastEvolution = null;
         this.activeToastEnemy = type;
         this.renderEnemyToast(type);
 
@@ -258,6 +305,36 @@ export class DomOverlay {
             const slot = document.getElementById('hud-toast-slot');
             if (slot) slot.innerHTML = '';
         }, 4000);
+    }
+
+    public showEvolutionToast(evo: CardEvolutionDef): void {
+        this.activeToastEnemy = null;
+        this.activeToastEvolution = evo;
+        this.renderEvolutionToast(evo);
+
+        if (this.toastTimerId !== null) {
+            window.clearTimeout(this.toastTimerId);
+        }
+        this.toastTimerId = window.setTimeout(() => {
+            this.activeToastEvolution = null;
+            this.toastTimerId = null;
+            const slot = document.getElementById('hud-toast-slot');
+            if (slot) slot.innerHTML = '';
+        }, 5000);
+    }
+
+    private renderEvolutionToast(evo: CardEvolutionDef): void {
+        const slot = document.getElementById('hud-toast-slot');
+        if (!slot) return;
+        slot.innerHTML = `
+            <div class="bb-discovery-toast bb-evolution-toast">
+                <div class="bb-discovery-head">
+                    <span class="bb-badge bb-badge-gold">${t('hud.evolutionBadge')}</span>
+                    <span class="bb-discovery-name">✦ ${t(evo.titleKey)}</span>
+                </div>
+                <div class="bb-discovery-tip">${t(evo.descKey)}</div>
+            </div>
+        `;
     }
 
     private renderEnemyToast(type: EnemyType): void {
@@ -281,6 +358,10 @@ export class DomOverlay {
         const lvEl = document.getElementById('hud-level');
         const xpFill = document.getElementById('hud-xp-fill');
         const coreEl = document.getElementById('hud-core-hp');
+        const lonePill = document.getElementById('hud-lone-pill');
+        const loneText = document.getElementById('hud-lone-text');
+        const buildBtn = document.getElementById('hud-build');
+        const buildStrip = document.getElementById('hud-build-strip');
         const waveTitle = document.getElementById('hud-wave-title');
         const waveSub = document.getElementById('hud-wave-sub');
         const waveFill = document.getElementById('hud-wave-fill');
@@ -290,6 +371,46 @@ export class DomOverlay {
         if (lvEl) lvEl.textContent = t('common.lvUpper', { lv: runState.level });
         if (xpFill) xpFill.style.width = `${Math.min(100, (runState.xp / runState.xpToNext) * 100)}%`;
         if (coreEl) coreEl.textContent = `${Math.ceil(citadelHp)}/${citadelMaxHp}`;
+        if (buildBtn) {
+            const totalCards = runState.getTotalPickedCards();
+            const evoCount = runState.unlockedEvolutions.size;
+            buildBtn.textContent =
+                evoCount > 0
+                    ? `${t('hud.buildBtn', { count: totalCards })} ✦${evoCount}`
+                    : t('hud.buildBtn', { count: totalCards });
+        }
+        if (lonePill && loneText) {
+            if (runState.hasLoneHero) {
+                lonePill.style.display = 'inline-flex';
+                loneText.textContent = t('hud.loneHeroBadge', { pct: runState.getLoneHeroDamageBonusPct() });
+            } else {
+                lonePill.style.display = 'none';
+            }
+        }
+        if (buildStrip) {
+            const loc = I18nManager.getInstance().getLocale();
+            const stripKey = `${loc}|${Array.from(runState.unlockedEvolutions).join(',')}|${Array.from(runState.pickedCards.entries())
+                .map(([id, n]) => `${id}:${n}`)
+                .join(',')}`;
+            if (stripKey !== this.lastBuildStripKey) {
+                this.lastBuildStripKey = stripKey;
+                const chips: string[] = [];
+                for (const evo of CARD_EVOLUTIONS) {
+                    if (runState.hasEvolution(evo.id)) {
+                        chips.push(`<span class="bb-strip-chip bb-strip-evo">✦ ${t(evo.titleKey)}</span>`);
+                    }
+                }
+                for (const [cardId, stacks] of runState.pickedCards.entries()) {
+                    const card = LEVEL_UP_CARDS.find((c) => c.id === cardId);
+                    if (!card) continue;
+                    const stackSuffix = card.maxStacks > 1 ? ` ×${stacks}` : '';
+                    chips.push(
+                        `<span class="bb-strip-chip bb-strip-rarity-${card.rarity}">${t(card.titleKey)}${stackSuffix}</span>`
+                    );
+                }
+                buildStrip.innerHTML = chips.join('');
+            }
+        }
 
         const formatDir = (dir: WaveDirectionSummary): string => {
             if (dir === 'left') return t('hud.nextDir.left');
@@ -387,11 +508,47 @@ export class DomOverlay {
         });
     }
 
-    public showLevelUpModal(level: number, cards: LevelUpCard[], onPick: (card: LevelUpCard) => void): void {
+    public showLevelUpModal(state: LevelUpModalState, handlers: LevelUpModalHandlers): void {
         const slot = document.getElementById('hud-modal-slot');
         if (!slot) return;
 
         const render = () => {
+            const { level, cards, runState, canReroll, rerollCost, freeRerollsLeft, banishesLeft, banishCost, canBanish } =
+                state;
+            const rerollLabel =
+                freeRerollsLeft > 0
+                    ? t('levelup.rerollFree', { count: freeRerollsLeft })
+                    : t('levelup.rerollCost', { cost: rerollCost });
+            const banishBtnLabel =
+                banishCost > 0 ? t('levelup.banishBtnCost', { cost: banishCost }) : t('levelup.banishBtn');
+            const banishCounterLabel =
+                banishesLeft > 0
+                    ? t('levelup.banishLeft', { count: banishesLeft, nextCost: 20 + runState.paidBanishesUsed * 20 })
+                    : t('levelup.banishPaidHint', { cost: banishCost });
+
+            const totalOwned = runState.getTotalPickedCards();
+            const ownedHtml =
+                totalOwned > 0
+                    ? `
+                        <div class="bb-levelup-owned">
+                            <span class="bb-owned-label">${t('levelup.ownedSummary', { count: totalOwned })}</span>
+                            <div class="bb-owned-chips">
+                                ${CARD_EVOLUTIONS.filter((evo) => runState.hasEvolution(evo.id))
+                                    .map((evo) => `<span class="bb-strip-chip bb-strip-evo">✦ ${t(evo.titleKey)}</span>`)
+                                    .join('')}
+                                ${Array.from(runState.pickedCards.entries())
+                                    .map(([id, n]) => {
+                                        const c = LEVEL_UP_CARDS.find((item) => item.id === id);
+                                        if (!c) return '';
+                                        const suffix = c.maxStacks > 1 ? ` ${n}/${c.maxStacks}` : '';
+                                        return `<span class="bb-strip-chip bb-strip-rarity-${c.rarity}">${t(c.titleKey)}${suffix}</span>`;
+                                    })
+                                    .join('')}
+                            </div>
+                        </div>
+                    `
+                    : '';
+
             slot.innerHTML = `
                 <div class="bb-modal-backdrop">
                     <div class="bb-paper-card bb-levelup-card">
@@ -400,33 +557,210 @@ export class DomOverlay {
                         <p class="bb-modal-sub">${t('levelup.subtitle')}</p>
                         <div class="bb-choice-grid">
                             ${cards
-                                .map(
-                                    (c, idx) => `
-                                <button class="bb-choice-card bb-rarity-${c.rarity}" data-choice="${idx}">
+                                .map((c, idx) => {
+                                    const curStacks = runState.getCardStacks(c.id);
+                                    const stackLabel =
+                                        c.maxStacks === 1
+                                            ? t('levelup.uniqueTag')
+                                            : t('levelup.stackCount', { cur: curStacks + 1, max: c.maxStacks });
+                                    const pendingEvo = runState.getPendingEvolutionForCard(c.id);
+                                    return `
+                                <div class="bb-choice-card bb-rarity-${c.rarity}" role="button" tabindex="0" data-choice="${idx}">
                                     <div class="bb-choice-top">
-                                        <span class="bb-rarity-pill bb-rarity-pill-${c.rarity}">${t(`card.rarity.${c.rarity}`)}</span>
+                                        <div class="bb-choice-top-left">
+                                            <span class="bb-rarity-pill bb-rarity-pill-${c.rarity}">${t(`card.rarity.${c.rarity}`)}</span>
+                                            <span class="bb-stack-pill">${stackLabel}</span>
+                                        </div>
                                         <span class="bb-key-cap">${idx + 1}</span>
                                     </div>
                                     <div class="bb-choice-title">${t(c.titleKey)}</div>
                                     <div class="bb-choice-tags">
                                         ${c.tagKeys.map((tk) => `<span class="bb-tag-chip">${t(tk)}</span>`).join('')}
                                     </div>
+                                    ${pendingEvo ? `<div class="bb-evo-hint">${t('levelup.evolvesHint', { name: t(pendingEvo.titleKey) })}</div>` : ''}
                                     <div class="bb-choice-desc">${t(c.descKey)}</div>
-                                </button>
-                            `
-                                )
+                                    <div class="bb-choice-footer">
+                                        <button type="button" class="bb-banish-btn" data-banish="${idx}" ${canBanish ? '' : 'disabled'}>
+                                            ${banishBtnLabel}
+                                        </button>
+                                    </div>
+                                </div>
+                            `;
+                                })
                                 .join('')}
                         </div>
+                        <div class="bb-levelup-footer">
+                            <span class="bb-banish-counter">${banishCounterLabel}</span>
+                            <button type="button" class="bb-btn bb-btn-gold bb-btn-sm" data-action="reroll" ${canReroll ? '' : 'disabled'}>
+                                ${rerollLabel}
+                            </button>
+                        </div>
+                        ${ownedHtml}
                     </div>
                 </div>
             `;
 
-            slot.querySelectorAll('.bb-choice-card').forEach((btn) => {
+            slot.querySelectorAll('.bb-choice-card').forEach((cardEl) => {
+                cardEl.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const idx = Number((cardEl as HTMLElement).dataset.choice);
+                    if (cards[idx]) handlers.onPick(cards[idx]);
+                });
+            });
+
+            slot.querySelectorAll('.bb-banish-btn').forEach((btn) => {
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const idx = Number((btn as HTMLElement).dataset.choice);
-                    if (cards[idx]) onPick(cards[idx]);
+                    const idx = Number((btn as HTMLElement).dataset.banish);
+                    if (Number.isInteger(idx)) handlers.onBanish(idx);
                 });
+            });
+
+            slot.querySelector('[data-action="reroll"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                handlers.onReroll();
+            });
+        };
+
+        this.activeModalRerender = render;
+        render();
+    }
+
+    public showBuildModal(runState: RunState, heroHp: number, onClose: () => void): void {
+        const slot = document.getElementById('hud-modal-slot');
+        if (!slot) return;
+
+        const render = () => {
+            const heroDmg = runState.getHeroDamage();
+            const heroRate = (1 / runState.getHeroFireInterval()).toFixed(2);
+            const heroMaxHp = runState.getHeroMaxHp();
+            const heroSpeed = Math.round(runState.getHeroSpeed());
+            const turretDmgPct = Math.round(runState.turretDamageMult * 100);
+            const turretRatePct = Math.round(runState.turretFireRateMult * 100);
+
+            const pickedEntries = Array.from(runState.pickedCards.entries());
+            const banishedIds = Array.from(runState.banishedCardIds);
+
+            slot.innerHTML = `
+                <div class="bb-modal-backdrop" data-action="backdrop">
+                    <div class="bb-paper-card bb-build-modal">
+                        <div class="bb-build-modal-head">
+                            <div>
+                                <div class="bb-badge bb-badge-sage">${t('build.badge')}</div>
+                                <h2 class="bb-modal-title">${t('build.title')}</h2>
+                                <p class="bb-modal-sub">${t('build.subtitle')}</p>
+                            </div>
+                            <button type="button" class="bb-btn bb-btn-primary bb-btn-sm" data-action="close">${t('build.close')}</button>
+                        </div>
+
+                        <div class="bb-section-title">${t('build.statsHeader')}</div>
+                        <div class="bb-build-stats-grid">
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('build.statHeroDmg')}</span>
+                                <span class="bb-stat-val">${heroDmg}</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('build.statHeroRate')}</span>
+                                <span class="bb-stat-val">${heroRate}/s</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('build.statHeroHp')}</span>
+                                <span class="bb-stat-val">${Math.ceil(heroHp)}/${heroMaxHp}</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('build.statHeroSpeed')}</span>
+                                <span class="bb-stat-val">${heroSpeed}</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('build.statTurretDmg')}</span>
+                                <span class="bb-stat-val">${turretDmgPct}%</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('build.statTurretRate')}</span>
+                                <span class="bb-stat-val">${turretRatePct}%</span>
+                            </div>
+                        </div>
+
+                        <div class="bb-section-title">${t('build.evolutionsHeader')}</div>
+                        <div class="bb-evo-grid">
+                            ${CARD_EVOLUTIONS.map((evo) => {
+                                const unlocked = runState.hasEvolution(evo.id);
+                                const [idA, idB] = evo.requires;
+                                const cardA = LEVEL_UP_CARDS.find((c) => c.id === idA);
+                                const cardB = LEVEL_UP_CARDS.find((c) => c.id === idB);
+                                const hasA = runState.getCardStacks(idA) > 0;
+                                const hasB = runState.getCardStacks(idB) > 0;
+                                const labelA = cardA ? `${hasA ? '✓ ' : ''}${t(cardA.titleKey)}` : idA;
+                                const labelB = cardB ? `${hasB ? '✓ ' : ''}${t(cardB.titleKey)}` : idB;
+                                return `
+                                    <div class="bb-evo-card ${unlocked ? 'is-unlocked' : ''}">
+                                        <div class="bb-evo-card-head">
+                                            <span class="bb-evo-card-title">✦ ${t(evo.titleKey)}</span>
+                                            ${unlocked ? `<span class="bb-badge bb-badge-gold">${t('build.evoUnlocked')}</span>` : `<span class="bb-stack-pill">${(hasA ? 1 : 0) + (hasB ? 1 : 0)}/2</span>`}
+                                        </div>
+                                        <div class="bb-evo-req">${t('build.evoRequires', { a: labelA, b: labelB })}</div>
+                                        <div class="bb-evo-desc">${t(evo.descKey)}</div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+
+                        <div class="bb-section-title">${t('build.cardsHeader', { count: runState.getTotalPickedCards() })}</div>
+                        ${
+                            pickedEntries.length === 0
+                                ? `<div class="bb-build-empty">${t('build.cardsEmpty')}</div>`
+                                : `<div class="bb-deck-grid">
+                                    ${pickedEntries
+                                        .map(([cardId, stacks]) => {
+                                            const card = LEVEL_UP_CARDS.find((c) => c.id === cardId);
+                                            if (!card) return '';
+                                            const maxed = stacks >= card.maxStacks;
+                                            const stackText =
+                                                card.maxStacks === 1
+                                                    ? t('levelup.uniqueTag')
+                                                    : maxed
+                                                      ? `${stacks}/${card.maxStacks} • ${t('common.maxTag')}`
+                                                      : `${stacks}/${card.maxStacks}`;
+                                            return `
+                                                <div class="bb-deck-item bb-deck-rarity-${card.rarity}">
+                                                    <div class="bb-deck-head">
+                                                        <span class="bb-deck-name">${t(card.titleKey)}</span>
+                                                        <span class="bb-stack-pill">${stackText}</span>
+                                                    </div>
+                                                    <div class="bb-deck-desc">${t(card.descKey)}</div>
+                                                </div>
+                                            `;
+                                        })
+                                        .join('')}
+                                </div>`
+                        }
+
+                        <div class="bb-section-title" style="margin-top:14px">${t('build.banishedHeader', { count: banishedIds.length })}</div>
+                        ${
+                            banishedIds.length === 0
+                                ? `<div class="bb-build-empty">${t('build.banishedEmpty')}</div>`
+                                : `<div class="bb-owned-chips">
+                                    ${banishedIds
+                                        .map((id) => {
+                                            const card = LEVEL_UP_CARDS.find((c) => c.id === id);
+                                            return `<span class="bb-banished-chip">${card ? t(card.titleKey) : id}</span>`;
+                                        })
+                                        .join('')}
+                                </div>`
+                        }
+                    </div>
+                </div>
+            `;
+
+            slot.querySelector('[data-action="close"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onClose();
+            });
+            slot.querySelector('[data-action="backdrop"]')?.addEventListener('click', (e) => {
+                if (e.target === e.currentTarget) {
+                    e.stopPropagation();
+                    onClose();
+                }
             });
         };
 

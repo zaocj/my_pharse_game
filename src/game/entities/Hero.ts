@@ -19,6 +19,7 @@ export class Hero {
 
     public container: Phaser.GameObjects.Container;
     private scene: Phaser.Scene;
+    private loneAuraRing: Phaser.GameObjects.Arc;
     private bodyGfx: Phaser.GameObjects.Graphics;
     private weaponGfx: Phaser.GameObjects.Graphics;
     private hitFlash: Phaser.GameObjects.Arc;
@@ -43,6 +44,10 @@ export class Hero {
         this.hp = this.maxHp;
 
         this.container = scene.add.container(x, y).setDepth(35);
+        this.loneAuraRing = scene.add
+            .circle(0, 0, this.radius + 7, PALETTE.goldMustard, 0.14)
+            .setStrokeStyle(2.2, PALETTE.goldMustardDark, 0.85)
+            .setVisible(false);
         this.bodyGfx = scene.add.graphics();
         this.weaponGfx = scene.add.graphics();
         this.hitFlash = scene.add.circle(0, 0, this.radius + 1, 0xffffff, 0);
@@ -62,6 +67,7 @@ export class Hero {
             .setVisible(false);
 
         this.container.add([
+            this.loneAuraRing,
             this.bodyGfx,
             this.weaponGfx,
             this.hitFlash,
@@ -155,12 +161,21 @@ export class Hero {
             this.drawWeapon(runState.weaponForm);
         }
 
-        const expectedMaxHp = BALANCE.heroBaseMaxHp + runState.heroMaxHpBonus;
+        const expectedMaxHp = runState.getHeroMaxHp();
         if (expectedMaxHp !== this.maxHp) {
             const diff = expectedMaxHp - this.maxHp;
             this.maxHp = expectedMaxHp;
             this.hp = Math.min(this.maxHp, this.hp + Math.max(0, diff));
             this.refreshHpBar();
+        }
+
+        // Subtle Morandi gold ring when Lone Hero is active
+        if (runState.loneHeroRatio > 0 && !this.isDead) {
+            this.loneAuraRing.setVisible(true);
+            this.loneAuraRing.setAlpha(0.35 + runState.loneHeroRatio * 0.55);
+            this.loneAuraRing.setScale(0.95 + runState.loneHeroRatio * 0.18);
+        } else {
+            this.loneAuraRing.setVisible(false);
         }
 
         if (this.isDead) {
@@ -172,9 +187,10 @@ export class Hero {
             return;
         }
 
-        // Gentle passive regeneration inside the central Citadel Safe Zone
-        if (isInSafeZone(this.x) && this.hp < this.maxHp) {
-            this.hp = Math.min(this.maxHp, this.hp + 9 * dt);
+        // Gentle passive regeneration inside safe zone + Lone Hero battlefield regen
+        const regenPerSec = (isInSafeZone(this.x) ? 9 : 0) + runState.getHeroBonusRegen();
+        if (regenPerSec > 0 && this.hp < this.maxHp) {
+            this.hp = Math.min(this.maxHp, this.hp + regenPerSec * dt);
             this.refreshHpBar();
         }
 

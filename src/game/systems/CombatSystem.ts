@@ -24,6 +24,31 @@ export interface CombatCallbacks {
     onBossKilled: (boss: Enemy) => void;
 }
 
+interface ScorchZone {
+    x: number;
+    y: number;
+    radius: number;
+    dps: number;
+    remaining: number;
+    duration: number;
+    tickAccum: number;
+    gfx: Phaser.GameObjects.Graphics;
+}
+
+interface ClusterBomb {
+    startX: number;
+    startY: number;
+    targetX: number;
+    targetY: number;
+    x: number;
+    y: number;
+    elapsed: number;
+    duration: number;
+    damage: number;
+    splashRadius: number;
+    shape: Phaser.GameObjects.Graphics;
+}
+
 export class CombatSystem {
     private scene: Phaser.Scene;
     private sound = SoundSynth.getInstance();
@@ -33,6 +58,8 @@ export class CombatSystem {
     public enemies: Enemy[] = [];
     public projectiles: Projectile[] = [];
     public pickups: Pickup[] = [];
+    private scorchZones: ScorchZone[] = [];
+    private clusterBombs: ClusterBomb[] = [];
 
     constructor(scene: Phaser.Scene) {
         this.scene = scene;
@@ -70,6 +97,8 @@ export class CombatSystem {
         this.updateHeroFiring(hero, runState);
         this.updateTurretFiring(dt, turrets, runState);
         this.updateProjectiles(dt, runState, hero, turrets);
+        this.updateClusterBombs(dt, runState);
+        this.updateScorchZones(dt, runState);
         this.updateEnemies(dt, hero, citadel, walls, turrets, barricades, callbacks);
         this.updatePickups(dt, hero, runState, callbacks);
         this.cleanupDeadEntities(runState, callbacks);
@@ -185,19 +214,27 @@ export class CombatSystem {
             const my = slot.y + Math.sin(angle) * 18;
 
             if (slot.turretType === 'archer') {
-                this.projectiles.push(
-                    new Projectile(this.scene, {
-                        kind: 'archerArrow',
-                        x: mx,
-                        y: my,
-                        vx: Math.cos(angle) * 540,
-                        vy: Math.sin(angle) * 540,
-                        damage: Math.round(baseDmg),
-                        color: PALETTE.heroSageDark,
-                        radius: 4.5,
-                        maxLife: 1.4,
-                    })
-                );
+                slot.shotCounter += 1;
+                const isTwinShot = runState.hasTwinBowstring && slot.shotCounter % 3 === 0;
+                const angles = isTwinShot ? [angle - 0.11, angle + 0.11] : [angle];
+                for (const a of angles) {
+                    const amx = slot.x + Math.cos(a) * 18;
+                    const amy = slot.y + Math.sin(a) * 18;
+                    this.projectiles.push(
+                        new Projectile(this.scene, {
+                            kind: 'archerArrow',
+                            x: amx,
+                            y: amy,
+                            vx: Math.cos(a) * 540,
+                            vy: Math.sin(a) * 540,
+                            damage: Math.round(baseDmg),
+                            color: PALETTE.heroSageDark,
+                            radius: 4.5,
+                            bounces: runState.archerRicochetCount,
+                            maxLife: 1.4,
+                        })
+                    );
+                }
                 this.sound.play('shoot');
             } else if (slot.turretType === 'frost') {
                 this.projectiles.push(
@@ -262,8 +299,7 @@ export class CombatSystem {
 
             if (p.kind === 'mortarShell') {
                 if (mortarLanded) {
-                    // Mortar splash ignores shields AND excludes flying units (hitsAir = false)
-                    this.detonateSplash(p.x, p.y, p.splashRadius, p.damage, PALETTE.mortarClay, 1, 0, false, true);
+                    this.handlePrimaryMortarImpact(p, runState);
                 }
                 continue;
             }
@@ -308,7 +344,9 @@ export class CombatSystem {
                             PALETTE.frostBlue,
                             p.slowFactor,
                             p.slowDuration,
-                            true
+                            true,
+                            false,
+                            runState
                         );
                         p.alive = false;
                         break;
@@ -322,9 +360,45 @@ export class CombatSystem {
                             dmg = Math.round(dmg * runState.airDamageMult);
                         }
 
+                        // Skyward Net evolution: Archer arrows hitting air gain +35% crit & +2 extra ricochets
+                        if (e.isFlying && p.kind === 'archerArrow' && runState.hasEvolution('sky_net')) {
+                            dmg = Math.round(dmg * 1.35);
+                            if (!p.skyNetBoosted) {
+                                p.skyNetBoosted = true;
+                                p.bouncesLeft += 2;
+                            }
+                        }
+
+                        // Shieldbreaker Volley evolution: Hero arrows shatter shields & emit shard burst
+                        let triggeredShieldShatter = false;
+                        if (
+                            (p.kind === 'heroArrow' || p.kind === 'heroBolt') &&
+                            e.frontalReduction > 0 &&
+                            runState.hasEvolution('shield_shatter')
+                        ) {
+                            if (e.shatterShield()) {
+                                triggeredShieldShatter = true;
+                                this.spawnShards(e.x, e.y, PALETTE.slateDark, 8);
+                                this.spawnShards(e.x, e.y, PALETTE.goldMustard, 4);
+                                this.detonateSplash(
+                                    e.x,
+                                    e.y,
+                                    75,
+                                    Math.max(1, Math.round(p.damage * 0.45)),
+                                    PALETTE.goldMustardDark,
+                                    1,
+                                    0,
+                                    true,
+                                    false,
+                                    runState
+                                );
+                            }
+                        }
+
                         // Frontal shield check (Shieldbearer)
                         let wasBlocked = false;
                         if (
+                            !triggeredShieldShatter &&
                             e.frontalReduction > 0 &&
                             e.frontalConeDeg > 0 &&
                             isFrontalHit(e.getFaceDir(), p.vx, p.vy, e.frontalConeDeg)
@@ -340,7 +414,7 @@ export class CombatSystem {
                             wasBlocked = reduction > 0.05;
                         }
 
-                        e.takeDamage(dmg);
+                        this.applyDamageToEnemy(e, dmg, runState);
 
                         if (wasBlocked) {
                             if (e.blockFxCooldown <= 0) {
@@ -350,7 +424,21 @@ export class CombatSystem {
                                 this.sound.play('block');
                             }
                         } else {
-                            this.sound.play('hit');
+                            this.sound.play(triggeredShieldShatter ? 'mortarHit' : 'hit');
+                        }
+
+                        // Ricochet Arrows (Archer Tower)
+                        if (p.kind === 'archerArrow' && p.bouncesLeft > 0) {
+                            const preferAir = runState.hasEvolution('sky_net');
+                            const nextTarget = this.findRicochetTarget(e.x, e.y, 185, p.hitEnemies, preferAir);
+                            if (nextTarget) {
+                                p.bouncesLeft -= 1;
+                                p.damage = Math.max(1, Math.round(p.damage * 0.65));
+                                const ang = Phaser.Math.Angle.Between(p.x, p.y, nextTarget.x, nextTarget.y);
+                                p.redirectTo(Math.cos(ang) * 560, Math.sin(ang) * 560, 0.7);
+                                this.spawnShards(e.x, e.y, PALETTE.heroSage, 3);
+                                break;
+                            }
                         }
 
                         if (p.pierceLeft > 0) {
@@ -365,6 +453,207 @@ export class CombatSystem {
         }
     }
 
+    private applyDamageToEnemy(e: Enemy, rawDamage: number, runState: RunState): boolean {
+        const brittleMult = e.isSlowed && runState.brittleFrostBonus > 0 ? 1 + runState.brittleFrostBonus : 1;
+        return e.takeDamage(Math.max(1, Math.round(rawDamage * brittleMult)));
+    }
+
+    private findRicochetTarget(
+        x: number,
+        y: number,
+        range: number,
+        exclude: Set<Enemy>,
+        preferAir: boolean
+    ): Enemy | null {
+        let bestAir: Enemy | null = null;
+        let bestAirDist = range;
+        let bestAny: Enemy | null = null;
+        let bestAnyDist = range;
+
+        for (const e of this.enemies) {
+            if (!e.alive || exclude.has(e)) continue;
+            const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
+            if (d > range) continue;
+            if (preferAir && e.isFlying && d < bestAirDist) {
+                bestAirDist = d;
+                bestAir = e;
+            }
+            if (d < bestAnyDist) {
+                bestAnyDist = d;
+                bestAny = e;
+            }
+        }
+        return bestAir ?? bestAny;
+    }
+
+    private handlePrimaryMortarImpact(p: Projectile, runState: RunState): void {
+        let blastRadius = p.splashRadius;
+        let hasThermalShock = false;
+
+        if (runState.hasEvolution('thermal_shock')) {
+            for (const e of this.enemies) {
+                if (!e.alive || e.isFlying || !e.isSlowed) continue;
+                if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= blastRadius + e.radius) {
+                    hasThermalShock = true;
+                    break;
+                }
+            }
+            if (hasThermalShock) {
+                blastRadius = Math.round(blastRadius * 1.25);
+            }
+        }
+
+        // Mortar splash ignores shields AND excludes flying units (hitsAir = false)
+        this.detonateSplash(
+            p.x,
+            p.y,
+            blastRadius,
+            p.damage,
+            PALETTE.mortarClay,
+            1,
+            0,
+            false,
+            true,
+            runState,
+            hasThermalShock ? 1.45 : 1
+        );
+
+        if (hasThermalShock) {
+            const frostRing = this.scene.add
+                .circle(p.x, p.y, 14, PALETTE.frostBlue, 0.14)
+                .setStrokeStyle(3, PALETTE.frostBlue, 0.85)
+                .setDepth(39);
+            this.scene.tweens.add({
+                targets: frostRing,
+                scale: blastRadius / 14,
+                alpha: 0,
+                duration: 280,
+                ease: 'Cubic.easeOut',
+                onComplete: () => frostRing.destroy(),
+            });
+            this.spawnShards(p.x, p.y, PALETTE.frostBlue, 6);
+        }
+
+        if (runState.hasScorchedEarth) {
+            this.spawnScorchZone(p.x, p.y, Math.round(p.splashRadius * 0.85), p.damage * 0.32, 3.5);
+        }
+
+        if (runState.hasClusterShells) {
+            this.spawnClusterBombs(p.x, p.y, Math.max(1, Math.round(p.damage * 0.4)));
+        }
+    }
+
+    private spawnScorchZone(x: number, y: number, radius: number, dps: number, duration: number): void {
+        const gfx = this.scene.add.graphics().setDepth(11);
+        gfx.fillStyle(PALETTE.mortarClay, 0.16);
+        gfx.fillCircle(x, y, radius);
+        gfx.fillStyle(PALETTE.enemyHeavy, 0.14);
+        gfx.fillCircle(x, y, radius * 0.62);
+        gfx.lineStyle(2, PALETTE.mortarClay, 0.48);
+        gfx.strokeCircle(x, y, radius);
+
+        this.scorchZones.push({
+            x,
+            y,
+            radius,
+            dps,
+            remaining: duration,
+            duration,
+            tickAccum: 0.15,
+            gfx,
+        });
+    }
+
+    private updateScorchZones(dt: number, runState: RunState): void {
+        const tickInterval = 0.25;
+        for (let i = this.scorchZones.length - 1; i >= 0; i--) {
+            const z = this.scorchZones[i];
+            z.remaining -= dt;
+            z.tickAccum += dt;
+
+            if (z.remaining < 0.6) {
+                z.gfx.setAlpha(Math.max(0, z.remaining / 0.6));
+            }
+
+            if (z.tickAccum >= tickInterval) {
+                z.tickAccum -= tickInterval;
+                const tickDmg = Math.max(1, Math.round(z.dps * tickInterval));
+                for (const e of this.enemies) {
+                    if (!e.alive || e.isFlying) continue;
+                    if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.radius) {
+                        this.applyDamageToEnemy(e, tickDmg, runState);
+                    }
+                }
+            }
+
+            if (z.remaining <= 0) {
+                z.gfx.destroy();
+                this.scorchZones.splice(i, 1);
+            }
+        }
+    }
+
+    private spawnClusterBombs(x: number, y: number, damage: number): void {
+        const baseAngle = Math.random() * Phaser.Math.TAU;
+        for (let i = 0; i < 3; i++) {
+            const ang = baseAngle + (i * Phaser.Math.TAU) / 3 + Phaser.Math.FloatBetween(-0.22, 0.22);
+            const dist = Phaser.Math.FloatBetween(42, 62);
+            const tx = Phaser.Math.Clamp(x + Math.cos(ang) * dist, 24, 1256);
+            const ty = Phaser.Math.Clamp(y + Math.sin(ang) * dist, 76, 680);
+
+            const shape = this.scene.add.graphics({ x, y }).setDepth(38);
+            shape.fillStyle(PALETTE.slateDark, 1);
+            shape.fillCircle(0, 0, 5);
+            shape.fillStyle(PALETTE.goldMustard, 1);
+            shape.fillCircle(-1, -1, 2.5);
+
+            this.clusterBombs.push({
+                startX: x,
+                startY: y,
+                targetX: tx,
+                targetY: ty,
+                x,
+                y,
+                elapsed: 0,
+                duration: 0.42,
+                damage,
+                splashRadius: 56,
+                shape,
+            });
+        }
+    }
+
+    private updateClusterBombs(dt: number, runState: RunState): void {
+        for (let i = this.clusterBombs.length - 1; i >= 0; i--) {
+            const b = this.clusterBombs[i];
+            b.elapsed += dt;
+            const t = Math.min(1, b.elapsed / b.duration);
+            const gx = Phaser.Math.Linear(b.startX, b.targetX, t);
+            const gy = Phaser.Math.Linear(b.startY, b.targetY, t);
+            const arc = Math.sin(t * Math.PI) * 28;
+            b.x = gx;
+            b.y = gy - arc;
+            b.shape.setPosition(b.x, b.y);
+
+            if (t >= 1) {
+                this.detonateSplash(
+                    b.targetX,
+                    b.targetY,
+                    b.splashRadius,
+                    b.damage,
+                    PALETTE.mortarClay,
+                    1,
+                    0,
+                    false,
+                    true,
+                    runState
+                );
+                b.shape.destroy();
+                this.clusterBombs.splice(i, 1);
+            }
+        }
+    }
+
     private detonateSplash(
         x: number,
         y: number,
@@ -374,7 +663,9 @@ export class CombatSystem {
         slowFactor: number,
         slowDuration: number,
         hitsAir: boolean,
-        isMortarBlast = false
+        isMortarBlast = false,
+        runState?: RunState,
+        slowedBonusMult = 1
     ): void {
         if (isMortarBlast) {
             this.playMortarBlastVfx(x, y, radius);
@@ -397,7 +688,12 @@ export class CombatSystem {
             if (!hitsAir && e.isFlying) continue;
             const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
             if (d <= radius + e.radius) {
-                e.takeDamage(damage);
+                const effDmg = e.isSlowed && slowedBonusMult > 1 ? Math.round(damage * slowedBonusMult) : damage;
+                if (runState) {
+                    this.applyDamageToEnemy(e, effDmg, runState);
+                } else {
+                    e.takeDamage(effDmg);
+                }
                 if (slowFactor < 1 && slowDuration > 0) {
                     e.applySlow(slowFactor, slowDuration);
                 }
@@ -740,6 +1036,13 @@ export class CombatSystem {
                     this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, e.goldReward));
                     this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
                 }
+                // Glacial Shatter: slowed enemies burst on death, splashing frost damage & chill
+                if (runState.hasShatterFrost && e.isSlowed) {
+                    const shatterDmg = Math.min(180, Math.round(22 + e.maxHp * 0.25));
+                    this.detonateSplash(e.x, e.y, 95, shatterDmg, PALETTE.frostBlue, 0.6, 1.2, true, false, runState);
+                    this.sound.play('frost');
+                }
+
                 e.destroy();
                 this.enemies.splice(i, 1);
             }
@@ -786,9 +1089,13 @@ export class CombatSystem {
         for (const e of this.enemies) e.destroy();
         for (const p of this.projectiles) p.destroy();
         for (const pk of this.pickups) pk.destroy();
+        for (const z of this.scorchZones) z.gfx.destroy();
+        for (const b of this.clusterBombs) b.shape.destroy();
         this.enemies = [];
         this.projectiles = [];
         this.pickups = [];
+        this.scorchZones = [];
+        this.clusterBombs = [];
         this.trailGfx.clear();
     }
 }

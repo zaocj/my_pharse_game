@@ -374,34 +374,38 @@ export class InteractionSystem {
         const actions: InteractionAction[] = [];
 
         const tripleCost = 105;
+        const tripleOwned = runState.isWeaponUnlocked('triple');
+        const tripleEquipped = runState.weaponForm === 'triple';
         actions.push({
             id: 'forge-triple',
-            label: runState.weaponForm === 'triple' ? t('interact.tripleShotEquipped') : t('interact.tripleShot'),
-            cost: runState.weaponForm === 'triple' ? 0 : tripleCost,
+            label: tripleEquipped ? t('interact.tripleShotEquipped') : t('interact.tripleShot'),
+            cost: tripleEquipped || tripleOwned ? 0 : tripleCost,
+            costLabel: !tripleEquipped && tripleOwned ? t('common.equipTag') : undefined,
             hotkey: '1',
             accent: 'sage',
-            canAfford: runState.weaponForm !== 'triple' && runState.gold >= tripleCost,
-            disabledReason: runState.weaponForm === 'triple' ? t('common.activeTag') : undefined,
+            canAfford: !tripleEquipped && (tripleOwned || runState.gold >= tripleCost),
+            disabledReason: tripleEquipped ? t('common.activeTag') : undefined,
             execute: () => {
-                if (runState.weaponForm !== 'triple' && runState.spendGold(tripleCost)) {
-                    runState.weaponForm = 'triple';
+                if (runState.unlockAndEquipWeapon('triple', tripleCost)) {
                     this.sound.play('build');
                 }
             },
         });
 
         const xbowCost = 130;
+        const xbowOwned = runState.isWeaponUnlocked('crossbow');
+        const xbowEquipped = runState.weaponForm === 'crossbow';
         actions.push({
             id: 'forge-crossbow',
-            label: runState.weaponForm === 'crossbow' ? t('interact.heavyCrossbowEquipped') : t('interact.heavyCrossbow'),
-            cost: runState.weaponForm === 'crossbow' ? 0 : xbowCost,
+            label: xbowEquipped ? t('interact.heavyCrossbowEquipped') : t('interact.heavyCrossbow'),
+            cost: xbowEquipped || xbowOwned ? 0 : xbowCost,
+            costLabel: !xbowEquipped && xbowOwned ? t('common.equipTag') : undefined,
             hotkey: '2',
             accent: 'coral',
-            canAfford: runState.weaponForm !== 'crossbow' && runState.gold >= xbowCost,
-            disabledReason: runState.weaponForm === 'crossbow' ? t('common.activeTag') : undefined,
+            canAfford: !xbowEquipped && (xbowOwned || runState.gold >= xbowCost),
+            disabledReason: xbowEquipped ? t('common.activeTag') : undefined,
             execute: () => {
-                if (runState.weaponForm !== 'crossbow' && runState.spendGold(xbowCost)) {
-                    runState.weaponForm = 'crossbow';
+                if (runState.unlockAndEquipWeapon('crossbow', xbowCost)) {
                     this.sound.play('build');
                 }
             },
@@ -445,7 +449,7 @@ export class InteractionSystem {
         }
 
         return {
-            key: `${loc}-forge-${runState.weaponForm}-td${runState.forgeTurretDamageLevel}-sl${runState.unlockedExtraSlotsCount}-${runState.gold}`,
+            key: `${loc}-forge-${runState.weaponForm}-uw${runState.unlockedWeapons.size}-td${runState.forgeTurretDamageLevel}-sl${runState.unlockedExtraSlotsCount}-${runState.gold}`,
             title: t('interact.forgeTitle'),
             subtitle: t('interact.forgeSub'),
             actions,

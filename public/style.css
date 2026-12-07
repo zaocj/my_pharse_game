@@ -91,6 +91,12 @@ html, body {
     box-shadow: var(--shadow-card);
 }
 
+.bb-pill-lone {
+    background: linear-gradient(180deg, rgba(253, 203, 110, 0.28) 0%, var(--paper-card) 100%);
+    border-color: var(--gold-dark);
+    color: #8A5D0A;
+}
+
 .bb-dot {
     width: 10px;
     height: 10px;
@@ -282,6 +288,11 @@ html, body {
     animation: bbPopUp 0.18s ease-out;
 }
 
+.bb-evolution-toast {
+    border-left: 4px solid var(--gold-dark);
+    background: linear-gradient(180deg, rgba(253, 203, 110, 0.16) 0%, var(--paper-card) 58%);
+}
+
 .bb-discovery-head {
     display: flex;
     align-items: center;
@@ -462,6 +473,7 @@ html, body {
 .bb-badge-sage { background: rgba(0, 184, 148, 0.16); color: var(--sage-dark); }
 .bb-badge-mint { background: rgba(85, 239, 196, 0.28); color: var(--slate-dark); }
 .bb-badge-coral { background: rgba(225, 112, 85, 0.18); color: #B84C33; }
+.bb-badge-gold { background: rgba(253, 203, 110, 0.35); color: #8A5D0A; }
 .bb-badge-slate { background: rgba(47, 53, 66, 0.12); color: var(--slate-dark); }
 
 .bb-title {
@@ -618,6 +630,276 @@ html, body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 6px;
+}
+
+.bb-choice-top-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.bb-stack-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: rgba(47, 53, 66, 0.08);
+    color: var(--slate-mid);
+}
+
+.bb-evo-hint {
+    font-size: 11px;
+    font-weight: 800;
+    color: #8A5D0A;
+    background: rgba(253, 203, 110, 0.28);
+    border: 1px solid rgba(214, 158, 46, 0.45);
+    border-radius: 8px;
+    padding: 4px 8px;
+    line-height: 1.3;
+}
+
+.bb-choice-footer {
+    margin-top: auto;
+    padding-top: 6px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.bb-banish-btn {
+    border: 1px solid #DCD6C9;
+    background: var(--paper-card);
+    color: var(--slate-mid);
+    border-radius: 8px;
+    padding: 3px 9px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.bb-banish-btn:hover:not(:disabled) {
+    border-color: var(--coral);
+    color: #B84C33;
+    background: rgba(225, 112, 85, 0.09);
+}
+
+.bb-banish-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.bb-levelup-footer {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1.5px solid var(--paper-grid);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.bb-banish-counter {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--slate-mid);
+}
+
+/* ---------- LIVE HUD BUILD STRIP & BUILD OVERVIEW MODAL ---------- */
+.bb-build-strip {
+    position: absolute;
+    top: 54px;
+    left: 18px;
+    max-width: 420px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    pointer-events: none;
+    z-index: 21;
+}
+
+.bb-strip-chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 7px;
+    background: rgba(253, 252, 249, 0.9);
+    border: 1px solid #DCD6C9;
+    color: var(--slate-dark);
+    box-shadow: 1px 2px 0 rgba(47, 53, 66, 0.08);
+}
+
+.bb-strip-rarity-common { border-left: 3px solid #9AA5B1; }
+.bb-strip-rarity-rare { border-left: 3px solid #5B9BD5; }
+.bb-strip-rarity-epic { border-left: 3px solid #8E7CC3; }
+.bb-strip-rarity-exquisite { border-left: 3px solid #D69E2E; }
+
+.bb-strip-evo {
+    background: rgba(253, 203, 110, 0.34);
+    border: 1px solid #D69E2E;
+    color: #8A5D0A;
+}
+
+.bb-levelup-owned {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--paper-grid);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.bb-owned-label {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--slate-mid);
+}
+
+.bb-owned-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.bb-build-modal {
+    max-width: 820px;
+    max-height: 88vh;
+    overflow-y: auto;
+}
+
+.bb-build-modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.bb-build-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.bb-build-stats-grid .bb-stat-pill {
+    padding: 8px 10px;
+}
+
+.bb-build-stats-grid .bb-stat-val {
+    font-size: 16px;
+}
+
+.bb-evo-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.bb-evo-card {
+    background: var(--paper-bg);
+    border: 1.5px solid var(--paper-grid);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.bb-evo-card.is-unlocked {
+    border-color: var(--gold-dark);
+    background: linear-gradient(180deg, rgba(253, 203, 110, 0.2) 0%, var(--paper-bg) 70%);
+}
+
+.bb-evo-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.bb-evo-card-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--slate-dark);
+}
+
+.bb-evo-req {
+    font-size: 11px;
+    font-weight: 700;
+    color: #8A5D0A;
+}
+
+.bb-evo-desc {
+    font-size: 11px;
+    line-height: 1.38;
+    color: var(--slate-mid);
+}
+
+.bb-deck-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
+.bb-deck-item {
+    background: var(--paper-bg);
+    border: 1.5px solid var(--paper-grid);
+    border-radius: 11px;
+    padding: 8px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.bb-deck-rarity-common { border-left: 4px solid #9AA5B1; }
+.bb-deck-rarity-rare { border-left: 4px solid #5B9BD5; }
+.bb-deck-rarity-epic { border-left: 4px solid #8E7CC3; }
+.bb-deck-rarity-exquisite { border-left: 4px solid #D69E2E; }
+
+.bb-deck-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.bb-deck-name {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--slate-dark);
+}
+
+.bb-deck-desc {
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--slate-mid);
+}
+
+.bb-build-empty {
+    font-size: 12px;
+    color: var(--slate-mid);
+    padding: 6px 2px;
+}
+
+.bb-banished-chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 7px;
+    background: rgba(225, 112, 85, 0.1);
+    border: 1px solid rgba(225, 112, 85, 0.3);
+    color: #9E3D28;
+    text-decoration: line-through;
 }
 
 .bb-rarity-pill {
@@ -689,7 +971,7 @@ html, body {
 }
 
 @media (max-width: 720px) {
-    .bb-meta-grid, .bb-choice-grid {
+    .bb-meta-grid, .bb-choice-grid, .bb-evo-grid, .bb-deck-grid {
         grid-template-columns: 1fr;
     }
     .bb-hud-top {

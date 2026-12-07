@@ -207,15 +207,19 @@ export const CARD_RARITY_WEIGHTS: Record<CardRarity, number> = {
 export interface LevelUpCard {
     id: string;
     rarity: CardRarity;
+    maxStacks: number;
     titleKey: TranslationKey;
     tagKeys: [TranslationKey, TranslationKey];
     descKey: TranslationKey;
+    /** Optional tower affinity for slight smart-draw weighting when built */
+    towerAffinity?: TurretType;
 }
 
 export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'rapid_fire',
         rarity: 'common',
+        maxStacks: 5,
         titleKey: 'card.rapid_fire.title',
         tagKeys: ['card.tag.hero', 'card.tag.attackSpeed'],
         descKey: 'card.rapid_fire.desc',
@@ -223,6 +227,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'swift_stride',
         rarity: 'common',
+        maxStacks: 4,
         titleKey: 'card.swift_stride.title',
         tagKeys: ['card.tag.hero', 'card.tag.moveSpeed'],
         descKey: 'card.swift_stride.desc',
@@ -230,6 +235,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'magnetic_aura',
         rarity: 'common',
+        maxStacks: 3,
         titleKey: 'card.magnetic_aura.title',
         tagKeys: ['card.tag.economy', 'card.tag.goldPickup'],
         descKey: 'card.magnetic_aura.desc',
@@ -237,6 +243,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'war_chest',
         rarity: 'common',
+        maxStacks: 6,
         titleKey: 'card.war_chest.title',
         tagKeys: ['card.tag.citadel', 'card.tag.goldRepair'],
         descKey: 'card.war_chest.desc',
@@ -244,6 +251,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'sharpshooter',
         rarity: 'rare',
+        maxStacks: 4,
         titleKey: 'card.sharpshooter.title',
         tagKeys: ['card.tag.hero', 'card.tag.damageUp'],
         descKey: 'card.sharpshooter.desc',
@@ -251,27 +259,51 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'shrapnel_shells',
         rarity: 'rare',
+        maxStacks: 3,
         titleKey: 'card.shrapnel_shells.title',
         tagKeys: ['card.tag.mortarTower', 'card.tag.damageUp'],
         descKey: 'card.shrapnel_shells.desc',
+        towerAffinity: 'mortar',
     },
     {
         id: 'skyward_volley',
         rarity: 'rare',
+        maxStacks: 3,
         titleKey: 'card.skyward_volley.title',
         tagKeys: ['card.tag.archerAndHero', 'card.tag.antiAirDmg'],
         descKey: 'card.skyward_volley.desc',
+        towerAffinity: 'archer',
     },
     {
         id: 'masonry_mastery',
         rarity: 'rare',
+        maxStacks: 4,
         titleKey: 'card.masonry_mastery.title',
         tagKeys: ['card.tag.fortress', 'card.tag.fortifyHp'],
         descKey: 'card.masonry_mastery.desc',
     },
     {
+        id: 'brittle_frost',
+        rarity: 'rare',
+        maxStacks: 2,
+        titleKey: 'card.brittle_frost.title',
+        tagKeys: ['card.tag.frostTower', 'card.tag.vulnerable'],
+        descKey: 'card.brittle_frost.desc',
+        towerAffinity: 'frost',
+    },
+    {
+        id: 'twin_bowstring',
+        rarity: 'rare',
+        maxStacks: 1,
+        titleKey: 'card.twin_bowstring.title',
+        tagKeys: ['card.tag.archerTower', 'card.tag.multishot'],
+        descKey: 'card.twin_bowstring.desc',
+        towerAffinity: 'archer',
+    },
+    {
         id: 'armor_piercer',
         rarity: 'epic',
+        maxStacks: 2,
         titleKey: 'card.armor_piercer.title',
         tagKeys: ['card.tag.hero', 'card.tag.shieldBreak'],
         descKey: 'card.armor_piercer.desc',
@@ -279,13 +311,42 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'tower_craft',
         rarity: 'epic',
+        maxStacks: 4,
         titleKey: 'card.tower_craft.title',
         tagKeys: ['card.tag.allTowers', 'card.tag.damageAndSpeed'],
         descKey: 'card.tower_craft.desc',
     },
     {
+        id: 'shatter_frost',
+        rarity: 'epic',
+        maxStacks: 1,
+        titleKey: 'card.shatter_frost.title',
+        tagKeys: ['card.tag.frostTower', 'card.tag.shatter'],
+        descKey: 'card.shatter_frost.desc',
+        towerAffinity: 'frost',
+    },
+    {
+        id: 'scorched_earth',
+        rarity: 'epic',
+        maxStacks: 1,
+        titleKey: 'card.scorched_earth.title',
+        tagKeys: ['card.tag.mortarTower', 'card.tag.burnZone'],
+        descKey: 'card.scorched_earth.desc',
+        towerAffinity: 'mortar',
+    },
+    {
+        id: 'ricochet_arrows',
+        rarity: 'epic',
+        maxStacks: 2,
+        titleKey: 'card.ricochet_arrows.title',
+        tagKeys: ['card.tag.archerTower', 'card.tag.ricochet'],
+        descKey: 'card.ricochet_arrows.desc',
+        towerAffinity: 'archer',
+    },
+    {
         id: 'piercing_arrows',
         rarity: 'exquisite',
+        maxStacks: 3,
         titleKey: 'card.piercing_arrows.title',
         tagKeys: ['card.tag.hero', 'card.tag.pierce'],
         descKey: 'card.piercing_arrows.desc',
@@ -293,9 +354,57 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
     {
         id: 'royal_arsenal',
         rarity: 'exquisite',
+        maxStacks: 3,
         titleKey: 'card.royal_arsenal.title',
         tagKeys: ['card.tag.allTowers', 'card.tag.damageUp'],
         descKey: 'card.royal_arsenal.desc',
+    },
+    {
+        id: 'cluster_shells',
+        rarity: 'exquisite',
+        maxStacks: 1,
+        titleKey: 'card.cluster_shells.title',
+        tagKeys: ['card.tag.mortarTower', 'card.tag.cluster'],
+        descKey: 'card.cluster_shells.desc',
+        towerAffinity: 'mortar',
+    },
+    {
+        id: 'lone_hero',
+        rarity: 'exquisite',
+        maxStacks: 1,
+        titleKey: 'card.lone_hero.title',
+        tagKeys: ['card.tag.hero', 'card.tag.loneHero'],
+        descKey: 'card.lone_hero.desc',
+    },
+];
+
+export type EvolutionId = 'thermal_shock' | 'shield_shatter' | 'sky_net';
+
+export interface CardEvolutionDef {
+    id: EvolutionId;
+    requires: [string, string];
+    titleKey: TranslationKey;
+    descKey: TranslationKey;
+}
+
+export const CARD_EVOLUTIONS: CardEvolutionDef[] = [
+    {
+        id: 'thermal_shock',
+        requires: ['shrapnel_shells', 'brittle_frost'],
+        titleKey: 'evo.thermal_shock.title',
+        descKey: 'evo.thermal_shock.desc',
+    },
+    {
+        id: 'shield_shatter',
+        requires: ['piercing_arrows', 'armor_piercer'],
+        titleKey: 'evo.shield_shatter.title',
+        descKey: 'evo.shield_shatter.desc',
+    },
+    {
+        id: 'sky_net',
+        requires: ['skyward_volley', 'ricochet_arrows'],
+        titleKey: 'evo.sky_net.title',
+        descKey: 'evo.sky_net.desc',
     },
 ];
 

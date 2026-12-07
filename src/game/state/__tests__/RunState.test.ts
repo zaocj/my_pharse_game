@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../../config/constants';
+import { CARD_EVOLUTIONS, LEVEL_UP_CARDS } from '../../config/gameData';
+import { MetaSaveData } from '../MetaSaveManager';
+import { RunState } from '../RunState';
+
+function makeMeta(): MetaSaveData {
+    return {
+        bestWave: 0,
+        bankedGold: 0,
+        muted: false,
+        locale: 'en',
+        seenEnemies: [],
+        talents: {
+            startingGold: 0,
+            heroMight: 0,
+            wallArmor: 0,
+        },
+    };
+}
+
+describe('RunState roguelite card pool, evolutions, reroll/banish & Lone Hero', () => {
+    it('enforces maxStacks for unique and stackable cards', () => {
+        const rs = new RunState(makeMeta());
+        const shatter = LEVEL_UP_CARDS.find((c) => c.id === 'shatter_frost')!;
+        const piercer = LEVEL_UP_CARDS.find((c) => c.id === 'armor_piercer')!;
+
+        expect(rs.isCardEligible(shatter)).toBe(true);
+        rs.recordCardPick(shatter.id);
+        expect(rs.getCardStacks(shatter.id)).toBe(1);
+        expect(rs.isCardEligible(shatter)).toBe(false);
+
+        expect(rs.isCardEligible(piercer)).toBe(true);
+        rs.recordCardPick(piercer.id);
+        expect(rs.isCardEligible(piercer)).toBe(true);
+        rs.recordCardPick(piercer.id);
+        expect(rs.isCardEligible(piercer)).toBe(false);
+    });
+
+    it('unlocks all 3 dual-card evolutions and hints partner cards beforehand', () => {
+        const rs = new RunState(makeMeta());
+
+        for (const evo of CARD_EVOLUTIONS) {
+            const [first, second] = evo.requires;
+            expect(rs.getPendingEvolutionForCard(first)).toBeNull();
+            expect(rs.getPendingEvolutionForCard(second)).toBeNull();
+
+            const unlockedFirst = rs.recordCardPick(first);
+            expect(unlockedFirst).toHaveLength(0);
+            expect(rs.getPendingEvolutionForCard(second)?.id).toBe(evo.id);
+
+            const unlockedSecond = rs.recordCardPick(second);
+            expect(unlockedSecond.map((e) => e.id)).toEqual([evo.id]);
+            expect(rs.hasEvolution(evo.id)).toBe(true);
+            // Already unlocked -> no longer pending or double-triggered
+            expect(rs.getPendingEvolutionForCard(second)).toBeNull();
+            expect(rs.recordCardPick(first)).toHaveLength(0);
+        }
+    });
+
+    it('handles free rerolls, escalating gold rerolls, and banishes cleanly', () => {
+        const rs = new RunState(makeMeta());
+        rs.gold = 40;
+
+        // 2 free rerolls
+        expect(rs.getRerollCost()).toBe(0);
+        expect(rs.consumeReroll()).toBe(true);
+        expect(rs.freeRerollsLeft).toBe(1);
+        expect(rs.consumeReroll()).toBe(true);
+        expect(rs.freeRerollsLeft).toBe(0);
+
+        // Paid rerolls: 15g, then 30g (cannot afford 30g with 25g left)
+        expect(rs.getRerollCost()).toBe(15);
+        expect(rs.consumeReroll()).toBe(true);
+        expect(rs.gold).toBe(25);
+        expect(rs.getRerollCost()).toBe(30);
+        expect(rs.canReroll()).toBe(false);
+        expect(rs.consumeReroll()).toBe(false);
+
+        // Banish: 5 free banishes, then paid banishes (20g, 40g, ...)
+        expect(rs.banishesLeft).toBe(5);
+        expect(rs.getBanishCost()).toBe(0);
+        for (let i = 0; i < 5; i++) {
+            const c = LEVEL_UP_CARDS[i];
+            expect(rs.banishCard(c.id)).toBe(true);
+            expect(rs.isCardEligible(c)).toBe(false);
+        }
+        expect(rs.banishesLeft).toBe(0);
+        // Duplicate banish rejected even with gold
+        expect(rs.banishCard(LEVEL_UP_CARDS[0].id)).toBe(false);
+
+        // 6th banish costs 20g (we have 25g left)
+        expect(rs.getBanishCost()).toBe(20);
+        expect(rs.canBanish()).toBe(true);
+        expect(rs.banishCard(LEVEL_UP_CARDS[5].id)).toBe(true);
+        expect(rs.gold).toBe(5);
+
+        // 7th banish costs 40g -> cannot afford with 5g left
+        expect(rs.getBanishCost()).toBe(40);
+        expect(rs.canBanish()).toBe(false);
+        expect(rs.banishCard(LEVEL_UP_CARDS[6].id)).toBe(false);
+    });
+
+    it('falls back safely when every card is maxed or banished', () => {
+        const rs = new RunState(makeMeta());
+        for (const c of LEVEL_UP_CARDS) {
+            rs.banishedCardIds.add(c.id);
+        }
+        const choices = rs.drawLevelUpChoices(3);
+        expect(choices).toHaveLength(1);
+        expect(choices[0].id).toBe('war_chest');
+    });
+
+    it('scales Lone Hero comprehensively as towers & walls decrease while keeping move speed modest', () => {
+        const rs = new RunState(makeMeta());
+        const baseDmg = rs.getHeroDamage();
+        const baseInterval = rs.getHeroFireInterval();
+        const baseRange = rs.getHeroRange();
+        const baseSpeed = rs.getHeroSpeed();
+        const baseHp = rs.getHeroMaxHp();
+
+        // Inactive before picking lone_hero
+        rs.updateLoneHeroRatio(0, 10, 0, 8);
+        expect(rs.loneHeroRatio).toBe(0);
+        expect(rs.getHeroDamage()).toBe(baseDmg);
+
+        // Activate Lone Hero
+        rs.hasLoneHero = true;
+
+        // Full fortress (10 intact walls, 8 built turrets) => 0% bonus
+        rs.updateLoneHeroRatio(10, 10, 8, 8);
+        expect(rs.loneHeroRatio).toBe(0);
+        expect(rs.getHeroDamage()).toBe(baseDmg);
+        expect(rs.getHeroSpeed()).toBe(baseSpeed);
+
+        // No turrets, all 10 walls intact => 8/18 solitude
+        rs.updateLoneHeroRatio(10, 10, 0, 8);
+        expect(rs.loneHeroRatio).toBeCloseTo(8 / 18, 5);
+        expect(rs.getHeroDamage()).toBe(Math.round(BALANCE.heroBaseDamage * (1 + (8 / 18) * 1.8)));
+        expect(rs.getHeroSpeed()).toBeCloseTo(BALANCE.heroBaseSpeed * (1 + (8 / 18) * 0.22), 5);
+
+        // No turrets, 0 intact walls => 100% solitude (max boost)
+        rs.updateLoneHeroRatio(0, 10, 0, 8);
+        expect(rs.loneHeroRatio).toBe(1);
+        expect(rs.getLoneHeroDamageBonusPct()).toBe(180);
+        expect(rs.getHeroDamage()).toBe(Math.round(BALANCE.heroBaseDamage * 2.8));
+        expect(rs.getHeroFireInterval()).toBeCloseTo(baseInterval / 2.1, 5);
+        expect(rs.getHeroRange()).toBe(baseRange + 120);
+        expect(rs.getHeroMaxHp()).toBe(baseHp + 180);
+        expect(rs.getHeroBonusRegen()).toBe(14);
+        // Move speed boost stays strictly capped at +22%
+        expect(rs.getHeroSpeed()).toBeCloseTo(baseSpeed * 1.22, 5);
+    });
+
+    it('switches between already-purchased forge weapons for free without repaying', () => {
+        const rs = new RunState(makeMeta());
+        rs.gold = 250;
+
+        // First purchase deducts gold and unlocks triple
+        expect(rs.unlockAndEquipWeapon('triple', 105)).toBe(true);
+        expect(rs.weaponForm).toBe('triple');
+        expect(rs.gold).toBe(145);
+        expect(rs.isWeaponUnlocked('triple')).toBe(true);
+
+        // Purchase crossbow
+        expect(rs.unlockAndEquipWeapon('crossbow', 130)).toBe(true);
+        expect(rs.weaponForm).toBe('crossbow');
+        expect(rs.gold).toBe(15);
+
+        // Switching back to triple is free even when gold < 105
+        expect(rs.unlockAndEquipWeapon('triple', 105)).toBe(true);
+        expect(rs.weaponForm).toBe('triple');
+        expect(rs.gold).toBe(15);
+
+        // Switching back to crossbow is also free
+        expect(rs.unlockAndEquipWeapon('crossbow', 130)).toBe(true);
+        expect(rs.weaponForm).toBe('crossbow');
+        expect(rs.gold).toBe(15);
+    });
+});

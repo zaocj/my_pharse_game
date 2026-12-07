@@ -1,5 +1,14 @@
 import { BALANCE } from '../config/constants';
-import { WeaponForm } from '../config/gameData';
+import {
+    CARD_EVOLUTIONS,
+    CARD_RARITY_WEIGHTS,
+    CardEvolutionDef,
+    EvolutionId,
+    LEVEL_UP_CARDS,
+    LevelUpCard,
+    TurretType,
+    WeaponForm,
+} from '../config/gameData';
 import { MetaSaveData } from './MetaSaveManager';
 
 export class RunState {
@@ -13,6 +22,7 @@ export class RunState {
 
     // Hero combat modifiers
     public weaponForm: WeaponForm;
+    public unlockedWeapons: Set<WeaponForm>;
     public heroDamageMult: number;
     public heroFireRateMult: number;
     public heroSpeedMult: number;
@@ -27,11 +37,30 @@ export class RunState {
     public turretFireRateMult: number;
     public structureHpMult: number;
 
-    // Counter-card modifiers
+    // Counter-card & tower-mechanic modifiers
     public airDamageMult: number;
     public mortarDamageMult: number;
     public mortarSplashMult: number;
     public heroShieldIgnore: number;
+    public brittleFrostBonus: number;
+    public hasShatterFrost: boolean;
+    public hasScorchedEarth: boolean;
+    public hasClusterShells: boolean;
+    public hasTwinBowstring: boolean;
+    public archerRicochetCount: number;
+
+    // Lone Hero dynamic build state
+    public hasLoneHero: boolean;
+    public loneHeroRatio: number;
+
+    // Roguelite drafting, stacking, reroll, banish & evolutions
+    public pickedCards: Map<string, number>;
+    public banishedCardIds: Set<string>;
+    public unlockedEvolutions: Set<EvolutionId>;
+    public freeRerollsLeft: number;
+    public paidRerollsUsed: number;
+    public banishesLeft: number;
+    public paidBanishesUsed: number;
 
     // Forge purchases
     public forgeTurretDamageLevel: number;
@@ -48,6 +77,7 @@ export class RunState {
         this.kills = 0;
 
         this.weaponForm = 'longbow';
+        this.unlockedWeapons = new Set<WeaponForm>(['longbow']);
         this.heroDamageMult = 1 + meta.talents.heroMight * 0.12;
         this.heroFireRateMult = 1;
         this.heroSpeedMult = 1;
@@ -65,6 +95,23 @@ export class RunState {
         this.mortarDamageMult = 1;
         this.mortarSplashMult = 1;
         this.heroShieldIgnore = 0;
+        this.brittleFrostBonus = 0;
+        this.hasShatterFrost = false;
+        this.hasScorchedEarth = false;
+        this.hasClusterShells = false;
+        this.hasTwinBowstring = false;
+        this.archerRicochetCount = 0;
+
+        this.hasLoneHero = false;
+        this.loneHeroRatio = 0;
+
+        this.pickedCards = new Map();
+        this.banishedCardIds = new Set();
+        this.unlockedEvolutions = new Set();
+        this.freeRerollsLeft = 2;
+        this.paidRerollsUsed = 0;
+        this.banishesLeft = 5;
+        this.paidBanishesUsed = 0;
 
         this.forgeTurretDamageLevel = 0;
         this.unlockedExtraSlotsCount = 0;
@@ -95,18 +142,187 @@ export class RunState {
         return false;
     }
 
+    // ---------- Card Stacking, Evolutions, Reroll & Banish ----------
+
+    public getCardStacks(cardId: string): number {
+        return this.pickedCards.get(cardId) ?? 0;
+    }
+
+    public isCardEligible(card: LevelUpCard): boolean {
+        if (this.banishedCardIds.has(card.id)) return false;
+        return this.getCardStacks(card.id) < card.maxStacks;
+    }
+
+    public hasEvolution(id: EvolutionId): boolean {
+        return this.unlockedEvolutions.has(id);
+    }
+
+    /** Returns the evolution that picking `cardId` right now would immediately unlock, if any. */
+    public getPendingEvolutionForCard(cardId: string): CardEvolutionDef | null {
+        for (const evo of CARD_EVOLUTIONS) {
+            if (this.unlockedEvolutions.has(evo.id)) continue;
+            const [a, b] = evo.requires;
+            if (cardId === a && this.getCardStacks(b) > 0) return evo;
+            if (cardId === b && this.getCardStacks(a) > 0) return evo;
+        }
+        return null;
+    }
+
+    /** Records a picked card stack and unlocks any newly completed dual-card evolutions. */
+    public recordCardPick(cardId: string): CardEvolutionDef[] {
+        this.pickedCards.set(cardId, this.getCardStacks(cardId) + 1);
+        const newlyUnlocked: CardEvolutionDef[] = [];
+        for (const evo of CARD_EVOLUTIONS) {
+            if (this.unlockedEvolutions.has(evo.id)) continue;
+            const [a, b] = evo.requires;
+            if (this.getCardStacks(a) > 0 && this.getCardStacks(b) > 0) {
+                this.unlockedEvolutions.add(evo.id);
+                newlyUnlocked.push(evo);
+            }
+        }
+        return newlyUnlocked;
+    }
+
+    public getRerollCost(): number {
+        if (this.freeRerollsLeft > 0) return 0;
+        return 15 + this.paidRerollsUsed * 15;
+    }
+
+    public canReroll(): boolean {
+        if (this.freeRerollsLeft > 0) return true;
+        return this.gold >= this.getRerollCost();
+    }
+
+    public consumeReroll(): boolean {
+        if (this.freeRerollsLeft > 0) {
+            this.freeRerollsLeft -= 1;
+            return true;
+        }
+        const cost = this.getRerollCost();
+        if (!this.spendGold(cost)) return false;
+        this.paidRerollsUsed += 1;
+        return true;
+    }
+
+    public getBanishCost(): number {
+        if (this.banishesLeft > 0) return 0;
+        return 20 + this.paidBanishesUsed * 20;
+    }
+
+    public canBanish(): boolean {
+        if (this.banishesLeft > 0) return true;
+        return this.gold >= this.getBanishCost();
+    }
+
+    public banishCard(cardId: string): boolean {
+        if (this.banishedCardIds.has(cardId)) return false;
+        if (this.banishesLeft > 0) {
+            this.banishesLeft -= 1;
+            this.banishedCardIds.add(cardId);
+            return true;
+        }
+        const cost = this.getBanishCost();
+        if (!this.spendGold(cost)) return false;
+        this.paidBanishesUsed += 1;
+        this.banishedCardIds.add(cardId);
+        return true;
+    }
+
+    public getTotalPickedCards(): number {
+        let total = 0;
+        for (const count of this.pickedCards.values()) total += count;
+        return total;
+    }
+
+    public drawLevelUpChoices(
+        count: number,
+        excludeIds: Set<string> = new Set(),
+        builtTurretTypes: Set<TurretType> = new Set(),
+        rng: () => number = Math.random
+    ): LevelUpCard[] {
+        const pool = LEVEL_UP_CARDS.filter((c) => this.isCardEligible(c) && !excludeIds.has(c.id));
+        const picked: LevelUpCard[] = [];
+
+        while (picked.length < count && pool.length > 0) {
+            let totalWeight = 0;
+            const weights = pool.map((c) => {
+                let w = CARD_RARITY_WEIGHTS[c.rarity];
+                // Slight affinity boost for towers the player actually built
+                if (c.towerAffinity && builtTurretTypes.has(c.towerAffinity)) {
+                    w *= 1.25;
+                }
+                // Slight boost when this card would complete an evolution
+                if (this.getPendingEvolutionForCard(c.id)) {
+                    w *= 1.45;
+                }
+                totalWeight += w;
+                return w;
+            });
+
+            let roll = rng() * totalWeight;
+            let chosenIdx = pool.length - 1;
+            for (let i = 0; i < pool.length; i++) {
+                roll -= weights[i];
+                if (roll <= 0) {
+                    chosenIdx = i;
+                    break;
+                }
+            }
+            picked.push(pool[chosenIdx]);
+            pool.splice(chosenIdx, 1);
+        }
+
+        // Never soft-lock if all cards are maxed/banished on extreme endless waves
+        if (picked.length === 0 && excludeIds.size === 0) {
+            const fallback = LEVEL_UP_CARDS.find((c) => c.id === 'war_chest') ?? LEVEL_UP_CARDS[0];
+            picked.push(fallback);
+        }
+
+        return picked;
+    }
+
+    // ---------- Lone Hero Dynamic Scaling ----------
+
+    public updateLoneHeroRatio(
+        intactWalls: number,
+        totalWalls: number,
+        builtTurrets: number,
+        totalTurretSlots: number
+    ): void {
+        if (!this.hasLoneHero) {
+            this.loneHeroRatio = 0;
+            return;
+        }
+        const totalDefenses = totalWalls + totalTurretSlots;
+        if (totalDefenses <= 0) {
+            this.loneHeroRatio = 0;
+            return;
+        }
+        const missingWalls = Math.max(0, totalWalls - intactWalls);
+        const missingTurrets = Math.max(0, totalTurretSlots - builtTurrets);
+        this.loneHeroRatio = Math.min(1, Math.max(0, (missingWalls + missingTurrets) / totalDefenses));
+    }
+
+    public getLoneHeroDamageBonusPct(): number {
+        return Math.round(this.loneHeroRatio * 180);
+    }
+
+    // ---------- Derived Hero Stats ----------
+
     public getHeroFireInterval(): number {
         let base: number = BALANCE.heroBaseFireInterval;
         if (this.weaponForm === 'triple') base = 0.50;
         if (this.weaponForm === 'crossbow') base = 0.62;
-        return Math.max(0.14, base / this.heroFireRateMult);
+        const loneRateMult = 1 + this.loneHeroRatio * 1.1;
+        return Math.max(0.10, base / (this.heroFireRateMult * loneRateMult));
     }
 
     public getHeroDamage(): number {
         let base: number = BALANCE.heroBaseDamage;
         if (this.weaponForm === 'triple') base = BALANCE.heroBaseDamage * 0.72;
         if (this.weaponForm === 'crossbow') base = BALANCE.heroBaseDamage * 1.95;
-        return Math.round(base * this.heroDamageMult);
+        const loneDmgMult = 1 + this.loneHeroRatio * 1.8;
+        return Math.round(base * this.heroDamageMult * loneDmgMult);
     }
 
     public getHeroPierce(): number {
@@ -114,11 +330,23 @@ export class RunState {
     }
 
     public getHeroSpeed(): number {
-        return BALANCE.heroBaseSpeed * this.heroSpeedMult;
+        // Lone Hero intentionally caps movement speed bonus at +22% so controls stay crisp
+        const loneSpeedMult = 1 + this.loneHeroRatio * 0.22;
+        return BALANCE.heroBaseSpeed * this.heroSpeedMult * loneSpeedMult;
     }
 
     public getHeroRange(): number {
-        return BALANCE.heroBaseRange + this.heroBonusRange + (this.weaponForm === 'crossbow' ? 55 : 0);
+        const loneRangeBonus = Math.round(this.loneHeroRatio * 120);
+        return BALANCE.heroBaseRange + this.heroBonusRange + loneRangeBonus + (this.weaponForm === 'crossbow' ? 55 : 0);
+    }
+
+    public getHeroMaxHp(): number {
+        const loneHpBonus = Math.round(this.loneHeroRatio * 180);
+        return BALANCE.heroBaseMaxHp + this.heroMaxHpBonus + loneHpBonus;
+    }
+
+    public getHeroBonusRegen(): number {
+        return this.loneHeroRatio * 14;
     }
 
     public getPickupRadius(): number {
@@ -131,5 +359,22 @@ export class RunState {
 
     public getForgeTurretUpgradeCost(): number {
         return 75 + this.forgeTurretDamageLevel * 60;
+    }
+
+    public isWeaponUnlocked(form: WeaponForm): boolean {
+        return this.unlockedWeapons.has(form);
+    }
+
+    /** Equips an already-unlocked weapon for free, or purchases, unlocks & equips it once. */
+    public unlockAndEquipWeapon(form: WeaponForm, cost: number): boolean {
+        if (this.weaponForm === form) return false;
+        if (this.unlockedWeapons.has(form)) {
+            this.weaponForm = form;
+            return true;
+        }
+        if (!this.spendGold(cost)) return false;
+        this.unlockedWeapons.add(form);
+        this.weaponForm = form;
+        return true;
     }
 }

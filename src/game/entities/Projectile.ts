@@ -14,6 +14,7 @@ export interface ProjectileConfig {
     color: number;
     radius: number;
     pierce?: number;
+    bounces?: number;
     splashRadius?: number;
     slowFactor?: number;
     slowDuration?: number;
@@ -26,7 +27,7 @@ export class Projectile {
     public readonly kind: ProjectileKind;
     public readonly color: number;
     public readonly radius: number;
-    public readonly damage: number;
+    public damage: number;
     public readonly splashRadius: number;
     public readonly slowFactor: number;
     public readonly slowDuration: number;
@@ -39,6 +40,8 @@ export class Projectile {
     public vx: number;
     public vy: number;
     public pierceLeft: number;
+    public bouncesLeft: number;
+    public skyNetBoosted = false;
     public life: number;
     public alive = true;
     public hitEnemies: Set<Enemy> = new Set();
@@ -66,6 +69,7 @@ export class Projectile {
         this.color = cfg.color;
         this.radius = cfg.radius;
         this.pierceLeft = cfg.pierce ?? 0;
+        this.bouncesLeft = cfg.bounces ?? 0;
         this.splashRadius = cfg.splashRadius ?? 0;
         this.slowFactor = cfg.slowFactor ?? 1;
         this.slowDuration = cfg.slowDuration ?? 0;
@@ -151,6 +155,13 @@ export class Projectile {
             this.alive = false;
         }
         return false;
+    }
+
+    public redirectTo(vx: number, vy: number, newLife = 0.7): void {
+        this.vx = vx;
+        this.vy = vy;
+        this.life = Math.max(this.life, newLife);
+        this.shape.setRotation(Math.atan2(this.vy, this.vx));
     }
 
     public destroy(): void {

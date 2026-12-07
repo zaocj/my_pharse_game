@@ -330,6 +330,7 @@ export class TurretSlot {
     public hp = 0;
     public maxHp = 0;
     public fireCooldown = 0;
+    public shotCounter = 0;
     public aimAngle = 0;
 
     public container: Phaser.GameObjects.Container;
@@ -396,6 +397,7 @@ export class TurretSlot {
         this.maxHp = Math.round(160 * structureHpMult);
         this.hp = this.maxHp;
         this.fireCooldown = 0.15;
+        this.shotCounter = 0;
         this.redraw();
         this.popTween();
     }
@@ -423,6 +425,7 @@ export class TurretSlot {
             this.turretType = null;
             this.level = 0;
             this.maxHp = 0;
+            this.shotCounter = 0;
         }
         this.redraw();
     }
@@ -456,6 +459,7 @@ export class TurretSlot {
         this.hp = 0;
         this.maxHp = 0;
         this.fireCooldown = 0;
+        this.shotCounter = 0;
         this.redraw();
         this.popTween();
         return refund;

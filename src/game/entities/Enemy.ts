@@ -11,8 +11,9 @@ export class Enemy {
     public readonly isFlying: boolean;
     public readonly isBoss: boolean;
     public readonly isSummon: boolean;
-    public readonly frontalReduction: number;
+    public frontalReduction: number;
     public readonly frontalConeDeg: number;
+    public shieldBroken = false;
     public readonly slowFloor: number;
     public readonly radius: number;
     public readonly color: number;
@@ -257,26 +258,28 @@ export class Enemy {
             g.fillStyle(PALETTE.paperWhite, 0.32);
             g.fillRoundedRect(-r + 4, -r + 4, r * 2 - 8, r * 2 - 8, 4);
 
-            // Curved #2F3542 paper shield on the facing side + standard shadow
-            const arcCenter = face * 2;
-            const arcR = r + 5;
-            const startAng = face > 0 ? -1.05 : Math.PI - 1.05;
-            const endAng = face > 0 ? 1.05 : Math.PI + 1.05;
+            // Curved #2F3542 paper shield on the facing side + standard shadow (hidden when shattered)
+            if (!this.shieldBroken) {
+                const arcCenter = face * 2;
+                const arcR = r + 5;
+                const startAng = face > 0 ? -1.05 : Math.PI - 1.05;
+                const endAng = face > 0 ? 1.05 : Math.PI + 1.05;
 
-            g.lineStyle(6.5, PALETTE.shadowColor, PALETTE.shadowAlpha);
-            g.beginPath();
-            g.arc(arcCenter + PALETTE.shadowOffsetX, PALETTE.shadowOffsetY, arcR, startAng, endAng, false);
-            g.strokePath();
+                g.lineStyle(6.5, PALETTE.shadowColor, PALETTE.shadowAlpha);
+                g.beginPath();
+                g.arc(arcCenter + PALETTE.shadowOffsetX, PALETTE.shadowOffsetY, arcR, startAng, endAng, false);
+                g.strokePath();
 
-            g.lineStyle(6, PALETTE.slateDark, 1);
-            g.beginPath();
-            g.arc(arcCenter, 0, arcR, startAng, endAng, false);
-            g.strokePath();
+                g.lineStyle(6, PALETTE.slateDark, 1);
+                g.beginPath();
+                g.arc(arcCenter, 0, arcR, startAng, endAng, false);
+                g.strokePath();
 
-            g.lineStyle(1.8, PALETTE.slateMid, 0.9);
-            g.beginPath();
-            g.arc(arcCenter, 0, arcR - 1.5, startAng + 0.12, endAng - 0.12, false);
-            g.strokePath();
+                g.lineStyle(1.8, PALETTE.slateMid, 0.9);
+                g.beginPath();
+                g.arc(arcCenter, 0, arcR - 1.5, startAng + 0.12, endAng - 0.12, false);
+                g.strokePath();
+            }
         } else {
             // Spear thrower pointing inward
             g.fillRoundedRect(-r, -r, r * 2, r * 2, 8);
@@ -284,6 +287,18 @@ export class Enemy {
             const spearX = face < 0 ? -r - 6 : r - 10;
             g.fillRoundedRect(spearX, -1.8, 16, 3.6, 1.5);
         }
+    }
+
+    public get isSlowed(): boolean {
+        return this.slowTimer > 0;
+    }
+
+    public shatterShield(): boolean {
+        if (this.shieldBroken || this.frontalReduction <= 0) return false;
+        this.shieldBroken = true;
+        this.frontalReduction = 0;
+        this.drawShape();
+        return true;
     }
 
     public applySlow(factor: number, duration: number): void {

@@ -1,6 +1,6 @@
 import Phaser, { Scene } from 'phaser';
 import { ALL_FRONTS, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
-import { CARD_RARITY_WEIGHTS, DISCOVERY_ENEMY_TIPS, LEVEL_UP_CARDS, LevelUpCard } from '../config/gameData';
+import { DISCOVERY_ENEMY_TIPS, LevelUpCard, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Enemy } from '../entities/Enemy';
@@ -58,6 +58,7 @@ export class Game extends Scene {
     private unsubscribeLocale: (() => void) | null = null;
 
     private isManualPaused = false;
+    private isBuildModalOpen = false;
     private isLevelUpPaused = false;
     private isGameOver = false;
     private pendingLevelUps = 0;
@@ -75,6 +76,7 @@ export class Game extends Scene {
         this.barricades = [];
         this.edgeWarnings = {};
         this.isManualPaused = false;
+        this.isBuildModalOpen = false;
         this.isLevelUpPaused = false;
         this.isGameOver = false;
         this.pendingLevelUps = 0;
@@ -161,6 +163,7 @@ export class Game extends Scene {
         this.overlay.mountGameHud(
             {
                 onNextWave: () => this.handleEarlyNextWave(),
+                onToggleBuild: () => this.toggleBuildModal(),
                 onTogglePause: () => this.toggleManualPause(),
                 onToggleMute: () => this.soundSynth.toggleMute(),
                 onToggleLocale: () => I18nManager.getInstance().toggleLocale(),
@@ -191,13 +194,14 @@ export class Game extends Scene {
     }
 
     update(_time: number, delta: number): void {
-        if (this.isGameOver || this.isManualPaused || this.isLevelUpPaused) {
+        if (this.isPausedOrOver()) {
             return;
         }
 
         // Strict delta-based frame-rate independence (60Hz / 144Hz / 240Hz identical speed)
         const dt = Math.min(delta, 50) / 1000;
 
+        this.updateLoneHeroState();
         this.hero.update(dt, this.runState, this.cursors, this.wasd, this.walls);
 
         this.waves.update(dt, this.combat.getAliveEnemyCount(), (enemy) => {
@@ -510,6 +514,13 @@ export class Game extends Scene {
             }
         });
 
+        // Build / Deck overview bound to B
+        kb.on('keydown-B', () => {
+            if (!this.isGameOver && !this.isLevelUpPaused && !this.isManualPaused) {
+                this.toggleBuildModal();
+            }
+        });
+
         // Proximity interaction hotkeys: E / Space / 1-4 (also 1-3 pick Level-Up card when paused for level-up)
         kb.on('keydown-E', () => {
             if (!this.isPausedOrOver()) {
@@ -522,8 +533,12 @@ export class Game extends Scene {
             }
         });
 
-        // R key: trigger early Next Wave during intermission
+        // R key: reroll during level-up modal, or trigger early Next Wave during intermission
         kb.on('keydown-R', () => {
+            if (this.isLevelUpPaused) {
+                this.handleLevelUpReroll();
+                return;
+            }
             if (this.isPausedOrOver()) return;
             if (!this.waves.isWaveActive) {
                 this.handleEarlyNextWave();
@@ -563,7 +578,7 @@ export class Game extends Scene {
     }
 
     private isPausedOrOver(): boolean {
-        return this.isManualPaused || this.isLevelUpPaused || this.isGameOver;
+        return this.isManualPaused || this.isBuildModalOpen || this.isLevelUpPaused || this.isGameOver;
     }
 
     private drawAimIndicator(): void {
@@ -590,8 +605,25 @@ export class Game extends Scene {
         this.syncHud();
     }
 
+    private toggleBuildModal(): void {
+        if (this.isGameOver || this.isLevelUpPaused || this.isManualPaused) return;
+        this.isBuildModalOpen = !this.isBuildModalOpen;
+        if (this.isBuildModalOpen) {
+            this.updateLoneHeroState();
+            this.tweens.pauseAll();
+            this.hero.onPointerUp();
+            this.overlay.showBuildModal(this.runState, this.hero.hp, () => this.toggleBuildModal());
+        } else {
+            this.tweens.resumeAll();
+            this.overlay.hideModal();
+        }
+    }
+
     private toggleManualPause(): void {
         if (this.isGameOver || this.isLevelUpPaused) return;
+        if (this.isBuildModalOpen) {
+            this.isBuildModalOpen = false;
+        }
         this.isManualPaused = !this.isManualPaused;
         if (this.isManualPaused) {
             this.tweens.pauseAll();
@@ -615,35 +647,103 @@ export class Game extends Scene {
         }
     }
 
+    private getBuiltTurretTypes(): Set<TurretType> {
+        const built = new Set<TurretType>();
+        for (const tSlot of this.turrets) {
+            if (tSlot.turretType) built.add(tSlot.turretType);
+        }
+        return built;
+    }
+
+    private updateLoneHeroState(): void {
+        if (!this.runState.hasLoneHero) return;
+        let intactWalls = 0;
+        for (const w of this.walls) {
+            if (w.isIntact) intactWalls += 1;
+        }
+        let builtTurrets = 0;
+        for (const tSlot of this.turrets) {
+            if (tSlot.turretType) builtTurrets += 1;
+        }
+        this.runState.updateLoneHeroRatio(intactWalls, this.walls.length, builtTurrets, this.turrets.length);
+    }
+
     private openLevelUpModal(): void {
         this.isLevelUpPaused = true;
         this.tweens.pauseAll();
         this.hero.onPointerUp();
 
-        // Weighted draw of 3 distinct cards according to 4-tier rarity weights
-        const pool = [...LEVEL_UP_CARDS];
-        const picked: LevelUpCard[] = [];
-        while (picked.length < 3 && pool.length > 0) {
-            let totalWeight = 0;
-            for (const c of pool) totalWeight += CARD_RARITY_WEIGHTS[c.rarity];
-            let roll = Math.random() * totalWeight;
-            let chosenIdx = pool.length - 1;
-            for (let i = 0; i < pool.length; i++) {
-                roll -= CARD_RARITY_WEIGHTS[pool[i].rarity];
-                if (roll <= 0) {
-                    chosenIdx = i;
-                    break;
-                }
-            }
-            picked.push(pool[chosenIdx]);
-            pool.splice(chosenIdx, 1);
-        }
-        this.currentLevelUpChoices = picked;
+        this.currentLevelUpChoices = this.runState.drawLevelUpChoices(3, new Set(), this.getBuiltTurretTypes());
+        this.renderLevelUpModal();
+    }
+
+    private renderLevelUpModal(): void {
+        const builtTypes = this.getBuiltTurretTypes();
+        const shownIds = new Set(this.currentLevelUpChoices.map((c) => c.id));
+        const hasReplacementInPool = this.runState.drawLevelUpChoices(1, shownIds, builtTypes).length > 0;
+        const canBanish =
+            this.runState.canBanish() && (hasReplacementInPool || this.currentLevelUpChoices.length > 1);
+        const canReroll = this.runState.canReroll() && (hasReplacementInPool || this.currentLevelUpChoices.length > 0);
 
         this.syncHud();
-        this.overlay.showLevelUpModal(this.runState.level, this.currentLevelUpChoices, (card) => {
-            this.applyLevelUpChoice(card);
-        });
+        this.overlay.showLevelUpModal(
+            {
+                level: this.runState.level,
+                cards: this.currentLevelUpChoices,
+                runState: this.runState,
+                canReroll,
+                rerollCost: this.runState.getRerollCost(),
+                freeRerollsLeft: this.runState.freeRerollsLeft,
+                banishesLeft: this.runState.banishesLeft,
+                banishCost: this.runState.getBanishCost(),
+                canBanish,
+            },
+            {
+                onPick: (card) => this.applyLevelUpChoice(card),
+                onReroll: () => this.handleLevelUpReroll(),
+                onBanish: (idx) => this.handleLevelUpBanish(idx),
+            }
+        );
+    }
+
+    private handleLevelUpReroll(): void {
+        if (!this.isLevelUpPaused) return;
+        if (!this.runState.consumeReroll()) return;
+
+        const builtTypes = this.getBuiltTurretTypes();
+        const prevIds = new Set(this.currentLevelUpChoices.map((c) => c.id));
+        let fresh = this.runState.drawLevelUpChoices(3, prevIds, builtTypes);
+        if (fresh.length < 3) {
+            const usedIds = new Set(fresh.map((c) => c.id));
+            const topUp = this.runState.drawLevelUpChoices(3 - fresh.length, usedIds, builtTypes);
+            fresh = [...fresh, ...topUp];
+        }
+        if (fresh.length > 0) {
+            this.currentLevelUpChoices = fresh;
+        }
+        this.soundSynth.play('repair');
+        this.renderLevelUpModal();
+    }
+
+    private handleLevelUpBanish(idx: number): void {
+        if (!this.isLevelUpPaused) return;
+        const target = this.currentLevelUpChoices[idx];
+        if (!target) return;
+
+        const builtTypes = this.getBuiltTurretTypes();
+        const shownIds = new Set(this.currentLevelUpChoices.map((c) => c.id));
+        const replacement = this.runState.drawLevelUpChoices(1, shownIds, builtTypes);
+        if (replacement.length === 0 && this.currentLevelUpChoices.length <= 1) return;
+
+        if (!this.runState.banishCard(target.id)) return;
+
+        if (replacement.length > 0) {
+            this.currentLevelUpChoices[idx] = replacement[0];
+        } else {
+            this.currentLevelUpChoices.splice(idx, 1);
+        }
+        this.soundSynth.play('block');
+        this.renderLevelUpModal();
     }
 
     private applyLevelUpChoice(card: LevelUpCard): void {
@@ -696,9 +796,37 @@ export class Game extends Scene {
                 this.runState.turretDamageMult *= 1.3;
                 this.runState.heroDamageMult *= 1.2;
                 break;
+            case 'brittle_frost':
+                this.runState.brittleFrostBonus += 0.2;
+                break;
+            case 'shatter_frost':
+                this.runState.hasShatterFrost = true;
+                break;
+            case 'scorched_earth':
+                this.runState.hasScorchedEarth = true;
+                break;
+            case 'cluster_shells':
+                this.runState.hasClusterShells = true;
+                break;
+            case 'twin_bowstring':
+                this.runState.hasTwinBowstring = true;
+                break;
+            case 'ricochet_arrows':
+                this.runState.archerRicochetCount += 1;
+                break;
+            case 'lone_hero':
+                this.runState.hasLoneHero = true;
+                this.updateLoneHeroState();
+                break;
         }
 
-        this.soundSynth.play('build');
+        const unlockedEvos = this.runState.recordCardPick(card.id);
+        if (unlockedEvos.length > 0) {
+            this.soundSynth.play('levelup');
+            this.overlay.showEvolutionToast(unlockedEvos[0]);
+        } else {
+            this.soundSynth.play('build');
+        }
         this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
 
         if (this.pendingLevelUps > 0) {
@@ -717,6 +845,7 @@ export class Game extends Scene {
         if (this.isGameOver) return;
         this.isGameOver = true;
         this.isManualPaused = false;
+        this.isBuildModalOpen = false;
         this.isLevelUpPaused = false;
         this.tweens.pauseAll();
         this.hero.onPointerUp();

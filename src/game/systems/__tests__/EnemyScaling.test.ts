@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../../config/constants';
+import { ENEMY_CONFIGS } from '../../config/gameData';
+import { scaledEnemyStats } from '../EnemyScaling';
+
+describe('EnemyScaling', () => {
+    it('scales regular HP +22% per wave and elites x2.3', () => {
+        expect(scaledEnemyStats('infantry', 1, false).maxHp).toBe(ENEMY_CONFIGS.infantry.maxHp);
+        expect(scaledEnemyStats('infantry', 11, false).maxHp).toBe(Math.round(ENEMY_CONFIGS.infantry.maxHp * 3.2));
+        expect(scaledEnemyStats('infantry', 1, true).maxHp).toBe(Math.round(ENEMY_CONFIGS.infantry.maxHp * 2.3));
+    });
+
+    it('uses the dedicated Boss HP formula', () => {
+        expect(scaledEnemyStats('colossus', 5, false).maxHp).toBe(BALANCE.bossBaseHp);
+        expect(scaledEnemyStats('colossus', 10, false).maxHp).toBe(BALANCE.bossBaseHp + 5 * BALANCE.bossHpPerWave);
+    });
+
+    it('grows gold drops by 3% per wave', () => {
+        const g1 = scaledEnemyStats('siege', 1, false).goldReward;
+        const g11 = scaledEnemyStats('siege', 11, false).goldReward;
+        expect(g11).toBe(Math.round(g1 * (1 + 10 * BALANCE.goldRewardPerWave)));
+    });
+
+    it('gives Boss summons no gold and half XP', () => {
+        const normal = scaledEnemyStats('infantry', 10, false);
+        const summon = scaledEnemyStats('infantry', 10, false, true);
+        expect(summon.goldReward).toBe(0);
+        expect(summon.xpReward).toBe(Math.round(normal.xpReward * 0.5));
+        expect(summon.maxHp).toBe(normal.maxHp);
+    });
+});

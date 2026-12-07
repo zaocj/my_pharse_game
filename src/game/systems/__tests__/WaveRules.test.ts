@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import {
+    buildWaveQueue,
+    decidePattern,
+    eliteCount,
+    PatternHistory,
+    regularCount,
+    rollRegularType,
+    Rng,
+} from '../WaveRules';
+
+function mulberry32(seed: number): Rng {
+    return () => {
+        seed |= 0;
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/** Plays out the pattern sequence for waves 1..n the way WaveManager does */
+function patterns(n: number, seed: number) {
+    const rng = mulberry32(seed);
+    let history: PatternHistory = { lastSingleSide: null, consecutiveSingleCount: 0 };
+    const out = [];
+    for (let w = 1; w <= n; w++) {
+        const d = decidePattern(w, history, rng);
+        history = d.history;
+        out.push({ wave: w, ...d });
+    }
+    return out;
+}
+
+describe('WaveRules: direction schedule', () => {
+    it('sends waves 1-3 from the right only and wave 4 from the left', () => {
+        const p = patterns(4, 1);
+        expect(p.slice(0, 3).map((x) => x.pattern)).toEqual(['right', 'right', 'right']);
+        expect(p[3].pattern).toBe('left');
+    });
+
+    it('makes every 5th wave a two-sided Boss pincer (W5 Boss right, W10 Boss left)', () => {
+        const p = patterns(30, 2);
+        for (const x of p) {
+            if (x.wave % 5 === 0) {
+                expect(x.pattern).toBe('pincer');
+                expect(x.bossSide).not.toBeNull();
+            } else {
+                expect(x.bossSide).toBeNull();
+            }
+        }
+        expect(p[4].bossSide).toBe('right');
+        expect(p[9].bossSide).toBe('left');
+    });
+
+    it('never hits the same single side alone more than twice in a row (wave 6+)', () => {
+        for (let seed = 1; seed <= 50; seed++) {
+            const p = patterns(60, seed).filter((x) => x.wave >= 5);
+            let run = 0;
+            let last: string | null = null;
+            for (const x of p) {
+                if (x.pattern === 'left' || x.pattern === 'right') {
+                    run = x.pattern === last ? run + 1 : 1;
+                    last = x.pattern;
+                    expect(run).toBeLessThanOrEqual(2);
+                } else {
+                    run = 0;
+                    last = null;
+                }
+            }
+        }
+    });
+});
+
+describe('WaveRules: composition', () => {
+    it('spawns only right-side units on a right wave and exactly one Colossus on Boss waves', () => {
+        const rng = mulberry32(3);
+        const q2 = buildWaveQueue(2, 'right', 0, null, rng);
+        expect(q2.every((e) => e.side === 'right')).toBe(true);
+        expect(q2.some((e) => e.type === 'colossus')).toBe(false);
+
+        const q10 = buildWaveQueue(10, 'pincer', 0.5, 'left', rng);
+        const bosses = q10.filter((e) => e.type === 'colossus');
+        expect(bosses).toHaveLength(1);
+        expect(bosses[0].side).toBe('left');
+        expect(q10.some((e) => e.side === 'left') && q10.some((e) => e.side === 'right')).toBe(true);
+    });
+
+    it('trims regular units by 30% on Boss waves and caps elites at 4', () => {
+        expect(regularCount(9)).toBe(33);
+        expect(regularCount(10)).toBe(Math.round(36 * 0.7));
+        expect(eliteCount(1)).toBe(0);
+        expect(eliteCount(6)).toBe(3);
+        expect(eliteCount(20)).toBe(4);
+    });
+
+    it('introduces Shieldbearers only from wave 6 and Kites only from wave 7', () => {
+        for (let seed = 1; seed <= 30; seed++) {
+            const rng = mulberry32(seed);
+            for (let w = 1; w <= 6; w++) {
+                const q = buildWaveQueue(w, 'right', 0, null, rng);
+                expect(q.some((e) => e.type === 'kite')).toBe(false);
+                if (w < 6) expect(q.some((e) => e.type === 'shield')).toBe(false);
+            }
+        }
+        const rng = mulberry32(5);
+        const types = new Set<string>();
+        for (let i = 0; i < 2000; i++) types.add(rollRegularType(6, rng));
+        expect(types.has('shield')).toBe(true);
+    });
+
+    it('elites in the shield pool appear from wave 8', () => {
+        const q7 = buildWaveQueue(7, 'right', 0, null, mulberry32(9));
+        const q8 = buildWaveQueue(8, 'right', 0, null, mulberry32(9));
+        expect(q7.some((e) => e.isElite && e.type === 'shield')).toBe(false);
+        expect(q8.some((e) => e.isElite && e.type === 'shield')).toBe(true);
+    });
+});

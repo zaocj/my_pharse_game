@@ -1,0 +1,36 @@
+import { BALANCE } from '../config/constants';
+import { ENEMY_CONFIGS, EnemyType } from '../config/gameData';
+
+/** Wave-scaled combat & reward numbers for one enemy (pure, shared by `Enemy` and the balance model). */
+export interface ScaledEnemyStats {
+    maxHp: number;
+    damage: number;
+    speed: number;
+    radius: number;
+    goldReward: number;
+    xpReward: number;
+}
+
+export function scaledEnemyStats(type: EnemyType, wave: number, isElite: boolean, isSummon = false): ScaledEnemyStats {
+    const cfg = ENEMY_CONFIGS[type];
+    const isBoss = Boolean(cfg.isBoss);
+    const elite = isElite && !isBoss;
+    const waveHpScale = 1 + (wave - 1) * 0.22;
+    const waveDmgScale = 1 + (wave - 1) * 0.1;
+    const waveGoldScale = 1 + Math.max(0, wave - 1) * BALANCE.goldRewardPerWave;
+    // Boss summons drop no gold and half XP, so stalling a Boss to farm its summons doesn't pay
+    const summonGoldMult = isSummon ? 0 : 1;
+    const summonXpMult = isSummon ? 0.5 : 1;
+
+    return {
+        // Boss uses a dedicated HP progression formula
+        maxHp: isBoss
+            ? Math.max(400, BALANCE.bossBaseHp + (wave - 5) * BALANCE.bossHpPerWave)
+            : Math.round(cfg.maxHp * waveHpScale * (isElite ? 2.3 : 1)),
+        damage: Math.round(cfg.damage * waveDmgScale * (elite ? 1.45 : 1)),
+        speed: cfg.speed * (elite ? 0.94 : 1),
+        radius: Math.round(cfg.radius * (elite ? 1.26 : 1)),
+        goldReward: Math.round(cfg.goldReward * (elite ? 2.4 : 1) * waveGoldScale * summonGoldMult),
+        xpReward: Math.round(cfg.xpReward * (elite ? 2.3 : 1) * summonXpMult),
+    };
+}

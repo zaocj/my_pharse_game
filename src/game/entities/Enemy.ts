@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BALANCE, FRONTS, MAP, PALETTE, Side } from '../config/constants';
 import { ENEMY_CONFIGS, EnemyType } from '../config/gameData';
 import { TranslationKey } from '../i18n/I18nManager';
+import { scaledEnemyStats } from '../systems/EnemyScaling';
 
 export class Enemy {
     public readonly type: EnemyType;
@@ -78,31 +79,18 @@ export class Enemy {
         this.frontalConeDeg = cfg.frontalConeDeg ?? 0;
         this.slowFloor = cfg.slowFloor ?? 0.35;
 
-        const waveHpScale = 1 + (waveNumber - 1) * 0.22;
-        const waveDmgScale = 1 + (waveNumber - 1) * 0.1;
-
-        this.radius = Math.round(cfg.radius * (isElite && !this.isBoss ? 1.26 : 1));
+        const stats = scaledEnemyStats(type, waveNumber, isElite, isSummon);
+        this.radius = stats.radius;
         this.color = cfg.color;
         this.wallDamageMult = cfg.wallDamageMult;
         this.attackRange = cfg.attackRange;
         this.attackInterval = cfg.attackInterval;
-
-        if (this.isBoss) {
-            // Boss uses dedicated HP progression formula
-            this.maxHp = Math.max(400, BALANCE.bossBaseHp + (waveNumber - 5) * BALANCE.bossHpPerWave);
-        } else {
-            this.maxHp = Math.round(cfg.maxHp * waveHpScale * (isElite ? 2.3 : 1));
-        }
-
+        this.maxHp = stats.maxHp;
         this.hp = this.maxHp;
-        this.damage = Math.round(cfg.damage * waveDmgScale * (isElite && !this.isBoss ? 1.45 : 1));
-        this.baseSpeed = cfg.speed * (isElite && !this.isBoss ? 0.94 : 1);
-        const waveGoldScale = 1 + Math.max(0, waveNumber - 1) * BALANCE.goldRewardPerWave;
-        // Boss summons drop no gold and half XP, so stalling a Boss to farm its summons doesn't pay
-        const summonGoldMult = isSummon ? 0 : 1;
-        const summonXpMult = isSummon ? 0.5 : 1;
-        this.goldReward = Math.round(cfg.goldReward * (isElite && !this.isBoss ? 2.4 : 1) * waveGoldScale * summonGoldMult);
-        this.xpReward = Math.round(cfg.xpReward * (isElite && !this.isBoss ? 2.3 : 1) * summonXpMult);
+        this.damage = stats.damage;
+        this.baseSpeed = stats.speed;
+        this.goldReward = stats.goldReward;
+        this.xpReward = stats.xpReward;
 
         const depth = this.isFlying ? 37 : this.isBoss ? 33 : isElite ? 31 : 28;
         this.container = scene.add.container(x, y).setDepth(depth);
@@ -341,6 +329,11 @@ export class Enemy {
         if (!this.alive) return false;
         this.hp -= amount;
 
+        // Restart the hit feedback instead of stacking tweens: with fast attacks, overlapping yoyo tweens
+        // each start from a mid-squash scale and can leave the enemy permanently stretched.
+        this.scene.tweens.killTweensOf(this.flashOverlay);
+        this.scene.tweens.killTweensOf(this.container);
+        this.container.setScale(1);
         this.flashOverlay.setAlpha(0.7);
         this.scene.tweens.add({ targets: this.flashOverlay, alpha: 0, duration: 70 });
         this.scene.tweens.add({
@@ -379,6 +372,8 @@ export class Enemy {
     }
 
     public destroy(): void {
+        this.scene.tweens.killTweensOf(this.flashOverlay);
+        this.scene.tweens.killTweensOf(this.container);
         this.container.destroy();
     }
 }

@@ -53,7 +53,9 @@ export class CombatSystem {
     private scene: Phaser.Scene;
     private sound = SoundSynth.getInstance();
     private trailGfx: Phaser.GameObjects.Graphics;
-    private shardEmitter: Phaser.GameObjects.Particles.ParticleEmitter;
+    /** One emitter per shard shape: an emitter's texture applies to all of its live particles, so switching
+     *  the texture of a shared emitter would reshape shards that are already flying. */
+    private shardEmitters: Phaser.GameObjects.Particles.ParticleEmitter[];
 
     public enemies: Enemy[] = [];
     public projectiles: Projectile[] = [];
@@ -64,16 +66,18 @@ export class CombatSystem {
     constructor(scene: Phaser.Scene) {
         this.scene = scene;
         this.trailGfx = scene.add.graphics().setDepth(36);
-        this.shardEmitter = scene.add
-            .particles(0, 0, 'shard-square', {
-                speed: { min: 45, max: 140 },
-                lifespan: { min: 260, max: 460 },
-                scale: { start: 0.95, end: 0 },
-                alpha: { start: 0.92, end: 0 },
-                rotate: { min: 0, max: 360 },
-                emitting: false,
-            })
-            .setDepth(42);
+        this.shardEmitters = ['shard-square', 'shard-tri'].map((texture) =>
+            scene.add
+                .particles(0, 0, texture, {
+                    speed: { min: 45, max: 140 },
+                    lifespan: { min: 260, max: 460 },
+                    scale: { start: 0.95, end: 0 },
+                    alpha: { start: 0.92, end: 0 },
+                    rotate: { min: 0, max: 360 },
+                    emitting: false,
+                })
+                .setDepth(42)
+        );
     }
 
     public addEnemy(enemy: Enemy): void {
@@ -1088,9 +1092,10 @@ export class CombatSystem {
     }
 
     public spawnShards(x: number, y: number, color: number, count: number): void {
-        this.shardEmitter.setTexture(Math.random() > 0.5 ? 'shard-square' : 'shard-tri');
-        this.shardEmitter.setParticleTint(color);
-        this.shardEmitter.explode(count, x, y);
+        // Tint is applied per particle at emit time, so changing it doesn't recolor earlier shards
+        const emitter = this.shardEmitters[Math.random() < 0.5 ? 0 : 1];
+        emitter.setParticleTint(color);
+        emitter.explode(count, x, y);
     }
 
     private drawTrails(): void {

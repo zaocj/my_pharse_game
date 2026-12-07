@@ -1,0 +1,204 @@
+import { BALANCE, Side } from '../config/constants';
+import { EnemyType } from '../config/gameData';
+
+/**
+ * Pure wave-composition rules (no Phaser objects, injectable RNG) so they can be unit-tested and reused
+ * by the balance model in `scripts/`. `WaveManager` owns timing, spawning and HUD state on top of this.
+ */
+
+export type WavePattern = 'right' | 'left' | 'split' | 'pincer';
+export type Rng = () => number;
+
+export interface SpawnEntry {
+    type: EnemyType;
+    side: Side;
+    isElite: boolean;
+    delay: number;
+}
+
+/** Memory of recent single-side waves, so the same side can't be hit alone more than twice in a row */
+export interface PatternHistory {
+    lastSingleSide: Side | null;
+    consecutiveSingleCount: number;
+}
+
+export interface PatternDecision {
+    pattern: WavePattern;
+    leftRatio: number;
+    bossSide: Side | null;
+    history: PatternHistory;
+}
+
+export function isBossWave(wave: number): boolean {
+    return wave % 5 === 0;
+}
+
+/** Regular (non-elite, non-kite, non-boss) enemies in a wave; Boss waves trim 30% to keep pacing fair. */
+export function regularCount(wave: number): number {
+    const raw = 6 + wave * 3;
+    return isBossWave(wave) ? Math.max(4, Math.round(raw * 0.7)) : raw;
+}
+
+export function eliteCount(wave: number): number {
+    return wave >= 2 ? Math.min(4, Math.floor(wave / 2)) : 0;
+}
+
+/** Probability that a wave contains a Paper Kite flock, and its size */
+export function kiteFlockChance(wave: number): number {
+    return wave >= 7 ? 0.4 : 0;
+}
+
+export function kiteFlockSize(wave: number): number {
+    return 3 + Math.floor(wave / 6);
+}
+
+export function baseSpawnInterval(wave: number): number {
+    return Math.max(0.38, 1.05 - wave * 0.055) * BALANCE.twoSidedSpawnDelayMult;
+}
+
+export function elitePool(wave: number): EnemyType[] {
+    if (wave >= 8) return ['infantry', 'siege', 'spear', 'shield'];
+    if (wave >= 3) return ['infantry', 'siege', 'spear'];
+    return ['infantry', 'scout'];
+}
+
+/** Regular-unit mix per wave as [type, probability] pairs (probabilities sum to 1). */
+export function regularTypeWeights(wave: number): [EnemyType, number][] {
+    if (wave === 1) return [['infantry', 0.72], ['scout', 0.28]];
+    if (wave === 2) return [['infantry', 0.45], ['scout', 0.31], ['spear', 0.24]];
+    if (wave < 6) return [['infantry', 0.36], ['scout', 0.26], ['spear', 0.2], ['siege', 0.18]];
+    const total = 0.28 + 0.2 + 0.17 + 0.13 + 0.14;
+    return [
+        ['infantry', 0.28 / total],
+        ['scout', 0.2 / total],
+        ['spear', 0.17 / total],
+        ['siege', 0.13 / total],
+        ['shield', 0.14 / total],
+    ];
+}
+
+export function rollRegularType(wave: number, rng: Rng): EnemyType {
+    const weights = regularTypeWeights(wave);
+    let roll = rng();
+    for (const [type, p] of weights) {
+        roll -= p;
+        if (roll < 0) return type;
+    }
+    return weights[weights.length - 1][0];
+}
+
+export function shuffleInPlace<T>(arr: T[], rng: Rng): T[] {
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+}
+
+/**
+ * W1-3: right only (tutorial cadence). W4: first left assault. Every 5th wave: two-sided pincer + Boss
+ * (W5 right, W10 left, later random). Other waves: random right / left / 60-40 split, never the same
+ * single side more than twice in a row.
+ */
+export function decidePattern(wave: number, history: PatternHistory, rng: Rng): PatternDecision {
+    if (wave <= 3) {
+        return { pattern: 'right', leftRatio: 0, bossSide: null, history: { lastSingleSide: 'right', consecutiveSingleCount: wave } };
+    }
+    if (wave === 4) {
+        return { pattern: 'left', leftRatio: 1, bossSide: null, history: { lastSingleSide: 'left', consecutiveSingleCount: 1 } };
+    }
+    if (isBossWave(wave)) {
+        const bossSide: Side = wave === 5 ? 'right' : wave === 10 ? 'left' : rng() < 0.5 ? 'left' : 'right';
+        return { pattern: 'pincer', leftRatio: 0.5, bossSide, history: { lastSingleSide: null, consecutiveSingleCount: 0 } };
+    }
+
+    const candidates = (['right', 'left', 'split'] as const).filter((p) => {
+        if (p === 'split') return true;
+        return !(history.lastSingleSide === p && history.consecutiveSingleCount >= 2);
+    });
+    const picked = candidates[Math.floor(rng() * candidates.length)];
+    if (picked === 'split') {
+        return {
+            pattern: 'split',
+            leftRatio: rng() < 0.5 ? 0.6 : 0.4,
+            bossSide: null,
+            history: { lastSingleSide: null, consecutiveSingleCount: 0 },
+        };
+    }
+    const consecutive = history.lastSingleSide === picked ? history.consecutiveSingleCount + 1 : 1;
+    return {
+        pattern: picked,
+        leftRatio: picked === 'left' ? 1 : 0,
+        bossSide: null,
+        history: { lastSingleSide: picked, consecutiveSingleCount: consecutive },
+    };
+}
+
+export function buildWaveQueue(
+    wave: number,
+    pattern: WavePattern,
+    leftRatio: number,
+    bossSide: Side | null,
+    rng: Rng
+): SpawnEntry[] {
+    const list: SpawnEntry[] = [];
+    const baseCount = regularCount(wave);
+    const baseInterval = baseSpawnInterval(wave);
+
+    // Assign regular unit sides according to pattern & ratio
+    const targetLeftBase =
+        pattern === 'right' ? 0 : pattern === 'left' ? baseCount : Math.round(baseCount * leftRatio);
+    const sides: Side[] = [];
+    for (let i = 0; i < baseCount; i++) {
+        sides.push(i < targetLeftBase ? 'left' : 'right');
+    }
+    if (pattern === 'split' || pattern === 'pincer') {
+        shuffleInPlace(sides, rng);
+    }
+
+    for (let i = 0; i < baseCount; i++) {
+        list.push({
+            type: rollRegularType(wave, rng),
+            side: sides[i],
+            isElite: false,
+            delay: baseInterval * (0.75 + rng() * 0.5),
+        });
+    }
+
+    // Inject elite units near the latter half
+    const pool = elitePool(wave);
+    const elites = eliteCount(wave);
+    for (let e = 0; e < elites; e++) {
+        const picked = pool[e % pool.length];
+        let side: Side;
+        if (pattern === 'left') side = 'left';
+        else if (pattern === 'right') side = 'right';
+        else if (pattern === 'pincer') side = e % 2 === 0 ? 'left' : 'right';
+        else side = e % 2 === 0 ? (leftRatio >= 0.5 ? 'left' : 'right') : leftRatio >= 0.5 ? 'right' : 'left';
+
+        const idx = Math.max(1, list.length - 1 - e * 2);
+        list.splice(idx, 0, { type: picked, side, isElite: true, delay: baseInterval * 1.1 });
+    }
+
+    // Paper Kite flock
+    if (rng() < kiteFlockChance(wave)) {
+        const flockSize = kiteFlockSize(wave);
+        const flockSide: Side =
+            pattern === 'left' ? 'left' : pattern === 'right' ? 'right' : leftRatio >= 0.5 ? 'left' : 'right';
+        const insertAt = Math.floor(list.length * 0.55);
+        const kiteEntries: SpawnEntry[] = [];
+        for (let k = 0; k < flockSize; k++) {
+            const side = pattern === 'pincer' ? (k % 2 === 0 ? 'left' : 'right') : flockSide;
+            kiteEntries.push({ type: 'kite', side, isElite: false, delay: k === 0 ? baseInterval * 0.8 : 0.25 });
+        }
+        list.splice(insertAt, 0, ...kiteEntries);
+    }
+
+    // Boss wave: insert Paper Colossus at ~40% of the spawn queue
+    if (bossSide) {
+        const bossIdx = Math.max(1, Math.floor(list.length * 0.4));
+        list.splice(bossIdx, 0, { type: 'colossus', side: bossSide, isElite: false, delay: baseInterval * 1.2 });
+    }
+
+    return list;
+}

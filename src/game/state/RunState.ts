@@ -27,6 +27,12 @@ export class RunState {
     public turretFireRateMult: number;
     public structureHpMult: number;
 
+    // Counter-card modifiers
+    public airDamageMult: number;
+    public mortarDamageMult: number;
+    public mortarSplashMult: number;
+    public heroShieldIgnore: number;
+
     // Forge purchases
     public forgeTurretDamageLevel: number;
     public unlockedExtraSlotsCount: number;
@@ -54,6 +60,11 @@ export class RunState {
         this.turretDamageMult = 1;
         this.turretFireRateMult = 1;
         this.structureHpMult = 1 + meta.talents.wallArmor * 0.15;
+
+        this.airDamageMult = 1;
+        this.mortarDamageMult = 1;
+        this.mortarSplashMult = 1;
+        this.heroShieldIgnore = 0;
 
         this.forgeTurretDamageLevel = 0;
         this.unlockedExtraSlotsCount = 0;

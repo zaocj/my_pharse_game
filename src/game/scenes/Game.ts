@@ -1,12 +1,14 @@
 import Phaser, { Scene } from 'phaser';
 import { ALL_FRONTS, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
-import { LEVEL_UP_CARDS, LevelUpCard } from '../config/gameData';
+import { DISCOVERY_ENEMY_TIPS, LEVEL_UP_CARDS, LevelUpCard } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
+import { Enemy } from '../entities/Enemy';
 import { Hero } from '../entities/Hero';
 import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
+import { BossController } from '../systems/BossController';
 import { CombatSystem } from '../systems/CombatSystem';
 import { InteractionSystem } from '../systems/InteractionSystem';
 import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
@@ -15,6 +17,7 @@ import { DomOverlay } from '../ui/DomOverlay';
 interface EdgeWarningIndicator {
     container: Phaser.GameObjects.Container;
     countText: Phaser.GameObjects.Text;
+    bossBadge: Phaser.GameObjects.Text;
     tween: Phaser.Tweens.Tween;
 }
 
@@ -28,6 +31,7 @@ export class Game extends Scene {
     private barricades: OutpostBarricade[] = [];
 
     private combat!: CombatSystem;
+    private bossController!: BossController;
     private waves!: WaveManager;
     private interaction!: InteractionSystem;
     private overlay!: DomOverlay;
@@ -87,6 +91,20 @@ export class Game extends Scene {
         const meta = MetaSaveManager.getInstance().getData();
         this.runState = new RunState(meta);
 
+        // Dev-only debug URL params (?wave=10&gold=999); stripped from production builds
+        let devStartWave = 1;
+        if (import.meta.env.DEV) {
+            const params = new URLSearchParams(window.location.search);
+            const rawWave = Number(params.get('wave'));
+            if (Number.isInteger(rawWave) && rawWave >= 1) {
+                devStartWave = rawWave;
+            }
+            const rawGold = Number(params.get('gold'));
+            if (params.has('gold') && Number.isFinite(rawGold) && rawGold >= 0) {
+                this.runState.gold = Math.floor(rawGold);
+            }
+        }
+
         // Centered Bastion structures
         this.citadel = new CitadelCore(this, this.runState.structureHpMult);
         this.forge = new ForgePad(this);
@@ -127,7 +145,8 @@ export class Game extends Scene {
 
         // Systems
         this.combat = new CombatSystem(this);
-        this.waves = new WaveManager(this);
+        this.bossController = new BossController(this);
+        this.waves = new WaveManager(this, devStartWave);
         this.interaction = new InteractionSystem(this);
         this.aimOverlayGfx = this.add.graphics().setDepth(33);
 
@@ -162,6 +181,7 @@ export class Game extends Scene {
             this.unsubscribeLocale?.();
             this.unsubscribeLocale = null;
             this.destroyEdgeWarnings();
+            this.bossController.destroy();
             this.tweens.resumeAll();
             this.combat.destroyAll();
             this.input.keyboard?.removeAllListeners();
@@ -181,9 +201,19 @@ export class Game extends Scene {
         this.hero.update(dt, this.runState, this.cursors, this.wasd, this.walls);
 
         this.waves.update(dt, this.combat.getAliveEnemyCount(), (enemy) => {
-            this.combat.addEnemy(enemy);
+            this.handleEnemySpawned(enemy);
         });
         this.runState.wave = this.waves.currentWave;
+
+        this.bossController.update(
+            dt,
+            this.hero,
+            this.walls,
+            this.turrets,
+            this.combat.enemies,
+            (summon) => this.combat.addEnemy(summon),
+            (x, y, color, count) => this.combat.spawnShards(x, y, color, count)
+        );
 
         this.combat.update(
             dt,
@@ -196,6 +226,14 @@ export class Game extends Scene {
             {
                 onLevelUp: () => this.queueLevelUp(),
                 onCitadelDestroyed: () => this.triggerGameOver(),
+                onBossKilled: (boss) => {
+                    this.bossController.handleBossDefeated(
+                        boss,
+                        (x, y, color, count) => this.combat.spawnShards(x, y, color, count),
+                        () => this.queueLevelUp()
+                    );
+                    this.syncHud();
+                },
             }
         );
 
@@ -362,7 +400,19 @@ export class Game extends Scene {
                 })
                 .setOrigin(0.5);
 
-            container.add([arrow, badgeShadow, badgeBg, countText]);
+            const bossBadge = this.add
+                .text(badgeOffsetX * 0.5, -26, t('hud.bossBadge'), {
+                    fontFamily: 'system-ui, -apple-system, sans-serif',
+                    fontSize: '10px',
+                    fontStyle: 'bold',
+                    color: '#FDFCF9',
+                    backgroundColor: '#C0563E',
+                    padding: { x: 5, y: 2 },
+                })
+                .setOrigin(0.5)
+                .setVisible(false);
+
+            container.add([arrow, badgeShadow, badgeBg, countText, bossBadge]);
 
             // Calm breathing scale (0.92 <-> 1.0), no flashing or glow
             const tween = this.tweens.add({
@@ -375,7 +425,7 @@ export class Game extends Scene {
                 repeat: -1,
             });
 
-            return { container, countText, tween };
+            return { container, countText, bossBadge, tween };
         };
 
         this.edgeWarnings.left = makeIndicator('left');
@@ -389,12 +439,31 @@ export class Game extends Scene {
         if (leftInd) {
             const showLeft = snapshot.warningVisible && snapshot.warningLeftCount > 0;
             leftInd.container.setVisible(showLeft);
-            if (showLeft) leftInd.countText.setText(String(snapshot.warningLeftCount));
+            if (showLeft) {
+                leftInd.countText.setText(String(snapshot.warningLeftCount));
+                leftInd.bossBadge.setVisible(snapshot.warningBossSide === 'left');
+            }
         }
         if (rightInd) {
             const showRight = snapshot.warningVisible && snapshot.warningRightCount > 0;
             rightInd.container.setVisible(showRight);
-            if (showRight) rightInd.countText.setText(String(snapshot.warningRightCount));
+            if (showRight) {
+                rightInd.countText.setText(String(snapshot.warningRightCount));
+                rightInd.bossBadge.setVisible(snapshot.warningBossSide === 'right');
+            }
+        }
+    }
+
+    private handleEnemySpawned(enemy: Enemy): void {
+        this.combat.addEnemy(enemy);
+        if (enemy.isBoss) {
+            this.bossController.attachBoss(enemy, this.waves.currentWave);
+        }
+        if (DISCOVERY_ENEMY_TIPS[enemy.type]) {
+            const isFirstTime = MetaSaveManager.getInstance().markEnemySeen(enemy.type);
+            if (isFirstTime) {
+                this.overlay.showEnemyDiscoveryToast(enemy.type);
+            }
         }
     }
 
@@ -420,6 +489,8 @@ export class Game extends Scene {
         this.zoneLabels.spawnRight?.setText(t('world.spawn'));
         this.zoneLabels.gateLeft?.setText(t('world.gate'));
         this.zoneLabels.gateRight?.setText(t('world.gate'));
+        this.edgeWarnings.left?.bossBadge.setText(t('hud.bossBadge'));
+        this.edgeWarnings.right?.bossBadge.setText(t('hud.bossBadge'));
     }
 
     private setupInputs(): void {
@@ -588,6 +659,16 @@ export class Game extends Scene {
                 this.runState.addGold(65, false);
                 this.citadel.heal(Math.round(this.citadel.maxHp * 0.15));
                 break;
+            case 'skyward_volley':
+                this.runState.airDamageMult += 0.5;
+                break;
+            case 'shrapnel_shells':
+                this.runState.mortarSplashMult *= 1.2;
+                this.runState.mortarDamageMult *= 1.15;
+                break;
+            case 'armor_piercer':
+                this.runState.heroShieldIgnore = Math.min(1, this.runState.heroShieldIgnore + 0.5);
+                break;
         }
 
         this.soundSynth.play('build');
@@ -638,6 +719,7 @@ export class Game extends Scene {
     private syncHud(): void {
         const snapshot = this.waves.getSnapshot(this.combat.getAliveEnemyCount());
         this.overlay.updateGameHud(this.runState, this.citadel.hp, this.citadel.maxHp, snapshot);
+        this.overlay.updateBossBar(this.bossController.getHudSnapshot());
         this.updateEdgeWarnings(snapshot);
     }
 }

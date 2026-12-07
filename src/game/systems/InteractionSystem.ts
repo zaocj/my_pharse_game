@@ -11,10 +11,12 @@ export interface InteractionAction {
     id: string;
     label: string;
     cost: number;
+    costLabel?: string;
     hotkey: string;
     accent: 'sage' | 'frost' | 'coral' | 'gold' | 'slate';
     canAfford: boolean;
     disabledReason?: string;
+    skipPrimaryHotkey?: boolean;
     execute: () => void;
 }
 
@@ -125,7 +127,7 @@ export class InteractionSystem {
 
         let action: InteractionAction | undefined;
         if (key === 'primary') {
-            action = ctx.actions.find((a) => a.canAfford && !a.disabledReason) ?? ctx.actions[0];
+            action = ctx.actions.find((a) => !a.skipPrimaryHotkey && a.canAfford && !a.disabledReason);
         } else {
             const idx = Number(key) - 1;
             action = ctx.actions[idx];
@@ -250,7 +252,7 @@ export class InteractionSystem {
                 id: 'repair-turret',
                 label: t('interact.repairTower'),
                 cost: repairCost,
-                hotkey: '2',
+                hotkey: String(actions.length + 1),
                 accent: 'gold',
                 canAfford: runState.gold >= repairCost,
                 execute: () => {
@@ -261,6 +263,25 @@ export class InteractionSystem {
                 },
             });
         }
+
+        const refund = slot.getDismantleRefund();
+        actions.push({
+            id: 'dismantle-turret',
+            label: t('interact.dismantleTower'),
+            cost: 0,
+            costLabel: `+${refund}g`,
+            hotkey: String(actions.length + 1),
+            accent: 'coral',
+            canAfford: true,
+            skipPrimaryHotkey: true,
+            execute: () => {
+                const gained = slot.dismantle();
+                if (gained > 0) {
+                    runState.addGold(gained, false);
+                }
+                this.sound.play('coin');
+            },
+        });
 
         return {
             key: `${loc}-turret-built-${slot.id}-lv${slot.level}-hp${Math.ceil(slot.hp)}-${runState.gold}`,

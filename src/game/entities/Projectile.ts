@@ -52,6 +52,7 @@ export class Projectile {
     public totalFlightTime = 0.65;
 
     public shape: Phaser.GameObjects.Graphics;
+    private shadowDot: Phaser.GameObjects.Arc | null = null;
 
     constructor(scene: Phaser.Scene, cfg: ProjectileConfig) {
         this.kind = cfg.kind;
@@ -78,6 +79,9 @@ export class Projectile {
         if (this.kind === 'mortarShell') {
             const dist = Phaser.Math.Distance.Between(this.startX, this.startY, this.targetX, this.targetY);
             this.totalFlightTime = Phaser.Math.Clamp(dist / 360, 0.42, 0.88);
+            this.shadowDot = scene.add
+                .circle(this.startX, this.startY, 5, PALETTE.shadowColor, 0.18)
+                .setDepth(25);
         }
 
         this.shape = scene.add.graphics({ x: this.x, y: this.y }).setDepth(38);
@@ -125,6 +129,10 @@ export class Projectile {
             this.y = groundY - arcHeight;
             this.shape.setPosition(this.x, this.y);
             this.shape.setScale(1 + Math.sin(t * Math.PI) * 0.45);
+            if (this.shadowDot) {
+                this.shadowDot.setPosition(groundX, groundY);
+                this.shadowDot.setScale(0.75 + t * 0.65);
+            }
             if (t >= 1) {
                 this.x = this.targetX;
                 this.y = this.targetY;
@@ -147,5 +155,6 @@ export class Projectile {
 
     public destroy(): void {
         this.shape.destroy();
+        this.shadowDot?.destroy();
     }
 }

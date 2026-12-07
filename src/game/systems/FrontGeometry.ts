@@ -52,3 +52,18 @@ export function regionOf(x: number): BattlefieldRegion {
 export function isInSafeZone(x: number): boolean {
     return x > MAP.safeZoneMinX && x < MAP.safeZoneMaxX;
 }
+
+/**
+ * Pure frontal-shield check.
+ * `faceDir` is the enemy's horizontal facing unit direction (-1 = left, +1 = right).
+ * `(vx, vy)` is the projectile's velocity vector.
+ * Returns true if the projectile approaches within `coneDeg` half-angle of the enemy's front face.
+ */
+export function isFrontalHit(faceDir: -1 | 1, vx: number, vy: number, coneDeg: number): boolean {
+    const speed = Math.hypot(vx, vy);
+    if (speed <= 1e-6) return false;
+    // Incoming direction (from enemy toward shooter) is (-vx, -vy) / speed
+    const dot = (-vx * faceDir) / speed;
+    const threshold = Math.cos((coneDeg * Math.PI) / 180);
+    return dot >= threshold;
+}

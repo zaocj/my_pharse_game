@@ -173,4 +173,15 @@ export const BALANCE = {
     earlyWaveBonusBase: 18,
     twoSidedSpawnDelayMult: 1.25,
     proximityRadius: 68,
+
+    bossBaseHp: 1100,
+    bossHpPerWave: 260,
+    bossSlamRadius: 110,
+    bossSlamDamage: 45,
+    bossSlamStructureMult: 1.5,
+    bossSlamWindupSeconds: 1.1,
+    bossSlamCooldownSeconds: 6.0,
+    bossSummonCooldownSeconds: 9.0,
+    bossMaxSummons: 8,
+    bossEnrageSpeedMult: 1.25,
 } as const;

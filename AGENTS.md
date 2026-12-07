@@ -36,19 +36,20 @@ This document defines the modular architecture, responsibilities, and engineerin
 | `src/game/main.ts` | `StartGame` | Phaser 4 `GameConfig` (`1280x720`, `FIT`, `CENTER_BOTH`) and scene registry. |
 | `src/game/config/constants.ts` | `PALETTE`, `MAP`, `FRONTS`, `ALL_FRONTS`, `BALANCE`, `Side`, `FrontDef` | Static visual palette, centered two-sided layout coordinates, per-front (`left`/`right`) definitions, and tuning constants. |
 | `src/game/config/gameData.ts` | `TURRET_CONFIGS`, `ENEMY_CONFIGS`, `LEVEL_UP_CARDS`, `FORGE_ITEMS`, `META_UPGRADES` | Data-driven definitions for towers, enemies, Roguelite upgrades, Forge unlocks, and permanent meta talents. |
-| `src/game/state/MetaSaveManager.ts` | `MetaSaveManager` | Reads/writes `localStorage` (`bestWave`, `bankedGold`, permanent talent levels, mute flag, `locale`). |
-| `src/game/state/RunState.ts` | `RunState` | Per-run mutable statistics (gold, XP, level, wave, active weapon form, multipliers, kill count). Pure data/logic—no Phaser display objects. |
+| `src/game/state/MetaSaveManager.ts` | `MetaSaveManager` | Reads/writes `localStorage` (`bestWave`, `bankedGold`, permanent talent levels, mute flag, `locale`, `seenEnemies`). |
+| `src/game/state/RunState.ts` | `RunState` | Per-run mutable statistics (gold, XP, level, wave, active weapon form, multipliers, counter-card bonuses, kill count). Pure data/logic—no Phaser display objects. |
 | `src/game/i18n/I18nManager.ts` | `I18nManager`, `t` | Zero-dependency locale state (`en`/`zh`), parameter interpolation `{key}`, persistence via `MetaSaveManager`, and live change subscriptions. |
 | `src/game/i18n/en.ts`, `zh.ts` | `en`, `zh`, `TranslationKey` | Strongly typed English (master) and Simplified Chinese translation dictionaries. |
 | `src/game/audio/SoundSynth.ts` | `SoundSynth` | Web Audio API procedural paper/wood sound synthesizer with mute control. |
 | `src/game/graphics/TextureFactory.ts` | `TextureFactory` | Generates reusable procedural rounded-geometry textures once during `Preloader`. |
 | `src/game/entities/Hero.ts` | `Hero` | Player avatar rendering, delta-based WASD/Arrow + pointer drag movement, dual auto/manual aiming, HP & 5s respawn logic. |
 | `src/game/entities/DefenseStructures.ts` | `CitadelCore`, `ForgePad`, `WallSegment`, `TurretSlot`, `OutpostBarricade` | All stationary defensive & economic structures, paper-cut tiered visuals, HP bars, and repair/build/upgrade state transitions. |
-| `src/game/entities/Enemy.ts` | `Enemy` | Enemy unit visual container, HP/slow state, and AI pathing/attacking (blocked by walls/gate/barricades, attacks Citadel once breached). |
+| `src/game/entities/Enemy.ts` | `Enemy` | Data-driven enemy unit visuals (Footman, Scout, Siege Ram, Spear Thrower, Shieldbearer, flying Paper Kite, Paper Colossus Boss), HP/slowFloor state, and facing-aware shapes. |
 | `src/game/entities/Projectile.ts` | `Projectile` | Player, turret, and enemy projectiles with subtle trail lines, piercing, frost AoE, and mortar splash. |
 | `src/game/entities/Pickup.ts` | `Pickup` | Gold coin and XP gem drops with paper shadows and magnetic attraction toward the Hero. |
-| `src/game/systems/FrontGeometry.ts` | `outward`, `outerEdgeX`, `innerEdgeX`, `stopXOutside`, `regionOf`, `isInSafeZone` | Pure front-relative geometry helpers (no Phaser display objects); eliminates hardcoded directional wall X comparisons across simulation systems. |
-| `src/game/systems/WaveManager.ts` | `WaveManager`, `WavePlan` | Two-sided directional wave planning (W1–3 right, W4 left, W5n pincer, anti-streak random split), left/right edge spawning, intermission & post-start warning state, and early `NEXT WAVE` bonus trigger. |
+| `src/game/systems/FrontGeometry.ts` | `outward`, `outerEdgeX`, `innerEdgeX`, `stopXOutside`, `regionOf`, `isInSafeZone`, `isFrontalHit` | Pure front-relative geometry & frontal-shield cone helpers (no Phaser display objects); unit-tested with Vitest. |
+| `src/game/systems/BossController.ts` | `BossController`, `BossHudSnapshot` | Boss state machine & skill timers (War Drum summon outside walls, <50% HP enrage speed + non-flashing coral slam telegraph & execution, kill burst & bonus level-up). |
+| `src/game/systems/WaveManager.ts` | `WaveManager`, `WavePlan` | Two-sided directional wave planning (W1–3 right, W4 left, W5n Boss pincer with Boss side schedule, W6+ Shieldbearers, W7+ Kite flocks, W8+ Shield elites), warning state, and early `NEXT WAVE` bonus. |
 | `src/game/systems/CombatSystem.ts` | `CombatSystem` | Coordinates hero/turret firing, projectile updates, hit detection, paper-shard death bursts, and pickup collection. |
 | `src/game/systems/InteractionSystem.ts` | `InteractionSystem` | Proximity detection around Hero, world-space focus ring, and building contextual action options for UI & hotkeys. |
 | `src/game/ui/DomOverlay.ts` | `DomOverlay` | Manages crisp HTML/CSS overlays (Main Menu, Top HUD, Proximity Action Card, 3-Choice Level-Up Modal, Pause Modal, Game Over Settlement). |

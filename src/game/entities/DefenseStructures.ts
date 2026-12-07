@@ -438,6 +438,29 @@ export class TurretSlot {
         return Math.max(10, Math.ceil(((this.maxHp - this.hp) / 100) * BALANCE.repairCostPer100Hp));
     }
 
+    /** Returns 60% of total gold invested in building and upgrading this turret. */
+    public getDismantleRefund(): number {
+        if (!this.turretType || this.level <= 0) return 0;
+        const cfg = TURRET_CONFIGS[this.turretType];
+        let invested = cfg.buildCost;
+        if (this.level >= 2) invested += cfg.levels[0].upgradeCost;
+        if (this.level >= 3) invested += cfg.levels[1].upgradeCost;
+        return Math.round(invested * 0.6);
+    }
+
+    public dismantle(): number {
+        const refund = this.getDismantleRefund();
+        if (!this.turretType) return 0;
+        this.turretType = null;
+        this.level = 0;
+        this.hp = 0;
+        this.maxHp = 0;
+        this.fireCooldown = 0;
+        this.redraw();
+        this.popTween();
+        return refund;
+    }
+
     public scaleMaxHp(factor: number, healRatio: number): void {
         if (!this.turretType) return;
         this.maxHp = Math.round(this.maxHp * factor);

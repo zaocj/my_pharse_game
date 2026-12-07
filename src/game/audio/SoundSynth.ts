@@ -5,6 +5,7 @@ type SoundName =
     | 'crossbow'
     | 'frost'
     | 'mortar'
+    | 'mortarHit'
     | 'hit'
     | 'kill'
     | 'coin'
@@ -14,7 +15,10 @@ type SoundName =
     | 'levelup'
     | 'wave'
     | 'wallHit'
-    | 'gameover';
+    | 'gameover'
+    | 'block'
+    | 'bossHorn'
+    | 'slam';
 
 export class SoundSynth {
     private static instance: SoundSynth | null = null;
@@ -80,6 +84,11 @@ export class SoundSynth {
             case 'mortar':
                 this.tone(ctx, 'sine', 150, 58, 0.16, 0.11, t, pan);
                 break;
+            case 'mortarHit':
+                // Punchy paper-cut artillery blast thump + crisp crackle
+                this.tone(ctx, 'sine', 128, 38, 0.22, 0.13, t, pan);
+                this.tone(ctx, 'triangle', 260, 76, 0.13, 0.085, t, pan);
+                break;
             case 'hit':
                 this.tone(ctx, 'triangle', 260, 140, 0.045, 0.045, t, pan);
                 break;
@@ -115,6 +124,21 @@ export class SoundSynth {
             case 'gameover':
                 this.tone(ctx, 'triangle', 330, 220, 0.2, 0.09, t, pan);
                 this.tone(ctx, 'triangle', 220, 145, 0.35, 0.1, t + 0.18, pan);
+                break;
+            case 'block':
+                // Crisp short wood/cardboard knock
+                this.tone(ctx, 'triangle', 410, 195, 0.045, 0.075, t, pan);
+                break;
+            case 'bossHorn':
+                // Deep paper drum + brass war horn
+                this.tone(ctx, 'sine', 120, 62, 0.28, 0.12, t, pan);
+                this.tone(ctx, 'triangle', 175, 130, 0.32, 0.09, t + 0.08, pan);
+                this.tone(ctx, 'sine', 110, 56, 0.34, 0.11, t + 0.22, pan);
+                break;
+            case 'slam':
+                // Heavy paper-cut impact thud
+                this.tone(ctx, 'sine', 135, 42, 0.24, 0.13, t, pan);
+                this.tone(ctx, 'triangle', 220, 74, 0.14, 0.08, t, pan);
                 break;
         }
     }

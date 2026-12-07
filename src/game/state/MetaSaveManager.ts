@@ -1,10 +1,11 @@
-import { META_UPGRADES } from '../config/gameData';
+import { EnemyType, META_UPGRADES } from '../config/gameData';
 
 export interface MetaSaveData {
     bestWave: number;
     bankedGold: number;
     muted: boolean;
     locale: 'en' | 'zh';
+    seenEnemies: EnemyType[];
     talents: {
         startingGold: number;
         heroMight: number;
@@ -19,6 +20,7 @@ const DEFAULT_SAVE: MetaSaveData = {
     bankedGold: 0,
     muted: false,
     locale: 'en',
+    seenEnemies: [],
     talents: {
         startingGold: 0,
         heroMight: 0,
@@ -51,6 +53,9 @@ export class MetaSaveManager {
                 bankedGold: typeof parsed.bankedGold === 'number' ? Math.max(0, Math.floor(parsed.bankedGold)) : 0,
                 muted: Boolean(parsed.muted),
                 locale: parsed.locale === 'zh' ? 'zh' : 'en',
+                seenEnemies: Array.isArray(parsed.seenEnemies)
+                    ? parsed.seenEnemies.filter((v): v is EnemyType => typeof v === 'string')
+                    : [],
                 talents: {
                     startingGold: Math.max(0, Math.min(5, Math.floor(parsed.talents?.startingGold ?? 0))),
                     heroMight: Math.max(0, Math.min(5, Math.floor(parsed.talents?.heroMight ?? 0))),
@@ -76,8 +81,21 @@ export class MetaSaveManager {
             bankedGold: this.data.bankedGold,
             muted: this.data.muted,
             locale: this.data.locale,
+            seenEnemies: [...this.data.seenEnemies],
             talents: { ...this.data.talents },
         };
+    }
+
+    public hasSeenEnemy(type: EnemyType): boolean {
+        return this.data.seenEnemies.includes(type);
+    }
+
+    /** Marks an enemy type as seen and returns true if this was the first time ever. */
+    public markEnemySeen(type: EnemyType): boolean {
+        if (this.data.seenEnemies.includes(type)) return false;
+        this.data.seenEnemies.push(type);
+        this.persist();
+        return true;
     }
 
     public getLocale(): 'en' | 'zh' {

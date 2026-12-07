@@ -1,7 +1,8 @@
-import { LevelUpCard, META_UPGRADES } from '../config/gameData';
+import { DISCOVERY_ENEMY_TIPS, ENEMY_CONFIGS, EnemyType, LevelUpCard, META_UPGRADES } from '../config/gameData';
 import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
+import { BossHudSnapshot } from '../systems/BossController';
 import { InteractionContext } from '../systems/InteractionSystem';
 import { WaveDirectionSummary, WaveHudSnapshot } from '../systems/WaveManager';
 
@@ -25,6 +26,8 @@ export class DomOverlay {
     private root: HTMLElement;
     private lastContextKey = '';
     private activeModalRerender: (() => void) | null = null;
+    private activeToastEnemy: EnemyType | null = null;
+    private toastTimerId: number | null = null;
 
     private constructor() {
         let el = document.getElementById('ui-overlay');
@@ -44,6 +47,11 @@ export class DomOverlay {
     }
 
     public clear(): void {
+        if (this.toastTimerId !== null) {
+            window.clearTimeout(this.toastTimerId);
+            this.toastTimerId = null;
+        }
+        this.activeToastEnemy = null;
         this.root.innerHTML = '';
         this.lastContextKey = '';
         this.activeModalRerender = null;
@@ -159,6 +167,8 @@ export class DomOverlay {
                 </div>
             </div>
 
+            <div class="bb-boss-slot" id="hud-boss-slot"></div>
+            <div class="bb-toast-slot" id="hud-toast-slot"></div>
             <div class="bb-context-dock" id="hud-context-dock"></div>
             <div class="bb-modal-slot" id="hud-modal-slot"></div>
         `;
@@ -201,9 +211,69 @@ export class DomOverlay {
         if (pauseBtn) pauseBtn.textContent = t('common.pauseBtn');
 
         this.lastContextKey = '';
+        if (this.activeToastEnemy) {
+            this.renderEnemyToast(this.activeToastEnemy);
+        }
         if (this.activeModalRerender) {
             this.activeModalRerender();
         }
+    }
+
+    public updateBossBar(boss: BossHudSnapshot | null): void {
+        const slot = document.getElementById('hud-boss-slot');
+        if (!slot) return;
+        if (!boss || boss.hp <= 0) {
+            if (slot.innerHTML !== '') slot.innerHTML = '';
+            return;
+        }
+
+        const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
+        const nameText = t(boss.nameKey);
+        const enragedBadge = boss.enraged ? `<span class="bb-boss-enraged">${t('hud.bossEnraged')}</span>` : '';
+        slot.innerHTML = `
+            <div class="bb-boss-card">
+                <div class="bb-boss-head">
+                    <span class="bb-boss-name">${t('hud.bossBadge')} • ${nameText} ${enragedBadge}</span>
+                    <span class="bb-boss-hp">${Math.ceil(boss.hp)} / ${boss.maxHp}</span>
+                </div>
+                <div class="bb-bar-track bb-boss-track">
+                    <div class="bb-bar-fill bb-boss-fill" style="width:${pct.toFixed(1)}%"></div>
+                </div>
+            </div>
+        `;
+    }
+
+    public showEnemyDiscoveryToast(type: EnemyType): void {
+        const tipKey = DISCOVERY_ENEMY_TIPS[type];
+        if (!tipKey) return;
+        this.activeToastEnemy = type;
+        this.renderEnemyToast(type);
+
+        if (this.toastTimerId !== null) {
+            window.clearTimeout(this.toastTimerId);
+        }
+        this.toastTimerId = window.setTimeout(() => {
+            this.activeToastEnemy = null;
+            this.toastTimerId = null;
+            const slot = document.getElementById('hud-toast-slot');
+            if (slot) slot.innerHTML = '';
+        }, 4000);
+    }
+
+    private renderEnemyToast(type: EnemyType): void {
+        const slot = document.getElementById('hud-toast-slot');
+        const tipKey = DISCOVERY_ENEMY_TIPS[type];
+        if (!slot || !tipKey) return;
+        const name = t(ENEMY_CONFIGS[type].nameKey);
+        slot.innerHTML = `
+            <div class="bb-discovery-toast">
+                <div class="bb-discovery-head">
+                    <span class="bb-badge bb-badge-coral">${t('hud.newEnemyBadge')}</span>
+                    <span class="bb-discovery-name">${name}</span>
+                </div>
+                <div class="bb-discovery-tip">${t(tipKey)}</div>
+            </div>
+        `;
     }
 
     public updateGameHud(runState: RunState, citadelHp: number, citadelMaxHp: number, wave: WaveHudSnapshot): void {
@@ -230,10 +300,11 @@ export class DomOverlay {
         if (wave.isWaveActive) {
             if (waveTitle) waveTitle.textContent = t('hud.waveTitle', { wave: wave.wave });
             if (waveSub) {
-                waveSub.textContent = t('hud.waveActiveSub', {
+                const baseSub = t('hud.waveActiveSub', {
                     count: wave.remaining,
                     dir: formatDir(wave.activeDirection),
                 });
+                waveSub.textContent = wave.isBossWave ? `${baseSub} • ${t('hud.bossWaveTag')}` : baseSub;
             }
             if (waveFill) {
                 waveFill.style.width = `${Math.min(100, (wave.remaining / wave.total) * 100)}%`;
@@ -246,10 +317,11 @@ export class DomOverlay {
             const nextNum = runState.wave + 1;
             if (waveTitle) waveTitle.textContent = t('hud.waveNextTitle', { wave: nextNum });
             if (waveSub) {
-                waveSub.textContent = t('hud.waveStartsIn', {
+                const baseSub = t('hud.waveStartsIn', {
                     sec: Math.ceil(wave.intermissionTimer),
                     dir: formatDir(wave.nextDirection),
                 });
+                waveSub.textContent = wave.nextIsBossWave ? `${baseSub} • ${t('hud.bossWaveTag')}` : baseSub;
             }
             if (waveFill) {
                 waveFill.style.width = `${Math.min(100, (wave.intermissionTimer / 14) * 100)}%`;
@@ -294,7 +366,7 @@ export class DomOverlay {
                                 data-idx="${idx}" ${a.canAfford && !a.disabledReason ? '' : 'disabled'}>
                             <span class="bb-key-cap">${a.hotkey}</span>
                             <span class="bb-action-label">${a.label}</span>
-                            <span class="bb-action-cost">${a.disabledReason ? a.disabledReason : `${a.cost}g`}</span>
+                            <span class="bb-action-cost">${a.disabledReason ? a.disabledReason : (a.costLabel ?? `${a.cost}g`)}</span>
                         </button>
                     `
                         )

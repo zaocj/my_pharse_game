@@ -2,7 +2,7 @@ import { PALETTE } from './constants';
 import { TranslationKey } from '../i18n/I18nManager';
 
 export type TurretType = 'archer' | 'frost' | 'mortar';
-export type EnemyType = 'infantry' | 'scout' | 'siege' | 'spear';
+export type EnemyType = 'infantry' | 'scout' | 'siege' | 'spear' | 'shield' | 'kite' | 'colossus';
 export type WeaponForm = 'longbow' | 'triple' | 'crossbow';
 
 export interface TurretLevelStat {
@@ -56,16 +56,16 @@ export const TURRET_CONFIGS: Record<TurretType, TurretConfig> = {
         buildCost: 70,
         accentColor: PALETTE.mortarClay,
         levels: [
-            { damage: 42, range: 350, fireInterval: 2.05, upgradeCost: 80, splashRadius: 86 },
-            { damage: 68, range: 400, fireInterval: 1.75, upgradeCost: 115, splashRadius: 102 },
-            { damage: 102, range: 445, fireInterval: 1.48, upgradeCost: 0, splashRadius: 120 },
+            { damage: 58, range: 350, fireInterval: 2.05, upgradeCost: 80, splashRadius: 86 },
+            { damage: 90, range: 400, fireInterval: 1.75, upgradeCost: 115, splashRadius: 102 },
+            { damage: 132, range: 445, fireInterval: 1.48, upgradeCost: 0, splashRadius: 120 },
         ],
     },
 };
 
 export interface EnemyConfig {
     type: EnemyType;
-    name: string;
+    nameKey: TranslationKey;
     maxHp: number;
     speed: number;
     damage: number;
@@ -76,12 +76,17 @@ export interface EnemyConfig {
     xpReward: number;
     wallDamageMult: number;
     color: number;
+    isFlying?: boolean;
+    frontalReduction?: number;
+    frontalConeDeg?: number;
+    slowFloor?: number;
+    isBoss?: boolean;
 }
 
 export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     infantry: {
         type: 'infantry',
-        name: 'Footman',
+        nameKey: 'enemy.infantry.name',
         maxHp: 56,
         speed: 74,
         damage: 14,
@@ -95,7 +100,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     },
     scout: {
         type: 'scout',
-        name: 'Runner Scout',
+        nameKey: 'enemy.scout.name',
         maxHp: 34,
         speed: 134,
         damage: 10,
@@ -109,7 +114,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     },
     siege: {
         type: 'siege',
-        name: 'Siege Ram',
+        nameKey: 'enemy.siege.name',
         maxHp: 175,
         speed: 44,
         damage: 24,
@@ -123,7 +128,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     },
     spear: {
         type: 'spear',
-        name: 'Spear Thrower',
+        nameKey: 'enemy.spear.name',
         maxHp: 48,
         speed: 68,
         damage: 13,
@@ -135,6 +140,59 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
         wallDamageMult: 0.9,
         color: PALETTE.enemySpear,
     },
+    shield: {
+        type: 'shield',
+        nameKey: 'enemy.shield.name',
+        maxHp: 95,
+        speed: 58,
+        damage: 16,
+        attackInterval: 1.2,
+        attackRange: 26,
+        radius: 15,
+        goldReward: 14,
+        xpReward: 16,
+        wallDamageMult: 1.1,
+        color: PALETTE.enemyCoral,
+        frontalReduction: 0.8,
+        frontalConeDeg: 65,
+    },
+    kite: {
+        type: 'kite',
+        nameKey: 'enemy.kite.name',
+        maxHp: 30,
+        speed: 96,
+        damage: 12,
+        attackInterval: 1.0,
+        attackRange: 30,
+        radius: 12,
+        goldReward: 9,
+        xpReward: 11,
+        wallDamageMult: 0,
+        color: PALETTE.enemyScout,
+        isFlying: true,
+    },
+    colossus: {
+        type: 'colossus',
+        nameKey: 'enemy.colossus.name',
+        maxHp: 1100,
+        speed: 34,
+        damage: 40,
+        attackInterval: 1.8,
+        attackRange: 44,
+        radius: 30,
+        goldReward: 150,
+        xpReward: 120,
+        wallDamageMult: 3.0,
+        color: PALETTE.enemyHeavy,
+        isBoss: true,
+        slowFloor: 0.8,
+    },
+};
+
+export const DISCOVERY_ENEMY_TIPS: Partial<Record<EnemyType, TranslationKey>> = {
+    shield: 'enemy.shield.tip',
+    kite: 'enemy.kite.tip',
+    colossus: 'enemy.colossus.tip',
 };
 
 export interface LevelUpCard {
@@ -200,6 +258,27 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         titleKey: 'card.war_chest.title',
         tagKey: 'card.tag.economy',
         descKey: 'card.war_chest.desc',
+        accent: 'gold',
+    },
+    {
+        id: 'skyward_volley',
+        titleKey: 'card.skyward_volley.title',
+        tagKey: 'card.tag.antiAir',
+        descKey: 'card.skyward_volley.desc',
+        accent: 'frost',
+    },
+    {
+        id: 'shrapnel_shells',
+        titleKey: 'card.shrapnel_shells.title',
+        tagKey: 'card.tag.artillery',
+        descKey: 'card.shrapnel_shells.desc',
+        accent: 'coral',
+    },
+    {
+        id: 'armor_piercer',
+        titleKey: 'card.armor_piercer.title',
+        tagKey: 'card.tag.antiShield',
+        descKey: 'card.armor_piercer.desc',
         accent: 'gold',
     },
 ];

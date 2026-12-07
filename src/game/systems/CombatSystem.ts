@@ -9,6 +9,7 @@ import { Projectile } from '../entities/Projectile';
 import { RunState } from '../state/RunState';
 import {
     innerEdgeX,
+    isFrontalHit,
     outerEdgeX,
     outward,
     outwardFrom,
@@ -20,6 +21,7 @@ import {
 export interface CombatCallbacks {
     onLevelUp: () => void;
     onCitadelDestroyed: () => void;
+    onBossKilled: (boss: Enemy) => void;
 }
 
 export class CombatSystem {
@@ -67,10 +69,10 @@ export class CombatSystem {
     ): void {
         this.updateHeroFiring(hero, runState);
         this.updateTurretFiring(dt, turrets, runState);
-        this.updateProjectiles(dt, hero, turrets);
+        this.updateProjectiles(dt, runState, hero, turrets);
         this.updateEnemies(dt, hero, citadel, walls, turrets, barricades, callbacks);
         this.updatePickups(dt, hero, runState, callbacks);
-        this.cleanupDeadEntities(runState);
+        this.cleanupDeadEntities(runState, callbacks);
         this.drawTrails();
     }
 
@@ -149,8 +151,9 @@ export class CombatSystem {
             if (!e.alive) continue;
             const d = Phaser.Math.Distance.Between(hx, hy, e.x, e.y);
             if (d > range) continue;
-            // Prioritize Elites strongly while still favoring close threats
-            const score = e.isElite ? d * 0.55 : d;
+            // Prioritize Boss & Elites while still favoring nearby threats
+            const weight = e.isBoss ? 0.5 : e.isElite ? 0.55 : 1;
+            const score = d * weight;
             if (score < bestScore) {
                 bestScore = score;
                 best = e;
@@ -167,7 +170,9 @@ export class CombatSystem {
             slot.fireCooldown = Math.max(0, slot.fireCooldown - dt);
             if (slot.fireCooldown > 0) continue;
 
-            const target = this.findNearestEnemy(slot.x, slot.y, stats.range);
+            // Mortars cannot target flying enemies; Archer & Frost can hit air
+            const canHitAir = slot.turretType !== 'mortar';
+            const target = this.findNearestEnemy(slot.x, slot.y, stats.range, canHitAir);
             if (!target) continue;
 
             const angle = Phaser.Math.Angle.Between(slot.x, slot.y, target.x, target.y);
@@ -175,7 +180,7 @@ export class CombatSystem {
             slot.recoil();
             slot.fireCooldown = stats.fireInterval / runState.turretFireRateMult;
 
-            const dmg = Math.round(stats.damage * runState.turretDamageMult);
+            const baseDmg = stats.damage * runState.turretDamageMult;
             const mx = slot.x + Math.cos(angle) * 18;
             const my = slot.y + Math.sin(angle) * 18;
 
@@ -187,7 +192,7 @@ export class CombatSystem {
                         y: my,
                         vx: Math.cos(angle) * 540,
                         vy: Math.sin(angle) * 540,
-                        damage: dmg,
+                        damage: Math.round(baseDmg),
                         color: PALETTE.heroSageDark,
                         radius: 4.5,
                         maxLife: 1.4,
@@ -202,7 +207,7 @@ export class CombatSystem {
                         y: my,
                         vx: Math.cos(angle) * 390,
                         vy: Math.sin(angle) * 390,
-                        damage: dmg,
+                        damage: Math.round(baseDmg),
                         color: PALETTE.frostBlue,
                         radius: 6.5,
                         splashRadius: stats.splashRadius ?? 96,
@@ -213,6 +218,8 @@ export class CombatSystem {
                 );
                 this.sound.play('frost');
             } else {
+                const mortarDmg = Math.round(baseDmg * runState.mortarDamageMult);
+                const mortarSplash = Math.round((stats.splashRadius ?? 90) * runState.mortarSplashMult);
                 this.projectiles.push(
                     new Projectile(this.scene, {
                         kind: 'mortarShell',
@@ -220,10 +227,10 @@ export class CombatSystem {
                         y: my,
                         vx: 0,
                         vy: 0,
-                        damage: dmg,
+                        damage: mortarDmg,
                         color: PALETTE.mortarClay,
                         radius: 7.5,
-                        splashRadius: stats.splashRadius ?? 90,
+                        splashRadius: mortarSplash,
                         targetX: target.x,
                         targetY: target.y,
                     })
@@ -233,11 +240,12 @@ export class CombatSystem {
         }
     }
 
-    private findNearestEnemy(x: number, y: number, range: number): Enemy | null {
+    private findNearestEnemy(x: number, y: number, range: number, canHitAir = true): Enemy | null {
         let best: Enemy | null = null;
         let bestDist = range;
         for (const e of this.enemies) {
             if (!e.alive) continue;
+            if (!canHitAir && e.isFlying) continue;
             const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
             if (d <= bestDist) {
                 bestDist = d;
@@ -247,13 +255,16 @@ export class CombatSystem {
         return best;
     }
 
-    private updateProjectiles(dt: number, hero: Hero, turrets: TurretSlot[]): void {
+    private updateProjectiles(dt: number, runState: RunState, hero: Hero, turrets: TurretSlot[]): void {
         for (const p of this.projectiles) {
             if (!p.alive) continue;
             const mortarLanded = p.update(dt);
 
-            if (mortarLanded) {
-                this.detonateSplash(p.x, p.y, p.splashRadius, p.damage, PALETTE.mortarClay, 1, 0);
+            if (p.kind === 'mortarShell') {
+                if (mortarLanded) {
+                    // Mortar splash ignores shields AND excludes flying units (hitsAir = false)
+                    this.detonateSplash(p.x, p.y, p.splashRadius, p.damage, PALETTE.mortarClay, 1, 0, false, true);
+                }
                 continue;
             }
 
@@ -288,12 +299,60 @@ export class CombatSystem {
                 if (dist <= e.radius + p.radius + 2) {
                     p.hitEnemies.add(e);
                     if (p.kind === 'frostOrb') {
-                        this.detonateSplash(p.x, p.y, p.splashRadius, p.damage, PALETTE.frostBlue, p.slowFactor, p.slowDuration);
+                        // Frost splash ignores shields and hits air (hitsAir = true)
+                        this.detonateSplash(
+                            p.x,
+                            p.y,
+                            p.splashRadius,
+                            p.damage,
+                            PALETTE.frostBlue,
+                            p.slowFactor,
+                            p.slowDuration,
+                            true
+                        );
                         p.alive = false;
                         break;
                     } else {
-                        e.takeDamage(p.damage);
-                        this.sound.play('hit');
+                        let dmg = p.damage;
+                        // Skyward Volley bonus for Hero & Archer Tower vs flying units
+                        if (
+                            e.isFlying &&
+                            (p.kind === 'heroArrow' || p.kind === 'heroBolt' || p.kind === 'archerArrow')
+                        ) {
+                            dmg = Math.round(dmg * runState.airDamageMult);
+                        }
+
+                        // Frontal shield check (Shieldbearer)
+                        let wasBlocked = false;
+                        if (
+                            e.frontalReduction > 0 &&
+                            e.frontalConeDeg > 0 &&
+                            isFrontalHit(e.getFaceDir(), p.vx, p.vy, e.frontalConeDeg)
+                        ) {
+                            let reduction = e.frontalReduction;
+                            if (p.kind === 'heroBolt') {
+                                reduction *= 0.5;
+                            }
+                            if ((p.kind === 'heroArrow' || p.kind === 'heroBolt') && runState.heroShieldIgnore > 0) {
+                                reduction *= 1 - runState.heroShieldIgnore;
+                            }
+                            dmg = Math.max(1, Math.round(dmg * (1 - reduction)));
+                            wasBlocked = reduction > 0.05;
+                        }
+
+                        e.takeDamage(dmg);
+
+                        if (wasBlocked) {
+                            if (e.blockFxCooldown <= 0) {
+                                e.blockFxCooldown = 0.08;
+                                const face = e.getFaceDir();
+                                this.spawnShards(e.x + face * (e.radius + 4), e.y, PALETTE.slateMid, 3);
+                                this.sound.play('block');
+                            }
+                        } else {
+                            this.sound.play('hit');
+                        }
+
                         if (p.pierceLeft > 0) {
                             p.pierceLeft -= 1;
                         } else {
@@ -313,22 +372,29 @@ export class CombatSystem {
         damage: number,
         color: number,
         slowFactor: number,
-        slowDuration: number
+        slowDuration: number,
+        hitsAir: boolean,
+        isMortarBlast = false
     ): void {
-        const ring = this.scene.add.circle(x, y, 10, color, 0.16).setStrokeStyle(2.5, color, 0.7).setDepth(34);
-        this.scene.tweens.add({
-            targets: ring,
-            scale: radius / 10,
-            alpha: 0,
-            duration: 240,
-            ease: 'Cubic.easeOut',
-            onComplete: () => ring.destroy(),
-        });
-
-        this.spawnShards(x, y, color, 5);
+        if (isMortarBlast) {
+            this.playMortarBlastVfx(x, y, radius);
+            this.sound.play('mortarHit');
+        } else {
+            const ring = this.scene.add.circle(x, y, 10, color, 0.16).setStrokeStyle(2.5, color, 0.7).setDepth(34);
+            this.scene.tweens.add({
+                targets: ring,
+                scale: radius / 10,
+                alpha: 0,
+                duration: 240,
+                ease: 'Cubic.easeOut',
+                onComplete: () => ring.destroy(),
+            });
+            this.spawnShards(x, y, color, 5);
+        }
 
         for (const e of this.enemies) {
             if (!e.alive) continue;
+            if (!hitsAir && e.isFlying) continue;
             const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
             if (d <= radius + e.radius) {
                 e.takeDamage(damage);
@@ -337,6 +403,76 @@ export class CombatSystem {
                 }
             }
         }
+    }
+
+    /** Multi-layered Morandi paper-cut artillery explosion (no neon/glow/flashing). */
+    private playMortarBlastVfx(x: number, y: number, radius: number): void {
+        // 1. Subtle paper scorch mark on the ground
+        const scorch = this.scene.add
+            .circle(x, y, Math.min(28, radius * 0.3), PALETTE.slateDark, 0.13)
+            .setDepth(11);
+        this.scene.tweens.add({
+            targets: scorch,
+            alpha: 0,
+            duration: 1200,
+            ease: 'Quad.easeIn',
+            onComplete: () => scorch.destroy(),
+        });
+
+        // 2. Warm clay core burst expanding cleanly
+        const core = this.scene.add.circle(x, y, 12, PALETTE.mortarClay, 0.52).setDepth(39);
+        this.scene.tweens.add({
+            targets: core,
+            scale: (radius * 0.55) / 12,
+            alpha: 0,
+            duration: 210,
+            ease: 'Cubic.easeOut',
+            onComplete: () => core.destroy(),
+        });
+
+        // 3. Paper-white inner pop
+        const pop = this.scene.add.circle(x, y, 8, PALETTE.paperWhite, 0.85).setDepth(40);
+        this.scene.tweens.add({
+            targets: pop,
+            scale: 2.6,
+            alpha: 0,
+            duration: 150,
+            ease: 'Quad.easeOut',
+            onComplete: () => pop.destroy(),
+        });
+
+        // 4. Outer AoE shockwave ring matching actual splash radius
+        const outerRing = this.scene.add
+            .circle(x, y, 14, PALETTE.mortarClay, 0.12)
+            .setStrokeStyle(3, PALETTE.mortarClay, 0.85)
+            .setDepth(38);
+        this.scene.tweens.add({
+            targets: outerRing,
+            scale: radius / 14,
+            alpha: 0,
+            duration: 300,
+            ease: 'Cubic.easeOut',
+            onComplete: () => outerRing.destroy(),
+        });
+
+        // 5. Crisp dark slate secondary rim for paper-cut contrast
+        const slateRing = this.scene.add
+            .circle(x, y, 12)
+            .setStrokeStyle(2, PALETTE.slateDark, 0.45)
+            .setDepth(38);
+        this.scene.tweens.add({
+            targets: slateRing,
+            scale: (radius * 0.82) / 12,
+            alpha: 0,
+            duration: 250,
+            ease: 'Cubic.easeOut',
+            onComplete: () => slateRing.destroy(),
+        });
+
+        // 6. Paper-cut debris shards in clay, slate, and mustard sparks
+        this.spawnShards(x, y, PALETTE.mortarClay, 6);
+        this.spawnShards(x, y, PALETTE.slateDark, 4);
+        this.spawnShards(x, y, PALETTE.goldMustard, 3);
     }
 
     private updateEnemies(
@@ -372,6 +508,31 @@ export class CombatSystem {
         for (const e of this.enemies) {
             if (!e.alive) continue;
             e.updateTimers(dt);
+
+            // 0. Flying enemies (Paper Kite): bypass walls, gate, barricades & hero aggro; fly straight to Citadel with 18px sine sway
+            if (e.isFlying) {
+                const distCore = Phaser.Math.Distance.Between(e.x, e.y, citadel.x, citadel.y);
+                if (distCore <= citadel.radius + e.radius + 8) {
+                    if (e.attackCooldown <= 0) {
+                        e.attackCooldown = e.attackInterval;
+                        const destroyed = citadel.takeDamage(e.damage);
+                        this.sound.play('wallHit');
+                        if (destroyed) {
+                            callbacks.onCitadelDestroyed();
+                            return;
+                        }
+                    }
+                } else {
+                    const ux = (citadel.x - e.x) / distCore;
+                    const uy = (citadel.y - e.y) / distCore;
+                    const perpX = -uy;
+                    const perpY = ux;
+                    const swayFade = Phaser.Math.Clamp((distCore - 72) / 96, 0, 1);
+                    const sway = Math.sin(e.flyAge * 3.1 + e.flyPhase) * 18 * swayFade;
+                    e.moveToward(citadel.x + perpX * sway, citadel.y + perpY * sway, dt);
+                }
+                continue;
+            }
 
             const front = FRONTS[e.side];
             const sideWalls = wallsBySide[e.side];
@@ -440,7 +601,7 @@ export class CombatSystem {
                     }
                     continue;
                 }
-                if (sameSide && e.type !== 'siege' && distHero < 88) {
+                if (sameSide && e.type !== 'siege' && !e.isBoss && distHero < 88) {
                     e.moveToward(hero.x, hero.y, dt);
                     continue;
                 }
@@ -514,8 +675,8 @@ export class CombatSystem {
     }
 
     private pickWallTarget(e: Enemy, walls: WallSegment[], cityGate: WallSegment): WallSegment {
-        // Siege rams & scouts gravitate toward the central City Gate; infantry attacks the wall in its lane
-        if (e.type === 'siege' || Math.abs(e.laneY - cityGate.y) < 110) {
+        // Siege rams, Boss & scouts gravitate toward the central City Gate
+        if (e.type === 'siege' || e.isBoss || Math.abs(e.laneY - cityGate.y) < 110) {
             return cityGate;
         }
         let best = cityGate;
@@ -551,15 +712,34 @@ export class CombatSystem {
         }
     }
 
-    private cleanupDeadEntities(runState: RunState): void {
+    private cleanupDeadEntities(runState: RunState, callbacks: CombatCallbacks): void {
         for (let i = this.enemies.length - 1; i >= 0; i--) {
             const e = this.enemies[i];
             if (!e.alive) {
                 runState.kills += 1;
-                this.sound.play('kill');
-                this.spawnShards(e.x, e.y, e.color, e.isElite ? 6 : 5);
-                this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, e.goldReward));
-                this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
+                if (e.isBoss) {
+                    // Boss drops a shower of gold & XP pickups + triggers Boss death celebration & bonus upgrade
+                    const coinPieces = 6;
+                    const xpPieces = 5;
+                    const coinVal = Math.max(1, Math.round(e.goldReward / coinPieces));
+                    const xpVal = Math.max(1, Math.round(e.xpReward / xpPieces));
+                    for (let c = 0; c < coinPieces; c++) {
+                        this.pickups.push(
+                            new Pickup(this.scene, 'gold', e.x + Phaser.Math.Between(-18, 18), e.y + Phaser.Math.Between(-18, 18), coinVal)
+                        );
+                    }
+                    for (let x = 0; x < xpPieces; x++) {
+                        this.pickups.push(
+                            new Pickup(this.scene, 'xp', e.x + Phaser.Math.Between(-18, 18), e.y + Phaser.Math.Between(-18, 18), xpVal)
+                        );
+                    }
+                    callbacks.onBossKilled(e);
+                } else {
+                    this.sound.play('kill');
+                    this.spawnShards(e.x, e.y, e.color, e.isElite ? 6 : 5);
+                    this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, e.goldReward));
+                    this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
+                }
                 e.destroy();
                 this.enemies.splice(i, 1);
             }

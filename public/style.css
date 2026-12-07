@@ -994,3 +994,81 @@ html, body {
         padding: 8px 10px;
     }
 }
+
+/* ---------- BEACON LEVEL (difficulty tiers) ---------- */
+.bb-heat-picker {
+    background: var(--paper-bg);
+    border: 1.5px solid var(--paper-grid);
+    border-radius: 13px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+}
+
+.bb-heat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.bb-heat-head .bb-section-title {
+    margin-bottom: 0;
+}
+
+.bb-heat-steps {
+    display: flex;
+    gap: 6px;
+}
+
+.bb-heat-step {
+    min-width: 30px;
+    padding: 4px 9px;
+    border-radius: 9px;
+    border: 1.5px solid var(--paper-grid);
+    background: #fff;
+    color: var(--slate-dark);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.bb-heat-step:hover {
+    border-color: var(--slate-dark);
+}
+
+.bb-heat-step.is-active {
+    background: #E17055;
+    border-color: #C0563E;
+    color: #fff;
+}
+
+.bb-heat-rules {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--slate-dark);
+}
+
+.bb-heat-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--slate-mid);
+}
+
+.bb-pill-heat {
+    background: #E17055;
+    color: #fff;
+    font-weight: 800;
+}
+
+.bb-stat-pill-unlock {
+    border-color: #E17055;
+}

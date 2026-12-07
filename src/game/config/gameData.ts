@@ -2,7 +2,21 @@ import { PALETTE } from './constants';
 import { TranslationKey } from '../i18n/I18nManager';
 
 export type TurretType = 'archer' | 'frost' | 'mortar';
-export type EnemyType = 'infantry' | 'scout' | 'siege' | 'spear' | 'shield' | 'kite' | 'colossus';
+export type EnemyType =
+    | 'infantry'
+    | 'scout'
+    | 'siege'
+    | 'spear'
+    | 'shield'
+    | 'kite'
+    | 'sapper'
+    | 'drummer'
+    | 'colossus'
+    | 'mothership'
+    | 'siegeTower';
+
+/** Boss types in wave order: wave 5 Colossus, wave 10 Mothership, wave 15 Siege Tower, then the cycle repeats in endless. */
+export const BOSS_ROTATION: EnemyType[] = ['colossus', 'mothership', 'siegeTower'];
 export type WeaponForm = 'longbow' | 'triple' | 'crossbow';
 
 export interface TurretLevelStat {
@@ -81,6 +95,13 @@ export interface EnemyConfig {
     frontalConeDeg?: number;
     slowFloor?: number;
     isBoss?: boolean;
+    /** Boss HP relative to the shared Boss HP curve (e.g. a flying Boss that mortars can't hit has less) */
+    bossHpMult?: number;
+    /** Damage multiplier against towers (Sapper) */
+    turretDamageMult?: number;
+    /** Speed aura: allies within `auraRadius` move `auraSpeedMult` faster (War Drummer) */
+    auraRadius?: number;
+    auraSpeedMult?: number;
 }
 
 export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
@@ -171,6 +192,37 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
         color: PALETTE.enemyScout,
         isFlying: true,
     },
+    sapper: {
+        type: 'sapper',
+        nameKey: 'enemy.sapper.name',
+        maxHp: 46,
+        speed: 90,
+        damage: 12,
+        attackInterval: 0.9,
+        attackRange: 26,
+        radius: 12,
+        goldReward: 11,
+        xpReward: 13,
+        wallDamageMult: 0.6,
+        color: PALETTE.mortarClay,
+        turretDamageMult: 1.6,
+    },
+    drummer: {
+        type: 'drummer',
+        nameKey: 'enemy.drummer.name',
+        maxHp: 82,
+        speed: 56,
+        damage: 10,
+        attackInterval: 1.4,
+        attackRange: 26,
+        radius: 14,
+        goldReward: 15,
+        xpReward: 18,
+        wallDamageMult: 0.7,
+        color: PALETTE.enemyHeavy,
+        auraRadius: 130,
+        auraSpeedMult: 1.22,
+    },
     colossus: {
         type: 'colossus',
         nameKey: 'enemy.colossus.name',
@@ -187,12 +239,51 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
         isBoss: true,
         slowFloor: 0.8,
     },
+    mothership: {
+        type: 'mothership',
+        nameKey: 'enemy.mothership.name',
+        maxHp: 1100,
+        speed: 30,
+        damage: 30,
+        attackInterval: 1.6,
+        attackRange: 40,
+        radius: 30,
+        goldReward: 150,
+        xpReward: 120,
+        wallDamageMult: 0,
+        color: PALETTE.enemyScout,
+        isFlying: true,
+        isBoss: true,
+        slowFloor: 0.8,
+        bossHpMult: 0.75,
+    },
+    siegeTower: {
+        type: 'siegeTower',
+        nameKey: 'enemy.siegeTower.name',
+        maxHp: 1100,
+        speed: 28,
+        damage: 44,
+        attackInterval: 2.0,
+        attackRange: 46,
+        radius: 32,
+        goldReward: 170,
+        xpReward: 130,
+        wallDamageMult: 3.0,
+        color: PALETTE.slateMid,
+        isBoss: true,
+        slowFloor: 0.8,
+        bossHpMult: 1.15,
+    },
 };
 
 export const DISCOVERY_ENEMY_TIPS: Partial<Record<EnemyType, TranslationKey>> = {
     shield: 'enemy.shield.tip',
     kite: 'enemy.kite.tip',
+    sapper: 'enemy.sapper.tip',
+    drummer: 'enemy.drummer.tip',
     colossus: 'enemy.colossus.tip',
+    mothership: 'enemy.mothership.tip',
+    siegeTower: 'enemy.siegeTower.tip',
 };
 
 export type CardRarity = 'common' | 'rare' | 'epic' | 'legendary';

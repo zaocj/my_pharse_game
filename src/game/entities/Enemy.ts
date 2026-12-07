@@ -23,6 +23,13 @@ export class Enemy {
     public readonly attackInterval: number;
     public readonly goldReward: number;
     public readonly xpReward: number;
+    /** Damage multiplier against towers (Sapper) */
+    public readonly turretDamageMult: number;
+    /** Speed aura this enemy projects onto nearby allies (War Drummer); 0 radius = none */
+    public readonly auraRadius: number;
+    public readonly auraSpeedMult: number;
+    /** Speed bonus received from a nearby War Drummer this frame (set by CombatSystem) */
+    public auraBuffMult = 1;
 
     public x: number;
     public y: number;
@@ -59,7 +66,8 @@ export class Enemy {
         y: number,
         waveNumber: number,
         isElite: boolean,
-        isSummon = false
+        isSummon = false,
+        heat = 0
     ) {
         this.scene = scene;
         this.type = type;
@@ -79,7 +87,10 @@ export class Enemy {
         this.frontalConeDeg = cfg.frontalConeDeg ?? 0;
         this.slowFloor = cfg.slowFloor ?? 0.35;
 
-        const stats = scaledEnemyStats(type, waveNumber, isElite, isSummon);
+        const stats = scaledEnemyStats(type, waveNumber, isElite, isSummon, heat);
+        this.turretDamageMult = cfg.turretDamageMult ?? 1;
+        this.auraRadius = cfg.auraRadius ?? 0;
+        this.auraSpeedMult = cfg.auraSpeedMult ?? 1;
         this.radius = stats.radius;
         this.color = cfg.color;
         this.wallDamageMult = cfg.wallDamageMult;
@@ -181,6 +192,16 @@ export class Enemy {
             return;
         }
 
+        if (this.type === 'mothership') {
+            this.drawMothership(g, r, face);
+            return;
+        }
+
+        if (this.type === 'siegeTower') {
+            this.drawSiegeTower(g, r, face);
+            return;
+        }
+
         if (this.type === 'colossus') {
             // Layered Morandi Paper Colossus Boss
             g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
@@ -244,6 +265,35 @@ export class Enemy {
             g.fillStyle(PALETTE.slateDark, 1);
             const ramX = face < 0 ? -r - 5 : r - 3;
             g.fillRoundedRect(ramX, -6, 8, 12, 3);
+        } else if (this.type === 'sapper') {
+            // Clay sapper: rounded body + slate pickaxe held toward the wall
+            g.fillRoundedRect(-r, -r, r * 2, r * 2, 9);
+            g.fillStyle(PALETTE.paperWhite, 0.4);
+            g.fillCircle(-face * 3, -2, 3.2);
+            g.lineStyle(2.6, PALETTE.slateDark, 1);
+            g.lineBetween(face * (r - 4), r * 0.5, face * (r + 6), -r * 0.6);
+            g.fillStyle(PALETTE.slateDark, 1);
+            g.fillTriangle(face * (r + 1), -r * 0.95, face * (r + 11), -r * 0.45, face * (r + 4), -r * 0.2);
+        } else if (this.type === 'drummer') {
+            // Faint aura disc showing the drum's reach + round drum body with gold skin
+            // (kept very faint: several drummers on screen must not turn into a wall of pink circles)
+            g.fillStyle(PALETTE.enemyCoral, 0.025);
+            g.fillCircle(0, 0, this.auraRadius);
+            g.lineStyle(1, PALETTE.enemyCoral, 0.12);
+            g.strokeCircle(0, 0, this.auraRadius);
+            g.fillStyle(this.color, 1);
+            g.fillCircle(0, 0, r);
+            g.fillStyle(PALETTE.goldMustard, 1);
+            g.fillCircle(0, 0, r * 0.62);
+            g.lineStyle(2, PALETTE.slateDark, 0.8);
+            g.strokeCircle(0, 0, r * 0.62);
+            // Two drumsticks resting on the drum skin
+            g.lineStyle(2.4, PALETTE.slateDark, 1);
+            g.lineBetween(-r * 0.15, -r * 0.1, -r * 0.75, -r * 1.05);
+            g.lineBetween(r * 0.15, -r * 0.1, r * 0.75, -r * 1.05);
+            g.fillStyle(PALETTE.paperWhite, 1);
+            g.fillCircle(-r * 0.15, -r * 0.1, 2.2);
+            g.fillCircle(r * 0.15, -r * 0.1, 2.2);
         } else if (this.type === 'shield') {
             // Coral rounded square body
             g.fillRoundedRect(-r, -r, r * 2, r * 2, 7);
@@ -279,6 +329,60 @@ export class Enemy {
             const spearX = face < 0 ? -r - 6 : r - 10;
             g.fillRoundedRect(spearX, -1.8, 16, 3.6, 1.5);
         }
+    }
+
+    /** Flying Boss: wide layered kite hull with paper sails and a gold core. */
+    private drawMothership(g: Phaser.GameObjects.Graphics, r: number, face: number): void {
+        const hull = (ox: number, oy: number) => [
+            new Phaser.Math.Vector2(face * (r + 6) + ox, oy),
+            new Phaser.Math.Vector2(face * r * 0.2 + ox, -r * 0.95 + oy),
+            new Phaser.Math.Vector2(-face * (r + 4) + ox, -r * 0.35 + oy),
+            new Phaser.Math.Vector2(-face * (r + 4) + ox, r * 0.35 + oy),
+            new Phaser.Math.Vector2(face * r * 0.2 + ox, r * 0.95 + oy),
+        ];
+        g.fillStyle(PALETTE.shadowColor, 0.11);
+        g.fillPoints(hull(PALETTE.shadowOffsetX + 3, PALETTE.shadowOffsetY + 8), true);
+        g.fillStyle(this.color, 1);
+        g.fillPoints(hull(0, 0), true);
+        g.lineStyle(this.enraged ? 3.5 : 2.2, this.enraged ? PALETTE.enemyHeavy : PALETTE.paperWhite, 0.95);
+        g.strokePoints(hull(0, 0), true, true);
+        // Paper sails
+        g.fillStyle(PALETTE.paperWhite, 0.75);
+        g.fillTriangle(-face * 4, -r * 0.7, -face * (r * 0.75), -r * 0.2, -face * 4, -r * 0.1);
+        g.fillTriangle(-face * 4, r * 0.7, -face * (r * 0.75), r * 0.2, -face * 4, r * 0.1);
+        // Spars + gold core
+        g.lineStyle(1.4, PALETTE.paperWhite, 0.6);
+        g.lineBetween(-face * (r + 2), 0, face * (r + 4), 0);
+        g.fillStyle(PALETTE.goldMustard, 1);
+        g.fillCircle(face * 6, 0, 7);
+    }
+
+    /** Ground Boss: tall slate tower on a wooden base with a mortar mouth facing the wall. */
+    private drawSiegeTower(g: Phaser.GameObjects.Graphics, r: number, face: number): void {
+        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
+        g.fillRoundedRect(-r * 0.8 + PALETTE.shadowOffsetX, -r + PALETTE.shadowOffsetY, r * 1.6, r * 2, 8);
+        // Wooden base
+        g.fillStyle(PALETTE.mortarClay, 1);
+        g.fillRoundedRect(-r, r * 0.45, r * 2, r * 0.55, 5);
+        // Tower body
+        g.fillStyle(this.color, 1);
+        g.fillRoundedRect(-r * 0.8, -r, r * 1.6, r * 1.6, 8);
+        g.lineStyle(this.enraged ? 3.5 : 2.5, this.enraged ? PALETTE.enemyCoral : PALETTE.slateDark, 0.95);
+        g.strokeRoundedRect(-r * 0.8, -r, r * 1.6, r * 1.6, 8);
+        // Battlement teeth
+        g.fillStyle(PALETTE.slateDark, 1);
+        for (let i = -1; i <= 1; i++) {
+            g.fillRoundedRect(i * r * 0.5 - 5, -r - 6, 10, 9, 2);
+        }
+        // Wheels
+        g.fillStyle(PALETTE.slateDark, 1);
+        g.fillCircle(-r * 0.6, r * 0.95, 6);
+        g.fillCircle(r * 0.6, r * 0.95, 6);
+        // Mortar mouth toward the wall
+        g.fillStyle(PALETTE.slateDark, 1);
+        g.fillRoundedRect(face > 0 ? r * 0.55 : -r * 0.55 - 14, -r * 0.45, 14, 12, 4);
+        g.fillStyle(PALETTE.goldMustard, 1);
+        g.fillCircle(0, -r * 0.2, 6);
     }
 
     public get isSlowed(): boolean {
@@ -322,7 +426,7 @@ export class Enemy {
     }
 
     public getCurrentSpeed(): number {
-        return this.baseSpeed * this.speedBonusMult * this.slowFactor;
+        return this.baseSpeed * this.speedBonusMult * this.auraBuffMult * this.slowFactor;
     }
 
     public takeDamage(amount: number): boolean {

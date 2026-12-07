@@ -12,6 +12,8 @@ function makeMeta(): MetaSaveData {
         locale: 'en',
         seenEnemies: [],
         victories: 0,
+        heatUnlocked: 0,
+        heatSelected: 0,
         talents: { startingGold: 0, heroMight: 0, wallArmor: 0, extraSlot: 0, heroVitality: 0, scholar: 0 },
     };
 }
@@ -101,5 +103,21 @@ describe('P1: victory then endless never banks the same gold twice', () => {
         const atGameOver = mgr.recordRunResult(18, 1400, atVictory.bankedAdded);
         expect(atGameOver.bankedAdded).toBe(MetaSaveManager.runBankReward(18, 1400) - atVictory.bankedAdded);
         expect(mgr.getData().bankedGold - before).toBe(MetaSaveManager.runBankReward(18, 1400));
+    });
+});
+
+describe('Beacon Level unlocks', () => {
+    it('unlocks the next level only by winning at the highest unlocked level', () => {
+        const mgr = MetaSaveManager.getInstance();
+        const start = mgr.getData().heatUnlocked;
+        expect(mgr.recordVictory(0, start)).toBe(start + 1);
+        expect(mgr.recordVictory(0, 0)).toBe(0);
+        expect(mgr.getData().heatUnlocked).toBe(start + 1);
+        mgr.setHeatSelected(99);
+        expect(mgr.getData().heatSelected).toBe(start + 1);
+    });
+
+    it('multiplies banked gold by the Beacon Level bonus', () => {
+        expect(MetaSaveManager.runBankReward(15, 1000, 1.3)).toBe(Math.floor(MetaSaveManager.runBankReward(15, 1000) * 1.3));
     });
 });

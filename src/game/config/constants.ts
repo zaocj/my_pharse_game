@@ -215,4 +215,10 @@ export const BALANCE = {
     /** Each Boss may summon at most this many times, so it can't be stalled outside the wall as a farm */
     bossMaxSummonRounds: 4,
     bossEnrageSpeedMult: 1.25,
+    /** Siege Tower "Bombard": shells the nearest tower on its front within range after a warning */
+    bossBombardRange: 460,
+    bossBombardWindupSeconds: 1.0,
+    bossBombardCooldownSeconds: 6.0,
+    bossBombardEnragedCdMult: 0.6,
+    bossBombardDamageMult: 1.0,
 } as const;

@@ -261,6 +261,9 @@ export class Hero {
     }
 
     public playShootRecoil(): void {
+        // High fire rates would otherwise stack yoyo tweens and leave the bow stretched
+        this.scene.tweens.killTweensOf(this.weaponGfx);
+        this.weaponGfx.setScale(1);
         this.scene.tweens.add({
             targets: this.weaponGfx,
             scaleX: 0.86,
@@ -274,6 +277,10 @@ export class Hero {
         if (this.isDead) return;
         this.hp = Math.max(0, this.hp - amount);
         this.refreshHpBar();
+        // Restart (not stack) the squash feedback so rapid hits can't leave the hero stretched
+        this.scene.tweens.killTweensOf(this.hitFlash);
+        this.scene.tweens.killTweensOf(this.container);
+        this.container.setScale(1);
         this.hitFlash.setAlpha(0.75);
         this.scene.tweens.add({ targets: this.hitFlash, alpha: 0, duration: 90 });
         this.scene.tweens.add({

@@ -868,6 +868,28 @@ export class CombatSystem {
 
         const heroRegion = regionOf(hero.x);
 
+        // War Drummer aura: allies (not the drummer itself) within reach move faster; auras don't stack
+        const drummers: Enemy[] = [];
+        for (const e of this.enemies) {
+            if (e.alive && e.auraRadius > 0) drummers.push(e);
+        }
+        for (const e of this.enemies) {
+            let buff = 1;
+            for (const d of drummers) {
+                if (d === e || e.isBoss) continue;
+                if (Phaser.Math.Distance.Between(d.x, d.y, e.x, e.y) <= d.auraRadius) {
+                    buff = Math.max(buff, d.auraSpeedMult);
+                }
+            }
+            e.auraBuffMult = buff;
+        }
+
+        // Built towers per front, for Sappers
+        const towersBySide: Record<Side, TurretSlot[]> = { left: [], right: [] };
+        for (const t of turrets) {
+            if (t.turretType) towersBySide[t.side].push(t);
+        }
+
         for (const e of this.enemies) {
             if (!e.alive) continue;
             e.updateTimers(dt);
@@ -997,6 +1019,24 @@ export class CombatSystem {
                     e.moveToward(outerEdgeX(front) + front.dir * 34, breachedWall.y, dt);
                 } else {
                     e.moveToward(breachEntryX, breachedWall.y, dt);
+                }
+                continue;
+            }
+
+            // 6a. Sapper: while the walls hold, go under the nearest built tower on this front and hack at it
+            if (e.type === 'sapper' && towersBySide[e.side].length > 0) {
+                let tower = towersBySide[e.side][0];
+                for (const t of towersBySide[e.side]) {
+                    if (Math.abs(t.y - e.y) < Math.abs(tower.y - e.y)) tower = t;
+                }
+                const towerStopX = stopXOutside(front, e.radius);
+                if (outwardFrom(e.x, towerStopX, front) > 5 || Math.abs(e.y - tower.y) > 14) {
+                    e.moveToward(towerStopX, tower.y, dt);
+                } else if (e.attackCooldown <= 0) {
+                    e.attackCooldown = e.attackInterval;
+                    tower.takeDamage(e.damage * e.turretDamageMult);
+                    this.spawnShards(tower.x, tower.y, PALETTE.mortarClay, 2);
+                    this.sound.play('wallHit');
                 }
                 continue;
             }

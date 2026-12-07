@@ -12,6 +12,8 @@ function makeMeta(): MetaSaveData {
         locale: 'en',
         seenEnemies: [],
         victories: 0,
+        heatUnlocked: 0,
+        heatSelected: 0,
         talents: {
             startingGold: 0,
             heroMight: 0,

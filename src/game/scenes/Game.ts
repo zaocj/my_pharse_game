@@ -10,6 +10,7 @@ import { MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
 import { BossController } from '../systems/BossController';
 import { CombatSystem } from '../systems/CombatSystem';
+import { clampHeat, heatModifiers } from '../systems/HeatLevels';
 import { InteractionSystem } from '../systems/InteractionSystem';
 import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
 import { DomOverlay } from '../ui/DomOverlay';
@@ -103,6 +104,8 @@ export class Game extends Scene {
     private lowHpBorder: Phaser.GameObjects.Graphics | null = null;
     private lowHpTween: Phaser.Tweens.Tween | null = null;
     private heartbeatTimer = 0;
+    /** Beacon Level (difficulty tier) of this run */
+    private heat = 0;
 
     constructor() {
         super('Game');
@@ -135,6 +138,7 @@ export class Game extends Scene {
         this.lowHpBorder = null;
         this.lowHpTween = null;
         this.heartbeatTimer = 0;
+        this.heat = 0;
         this.zoneLabels = {};
         this.unsubscribeLocale = null;
     }
@@ -146,7 +150,9 @@ export class Game extends Scene {
         const meta = MetaSaveManager.getInstance().getData();
         this.runState = new RunState(meta);
 
-        // Dev-only debug URL params (?wave=10&gold=999); stripped from production builds
+        this.heat = Math.min(meta.heatUnlocked, clampHeat(meta.heatSelected));
+
+        // Dev-only debug URL params (?wave=10&gold=999&heat=3); stripped from production builds
         let devStartWave = 1;
         if (import.meta.env.DEV) {
             const params = new URLSearchParams(window.location.search);
@@ -157,6 +163,9 @@ export class Game extends Scene {
             const rawGold = Number(params.get('gold'));
             if (params.has('gold') && Number.isFinite(rawGold) && rawGold >= 0) {
                 this.runState.gold = Math.floor(rawGold);
+            }
+            if (params.has('heat')) {
+                this.heat = clampHeat(Number(params.get('heat')));
             }
         }
 
@@ -202,7 +211,7 @@ export class Game extends Scene {
         // Systems
         this.combat = new CombatSystem(this);
         this.bossController = new BossController(this);
-        this.waves = new WaveManager(this, devStartWave);
+        this.waves = new WaveManager(this, devStartWave, this.heat);
         this.interaction = new InteractionSystem(this);
         this.aimOverlayGfx = this.add.graphics().setDepth(33);
         this.bossController.onHitStop = (ms) => this.requestHitStop(ms);
@@ -226,7 +235,8 @@ export class Game extends Scene {
                 onToggleMute: () => this.soundSynth.toggleMute(),
                 onToggleLocale: () => I18nManager.getInstance().toggleLocale(),
             },
-            this.soundSynth.isMuted()
+            this.soundSynth.isMuted(),
+            this.heat
         );
         this.syncHud();
 
@@ -608,7 +618,7 @@ export class Game extends Scene {
     private handleEnemySpawned(enemy: Enemy): void {
         this.combat.addEnemy(enemy);
         if (enemy.isBoss) {
-            this.bossController.attachBoss(enemy, this.waves.currentWave);
+            this.bossController.attachBoss(enemy, this.waves.currentWave, this.heat);
         }
         if (DISCOVERY_ENEMY_TIPS[enemy.type]) {
             const isFirstTime = MetaSaveManager.getInstance().markEnemySeen(enemy.type);
@@ -766,8 +776,10 @@ export class Game extends Scene {
         this.soundSynth.play('levelup');
 
         const meta = MetaSaveManager.getInstance();
-        meta.recordVictory(BALANCE.victoryBankBonus);
-        const result = meta.recordRunResult(BALANCE.victoryWave, this.runState.totalGoldEarned);
+        const bankMult = heatModifiers(this.heat).bankMult;
+        const victoryBonus = Math.round(BALANCE.victoryBankBonus * bankMult);
+        const heatUnlocked = meta.recordVictory(victoryBonus, this.heat);
+        const result = meta.recordRunResult(BALANCE.victoryWave, this.runState.totalGoldEarned, 0, bankMult);
         this.alreadyBanked = result.bankedAdded;
 
         this.overlay.updateContextPanel(null);
@@ -776,9 +788,11 @@ export class Game extends Scene {
                 waveReached: BALANCE.victoryWave,
                 kills: this.runState.kills,
                 goldEarned: this.runState.totalGoldEarned,
-                bankedAdded: result.bankedAdded + BALANCE.victoryBankBonus,
+                bankedAdded: result.bankedAdded + victoryBonus,
                 isNewBest: result.isNewBest,
-                victoryBonus: BALANCE.victoryBankBonus,
+                victoryBonus,
+                heat: this.heat,
+                heatUnlocked,
             },
             () => this.scene.restart(),
             () => this.scene.start('MainMenu'),
@@ -870,7 +884,8 @@ export class Game extends Scene {
         MetaSaveManager.getInstance().recordRunResult(
             Math.max(1, this.waves.currentWave),
             this.runState.totalGoldEarned,
-            this.alreadyBanked
+            this.alreadyBanked,
+            heatModifiers(this.heat).bankMult
         );
     }
 
@@ -1104,7 +1119,8 @@ export class Game extends Scene {
         const result = MetaSaveManager.getInstance().recordRunResult(
             waveReached,
             this.runState.totalGoldEarned,
-            this.alreadyBanked
+            this.alreadyBanked,
+            heatModifiers(this.heat).bankMult
         );
 
         this.overlay.updateContextPanel(null);
@@ -1115,6 +1131,7 @@ export class Game extends Scene {
                 goldEarned: this.runState.totalGoldEarned,
                 bankedAdded: result.bankedAdded,
                 isNewBest: result.isNewBest,
+                heat: this.heat,
             },
             () => {
                 this.scene.restart();

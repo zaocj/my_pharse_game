@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    bossTypeForWave,
     buildWaveQueue,
     decidePattern,
     eliteCount,
@@ -73,14 +74,14 @@ describe('WaveRules: direction schedule', () => {
 });
 
 describe('WaveRules: composition', () => {
-    it('spawns only right-side units on a right wave and exactly one Colossus on Boss waves', () => {
+    it('spawns only right-side units on a right wave and exactly one Boss on Boss waves', () => {
         const rng = mulberry32(3);
         const q2 = buildWaveQueue(2, 'right', 0, null, rng);
         expect(q2.every((e) => e.side === 'right')).toBe(true);
         expect(q2.some((e) => e.type === 'colossus')).toBe(false);
 
         const q10 = buildWaveQueue(10, 'pincer', 0.5, 'left', rng);
-        const bosses = q10.filter((e) => e.type === 'colossus');
+        const bosses = q10.filter((e) => e.type === 'mothership');
         expect(bosses).toHaveLength(1);
         expect(bosses[0].side).toBe('left');
         expect(q10.some((e) => e.side === 'left') && q10.some((e) => e.side === 'right')).toBe(true);
@@ -112,10 +113,43 @@ describe('WaveRules: composition', () => {
         expect(types.has('shield')).toBe(true);
     });
 
-    it('elites in the shield pool appear from wave 8', () => {
-        const q7 = buildWaveQueue(7, 'right', 0, null, mulberry32(9));
-        const q8 = buildWaveQueue(8, 'right', 0, null, mulberry32(9));
-        expect(q7.some((e) => e.isElite && e.type === 'shield')).toBe(false);
-        expect(q8.some((e) => e.isElite && e.type === 'shield')).toBe(true);
+    it('elites in the shield pool appear from wave 8, drawn at random', () => {
+        let shieldElitesAt8 = 0;
+        for (let seed = 1; seed <= 40; seed++) {
+            const q7 = buildWaveQueue(7, 'right', 0, null, mulberry32(seed));
+            expect(q7.some((e) => e.isElite && e.type === 'shield')).toBe(false);
+            const q8 = buildWaveQueue(8, 'right', 0, null, mulberry32(seed));
+            if (q8.some((e) => e.isElite && e.type === 'shield')) shieldElitesAt8 += 1;
+        }
+        expect(shieldElitesAt8).toBeGreaterThan(0);
+    });
+
+    it('rotates Bosses: Colossus, Mothership, Siege Tower, then repeats', () => {
+        expect(bossTypeForWave(5)).toBe('colossus');
+        expect(bossTypeForWave(10)).toBe('mothership');
+        expect(bossTypeForWave(15)).toBe('siegeTower');
+        expect(bossTypeForWave(20)).toBe('colossus');
+        const q15 = buildWaveQueue(15, 'pincer', 0.5, 'right', mulberry32(4));
+        expect(q15.filter((e) => e.type === 'siegeTower')).toHaveLength(1);
+    });
+
+    it('introduces Sappers and War Drummers only from wave 9', () => {
+        const rng = mulberry32(11);
+        const early = new Set<string>();
+        const late = new Set<string>();
+        for (let i = 0; i < 3000; i++) {
+            early.add(rollRegularType(8, rng));
+            late.add(rollRegularType(9, rng));
+        }
+        expect(early.has('sapper') || early.has('drummer')).toBe(false);
+        expect(late.has('sapper') && late.has('drummer')).toBe(true);
+    });
+
+    it('adds Beacon Level extra elites on top of the cap', () => {
+        expect(eliteCount(1, 1)).toBe(0);
+        expect(eliteCount(10, 1)).toBe(5);
+        const base = buildWaveQueue(10, 'right', 0, null, mulberry32(2)).filter((e) => e.isElite).length;
+        const hot = buildWaveQueue(10, 'right', 0, null, mulberry32(2), 1).filter((e) => e.isElite).length;
+        expect(hot).toBe(base + 1);
     });
 });

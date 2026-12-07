@@ -1,5 +1,6 @@
 import { BALANCE } from '../config/constants';
 import { EnemyType, META_UPGRADES } from '../config/gameData';
+import { clampHeat, MAX_HEAT } from '../systems/HeatLevels';
 
 export interface MetaSaveData {
     bestWave: number;
@@ -9,6 +10,10 @@ export interface MetaSaveData {
     seenEnemies: EnemyType[];
     /** Number of runs that reached the victory wave */
     victories: number;
+    /** Highest Beacon Level the player may choose (0 = none yet; the first victory unlocks 1) */
+    heatUnlocked: number;
+    /** Beacon Level chosen for the next run (always <= heatUnlocked) */
+    heatSelected: number;
     talents: {
         startingGold: number;
         heroMight: number;
@@ -30,6 +35,8 @@ const DEFAULT_SAVE: MetaSaveData = {
     locale: 'en',
     seenEnemies: [],
     victories: 0,
+    heatUnlocked: 0,
+    heatSelected: 0,
     talents: {
         startingGold: 0,
         heroMight: 0,
@@ -66,6 +73,15 @@ export class MetaSaveManager {
             const raw = window.localStorage.getItem(STORAGE_KEY);
             if (!raw) return structuredClone(DEFAULT_SAVE);
             const parsed = JSON.parse(raw) as Partial<MetaSaveData>;
+            const victories =
+                typeof parsed.victories === 'number' ? Math.max(0, Math.floor(parsed.victories)) : 0;
+            // Saves from before Beacon Levels: an earlier victory already unlocks level 1
+            const heatUnlocked =
+                typeof parsed.heatUnlocked === 'number' ? clampHeat(parsed.heatUnlocked) : victories > 0 ? 1 : 0;
+            const heatSelected = Math.min(
+                heatUnlocked,
+                typeof parsed.heatSelected === 'number' ? clampHeat(parsed.heatSelected) : 0
+            );
             return {
                 bestWave: typeof parsed.bestWave === 'number' ? Math.max(0, Math.floor(parsed.bestWave)) : 0,
                 bankedGold: typeof parsed.bankedGold === 'number' ? Math.max(0, Math.floor(parsed.bankedGold)) : 0,
@@ -74,7 +90,9 @@ export class MetaSaveManager {
                 seenEnemies: Array.isArray(parsed.seenEnemies)
                     ? parsed.seenEnemies.filter((v): v is EnemyType => typeof v === 'string')
                     : [],
-                victories: typeof parsed.victories === 'number' ? Math.max(0, Math.floor(parsed.victories)) : 0,
+                victories,
+                heatUnlocked,
+                heatSelected,
                 talents: {
                     startingGold: clampTalent('startingGold', parsed.talents?.startingGold),
                     heroMight: clampTalent('heroMight', parsed.talents?.heroMight),
@@ -105,6 +123,8 @@ export class MetaSaveManager {
             locale: this.data.locale,
             seenEnemies: [...this.data.seenEnemies],
             victories: this.data.victories,
+            heatUnlocked: this.data.heatUnlocked,
+            heatSelected: this.data.heatSelected,
             talents: { ...this.data.talents },
         };
     }
@@ -140,8 +160,15 @@ export class MetaSaveManager {
     }
 
     /** Banked-gold reward for a run's totals (before subtracting anything already paid out mid-run). */
-    public static runBankReward(waveReached: number, runGoldEarned: number): number {
-        return Math.max(15, Math.floor(runGoldEarned * BALANCE.bankGoldRate) + waveReached * 10);
+    public static runBankReward(waveReached: number, runGoldEarned: number, bankMult = 1): number {
+        const base = Math.max(15, Math.floor(runGoldEarned * BALANCE.bankGoldRate) + waveReached * 10);
+        return Math.floor(base * bankMult);
+    }
+
+    /** Chooses the Beacon Level for the next run (clamped to what's unlocked). */
+    public setHeatSelected(level: number): void {
+        this.data.heatSelected = Math.min(this.data.heatUnlocked, clampHeat(level));
+        this.persist();
     }
 
     /**
@@ -151,23 +178,33 @@ export class MetaSaveManager {
     public recordRunResult(
         waveReached: number,
         runGoldEarned: number,
-        alreadyBanked = 0
+        alreadyBanked = 0,
+        bankMult = 1
     ): { isNewBest: boolean; bankedAdded: number } {
         const isNewBest = waveReached > this.data.bestWave;
         if (isNewBest) {
             this.data.bestWave = waveReached;
         }
-        const bankedAdded = Math.max(0, MetaSaveManager.runBankReward(waveReached, runGoldEarned) - alreadyBanked);
+        const bankedAdded = Math.max(0, MetaSaveManager.runBankReward(waveReached, runGoldEarned, bankMult) - alreadyBanked);
         this.data.bankedGold += bankedAdded;
         this.persist();
         return { isNewBest, bankedAdded };
     }
 
-    /** Records a victory and pays the flat victory bonus into the bank. */
-    public recordVictory(bonus: number): void {
+    /**
+     * Records a victory at Beacon Level `heat`, pays the victory bonus into the bank, and unlocks the next
+     * Beacon Level when this was the highest one unlocked. Returns the newly unlocked level, or 0.
+     */
+    public recordVictory(bonus: number, heat = 0): number {
         this.data.victories += 1;
         this.data.bankedGold += bonus;
+        let unlocked = 0;
+        if (heat >= this.data.heatUnlocked && this.data.heatUnlocked < MAX_HEAT) {
+            this.data.heatUnlocked += 1;
+            unlocked = this.data.heatUnlocked;
+        }
         this.persist();
+        return unlocked;
     }
 
     public getUpgradeCost(id: TalentId): number {

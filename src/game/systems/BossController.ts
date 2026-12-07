@@ -4,7 +4,26 @@ import { SoundSynth } from '../audio/SoundSynth';
 import { TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Enemy } from '../entities/Enemy';
 import { Hero } from '../entities/Hero';
+import { EnemyType } from '../config/gameData';
 import { outward } from './FrontGeometry';
+import { heatModifiers } from './HeatLevels';
+
+/** What each Boss type does. Every Boss summons; then exactly one signature skill once/while enraged. */
+interface BossProfile {
+    summonType: EnemyType;
+    /** Flying Bosses keep summoning after crossing the wall; ground Bosses only summon outside it */
+    summonAnywhere: boolean;
+    skill: 'slam' | 'bombard' | 'none';
+    /** Summon cooldown multiplier once enraged (< 50% HP) */
+    enragedSummonCdMult: number;
+}
+
+const BOSS_PROFILES: Partial<Record<EnemyType, BossProfile>> = {
+    colossus: { summonType: 'infantry', summonAnywhere: false, skill: 'slam', enragedSummonCdMult: 1 },
+    mothership: { summonType: 'kite', summonAnywhere: true, skill: 'none', enragedSummonCdMult: 0.6 },
+    siegeTower: { summonType: 'sapper', summonAnywhere: false, skill: 'bombard', enragedSummonCdMult: 1 },
+};
+const DEFAULT_PROFILE: BossProfile = BOSS_PROFILES.colossus!;
 
 export interface BossHudSnapshot {
     nameKey: Enemy['nameKey'];
@@ -27,6 +46,11 @@ export class BossController {
     private slamWindupElapsed = 0;
     private slamCenterX = 0;
     private slamCenterY = 0;
+    private heat = 0;
+    private bombardTimer: number = BALANCE.bossBombardCooldownSeconds;
+    private bombardState: 'idle' | 'windup' = 'idle';
+    private bombardElapsed = 0;
+    private bombardTarget: TurretSlot | null = null;
 
     /** Game-feel hook: brief freeze-frame on heavy impacts (slam landing, Boss death). Set by the scene. */
     public onHitStop: ((ms: number) => void) | null = null;
@@ -36,9 +60,14 @@ export class BossController {
         this.telegraphGfx = scene.add.graphics().setDepth(26);
     }
 
-    public attachBoss(boss: Enemy, waveNumber: number): void {
+    public attachBoss(boss: Enemy, waveNumber: number, heat = 0): void {
         this.activeBoss = boss;
         this.bossWave = waveNumber;
+        this.heat = heat;
+        this.bombardTimer = BALANCE.bossBombardCooldownSeconds;
+        this.bombardState = 'idle';
+        this.bombardElapsed = 0;
+        this.bombardTarget = null;
         this.summonTimer = BALANCE.bossSummonCooldownSeconds;
         this.summonRoundsUsed = 0;
         this.slamTimer = BALANCE.bossSlamCooldownSeconds;
@@ -76,12 +105,16 @@ export class BossController {
             return;
         }
 
-        // Skill 1: War Drum Summon while outside its own front wall
+        // Skill 1: War Drum Summon (ground Bosses only while outside their own front wall)
+        const profile = BOSS_PROFILES[boss.type] ?? DEFAULT_PROFILE;
         const front = FRONTS[boss.side];
-        if (outward(boss.x, front) > 0 && this.summonRoundsUsed < BALANCE.bossMaxSummonRounds) {
+        const maxRounds = BALANCE.bossMaxSummonRounds + heatModifiers(this.heat).bossExtraSummonRounds;
+        const canSummonHere = profile.summonAnywhere || outward(boss.x, front) > 0;
+        if (canSummonHere && this.summonRoundsUsed < maxRounds) {
             this.summonTimer -= dt;
             if (this.summonTimer <= 0) {
-                this.summonTimer = BALANCE.bossSummonCooldownSeconds;
+                this.summonTimer =
+                    BALANCE.bossSummonCooldownSeconds * (boss.enraged ? profile.enragedSummonCdMult : 1);
                 let aliveSummons = 0;
                 for (const e of allEnemies) {
                     if (e.alive && e.isSummon) aliveSummons += 1;
@@ -93,13 +126,14 @@ export class BossController {
                     const offsetX = front.dir * 26;
                     const summon = new Enemy(
                         this.scene,
-                        'infantry',
+                        profile.summonType,
                         boss.side,
                         boss.x + offsetX,
                         Phaser.Math.Clamp(boss.y + offsetY, 84, 668),
                         this.bossWave,
                         false,
-                        true
+                        true,
+                        this.heat
                     );
                     onSpawnSummon(summon);
                 }
@@ -120,7 +154,11 @@ export class BossController {
             this.sound.play('bossHorn', pan);
         }
 
-        if (!boss.enraged) {
+        if (profile.skill === 'bombard') {
+            this.updateBombard(dt, boss, turrets, onSpawnShards);
+            return;
+        }
+        if (profile.skill !== 'slam' || !boss.enraged) {
             this.telegraphGfx.clear();
             return;
         }
@@ -170,8 +208,72 @@ export class BossController {
         onBonusLevelUp();
     }
 
+    /**
+     * Siege Tower skill: picks the nearest built tower on its front within range, shows a warning ring under
+     * it for a moment, then shells it. Fires faster once enraged. The ring never flashes.
+     */
+    private updateBombard(
+        dt: number,
+        boss: Enemy,
+        turrets: TurretSlot[],
+        onSpawnShards: (x: number, y: number, color: number, count: number) => void
+    ): void {
+        if (this.bombardState === 'idle') {
+            this.telegraphGfx.clear();
+            this.bombardTimer -= dt;
+            if (this.bombardTimer > 0) return;
+            let best: TurretSlot | null = null;
+            let bestDist: number = BALANCE.bossBombardRange;
+            for (const t of turrets) {
+                if (!t.turretType || t.side !== boss.side) continue;
+                const d = Phaser.Math.Distance.Between(boss.x, boss.y, t.x, t.y);
+                if (d <= bestDist) {
+                    bestDist = d;
+                    best = t;
+                }
+            }
+            if (!best) {
+                this.bombardTimer = 0.5; // nothing in range yet: look again shortly
+                return;
+            }
+            this.bombardTarget = best;
+            this.bombardState = 'windup';
+            this.bombardElapsed = 0;
+            return;
+        }
+
+        const target = this.bombardTarget;
+        this.bombardElapsed += dt;
+        const progress = Math.min(1, this.bombardElapsed / BALANCE.bossBombardWindupSeconds);
+        if (target && target.turretType) {
+            const g = this.telegraphGfx;
+            g.clear();
+            g.fillStyle(PALETTE.enemyCoral, Phaser.Math.Linear(0.08, 0.2, progress));
+            g.fillCircle(target.x, target.y, 34);
+            g.lineStyle(2.5, PALETTE.enemyCoral, 0.78);
+            g.strokeCircle(target.x, target.y, 34);
+            g.lineStyle(1.8, PALETTE.enemyHeavy, 0.45);
+            g.strokeCircle(target.x, target.y, Math.max(6, 34 * progress));
+        }
+        if (this.bombardElapsed < BALANCE.bossBombardWindupSeconds) return;
+
+        if (target && target.turretType) {
+            target.takeDamage(Math.round(boss.damage * BALANCE.bossBombardDamageMult));
+            onSpawnShards(target.x, target.y, PALETTE.mortarClay, 10);
+            this.sound.play('mortarHit', boss.side === 'left' ? -0.5 : 0.5);
+            this.scene.cameras.main.shake(120, 0.0025);
+            this.onHitStop?.(45);
+        }
+        this.telegraphGfx.clear();
+        this.bombardState = 'idle';
+        this.bombardTarget = null;
+        this.bombardTimer = BALANCE.bossBombardCooldownSeconds * (boss.enraged ? BALANCE.bossBombardEnragedCdMult : 1);
+    }
+
     public destroy(): void {
         this.activeBoss = null;
+        this.bombardTarget = null;
+        this.bombardState = 'idle';
         this.slamState = 'idle';
         this.telegraphGfx.clear();
     }

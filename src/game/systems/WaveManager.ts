@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { BALANCE, FRONTS, MAP, Side } from '../config/constants';
 import { Enemy } from '../entities/Enemy';
 import { SoundSynth } from '../audio/SoundSynth';
+import { ENEMY_CONFIGS } from '../config/gameData';
+import { heatModifiers, HeatModifiers } from './HeatLevels';
 import { buildWaveQueue, decidePattern, PatternHistory, SpawnEntry, WavePattern } from './WaveRules';
 
 export type { WavePattern } from './WaveRules';
@@ -56,9 +58,11 @@ export class WaveManager {
     private nextQueue: SpawnEntry[] = [];
 
     private patternHistory: PatternHistory = { lastSingleSide: null, consecutiveSingleCount: 0 };
+    private heat: HeatModifiers;
 
-    constructor(scene: Phaser.Scene, initialWave = 1) {
+    constructor(scene: Phaser.Scene, initialWave = 1, heat = 0) {
         this.scene = scene;
+        this.heat = heatModifiers(heat);
         const startWave = Math.max(1, Math.floor(initialWave));
         this.currentWave = startWave - 1;
         if (startWave > 1) {
@@ -123,10 +127,20 @@ export class WaveManager {
                 const front = FRONTS[entry.side];
                 const sx = Phaser.Math.Between(front.spawnMinX, front.spawnMaxX);
                 const sy =
-                    entry.type === 'colossus'
+                    ENEMY_CONFIGS[entry.type].isBoss
                         ? MAP.gateCenterY
                         : Phaser.Math.Between(MAP.playTopY + 34, MAP.playBottomY - 34);
-                const enemy = new Enemy(this.scene, entry.type, entry.side, sx, sy, this.currentWave, entry.isElite);
+                const enemy = new Enemy(
+                    this.scene,
+                    entry.type,
+                    entry.side,
+                    sx,
+                    sy,
+                    this.currentWave,
+                    entry.isElite,
+                    false,
+                    this.heat.level
+                );
                 onSpawn(enemy);
                 this.spawnTimer = this.spawnQueue.length > 0 ? this.spawnQueue[0].delay : 0;
             }
@@ -134,7 +148,7 @@ export class WaveManager {
             // Wave cleared!
             this.isWaveActive = false;
             this.postStartWarningTimer = 0;
-            this.intermissionTimer = BALANCE.waveIntermissionSeconds;
+            this.intermissionTimer = Math.max(6, BALANCE.waveIntermissionSeconds + this.heat.intermissionDelta);
         }
     }
 
@@ -164,7 +178,7 @@ export class WaveManager {
         const decision = decidePattern(wave, this.patternHistory, Math.random);
         this.patternHistory = decision.history;
         const { pattern, leftRatio, bossSide } = decision;
-        const queue = buildWaveQueue(wave, pattern, leftRatio, bossSide, Math.random);
+        const queue = buildWaveQueue(wave, pattern, leftRatio, bossSide, Math.random, this.heat.extraElites);
 
         let leftCount = 0;
         let rightCount = 0;

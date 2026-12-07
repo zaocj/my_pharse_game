@@ -87,6 +87,10 @@ export class CitadelCore {
         if (this.hp <= 0) return false;
         this.hp = Math.max(0, this.hp - amount);
         this.refreshHpBar();
+        // Restart (not stack) the hit feedback, so overlapping yoyo tweens can't leave the core squashed
+        this.scene.tweens.killTweensOf(this.hitFlash);
+        this.scene.tweens.killTweensOf(this.container);
+        this.container.setScale(1);
         this.hitFlash.setAlpha(0.55);
         this.scene.tweens.add({
             targets: this.hitFlash,
@@ -236,6 +240,9 @@ export class WallSegment {
         if (this.hp <= 0) return;
         this.hp = Math.max(0, this.hp - amount);
         this.redraw();
+        // Restart (not stack) the recoil from the wall's rest position, so it can't drift off its line
+        this.scene.tweens.killTweensOf(this.container);
+        this.container.x = this.x;
         const recoilX = this.x - FRONTS[this.side].dir * 2.5;
         this.scene.tweens.add({
             targets: this.container,
@@ -505,6 +512,8 @@ export class TurretSlot {
     }
 
     public recoil(): void {
+        this.scene.tweens.killTweensOf(this.headGfx);
+        this.headGfx.setScale(1);
         this.scene.tweens.add({
             targets: this.headGfx,
             scaleX: 0.88,
@@ -698,6 +707,9 @@ export class OutpostBarricade {
             this.built = false;
         }
         this.redraw();
+        this.scene.tweens.killTweensOf(this.container);
+        this.container.setScale(1);
+        this.container.x = this.x;
         const recoilX = this.x - FRONTS[this.side].dir * 2;
         this.scene.tweens.add({ targets: this.container, x: recoilX, duration: 45, yoyo: true });
     }

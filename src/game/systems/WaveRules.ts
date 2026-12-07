@@ -1,5 +1,5 @@
 import { BALANCE, Side } from '../config/constants';
-import { EnemyType } from '../config/gameData';
+import { BOSS_ROTATION, EnemyType } from '../config/gameData';
 
 /**
  * Pure wave-composition rules (no Phaser objects, injectable RNG) so they can be unit-tested and reused
@@ -33,6 +33,12 @@ export function isBossWave(wave: number): boolean {
     return wave % 5 === 0;
 }
 
+/** Which Boss leads a Boss wave: Colossus (5), Mothership (10), Siege Tower (15), then the cycle repeats. */
+export function bossTypeForWave(wave: number): EnemyType {
+    const idx = Math.max(0, Math.floor(wave / 5) - 1) % BOSS_ROTATION.length;
+    return BOSS_ROTATION[idx];
+}
+
 /** Regular (non-elite, non-kite, non-boss) enemies in a wave; Boss waves trim 30% to keep pacing fair. */
 export function regularCount(wave: number): number {
     const raw = 6 + wave * 3;
@@ -40,11 +46,11 @@ export function regularCount(wave: number): number {
 }
 
 /** Elites per wave: capped at `eliteCapBase` through the victory wave, then +1 every 2 endless waves. */
-export function eliteCount(wave: number): number {
+export function eliteCount(wave: number, extraElites = 0): number {
     if (wave < 2) return 0;
     const endlessBonus = Math.max(0, Math.floor((wave - BALANCE.victoryWave) / 2));
     const cap = Math.min(BALANCE.eliteCapEndless, BALANCE.eliteCapBase + endlessBonus);
-    return Math.min(cap, Math.floor(wave / 2));
+    return Math.min(cap, Math.floor(wave / 2)) + extraElites;
 }
 
 /** Probability that a wave contains a Paper Kite flock, and its size */
@@ -61,6 +67,7 @@ export function baseSpawnInterval(wave: number): number {
 }
 
 export function elitePool(wave: number): EnemyType[] {
+    if (wave >= 11) return ['infantry', 'siege', 'spear', 'shield', 'sapper', 'drummer'];
     if (wave >= 8) return ['infantry', 'siege', 'spear', 'shield'];
     if (wave >= 3) return ['infantry', 'siege', 'spear'];
     return ['infantry', 'scout'];
@@ -71,6 +78,19 @@ export function regularTypeWeights(wave: number): [EnemyType, number][] {
     if (wave === 1) return [['infantry', 0.72], ['scout', 0.28]];
     if (wave === 2) return [['infantry', 0.45], ['scout', 0.31], ['spear', 0.24]];
     if (wave < 6) return [['infantry', 0.36], ['scout', 0.26], ['spear', 0.2], ['siege', 0.18]];
+    if (wave >= 9) {
+        // Wave 9+: Sappers (tower breakers) and War Drummers (speed aura) join the mix
+        const late = 0.25 + 0.17 + 0.15 + 0.12 + 0.13 + 0.1 + 0.08;
+        return [
+            ['infantry', 0.25 / late],
+            ['scout', 0.17 / late],
+            ['spear', 0.15 / late],
+            ['siege', 0.12 / late],
+            ['shield', 0.13 / late],
+            ['sapper', 0.1 / late],
+            ['drummer', 0.08 / late],
+        ];
+    }
     const total = 0.28 + 0.2 + 0.17 + 0.13 + 0.14;
     return [
         ['infantry', 0.28 / total],
@@ -143,7 +163,8 @@ export function buildWaveQueue(
     pattern: WavePattern,
     leftRatio: number,
     bossSide: Side | null,
-    rng: Rng
+    rng: Rng,
+    extraElites = 0
 ): SpawnEntry[] {
     const list: SpawnEntry[] = [];
     const baseCount = regularCount(wave);
@@ -171,9 +192,9 @@ export function buildWaveQueue(
 
     // Inject elite units near the latter half
     const pool = elitePool(wave);
-    const elites = eliteCount(wave);
+    const elites = eliteCount(wave, extraElites);
     for (let e = 0; e < elites; e++) {
-        const picked = pool[e % pool.length];
+        const picked = pool[Math.floor(rng() * pool.length)];
         let side: Side;
         if (pattern === 'left') side = 'left';
         else if (pattern === 'right') side = 'right';
@@ -198,10 +219,10 @@ export function buildWaveQueue(
         list.splice(insertAt, 0, ...kiteEntries);
     }
 
-    // Boss wave: insert Paper Colossus at ~40% of the spawn queue
+    // Boss wave: insert this wave's Boss at ~40% of the spawn queue
     if (bossSide) {
         const bossIdx = Math.max(1, Math.floor(list.length * 0.4));
-        list.splice(bossIdx, 0, { type: 'colossus', side: bossSide, isElite: false, delay: baseInterval * 1.2 });
+        list.splice(bossIdx, 0, { type: bossTypeForWave(wave), side: bossSide, isElite: false, delay: baseInterval * 1.2 });
     }
 
     return list;

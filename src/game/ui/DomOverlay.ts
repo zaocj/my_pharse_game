@@ -13,6 +13,7 @@ import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
 import { BossHudSnapshot } from '../systems/BossController';
+import { HEAT_RULE_KEYS, heatModifiers, MAX_HEAT } from '../systems/HeatLevels';
 import { InteractionAction, InteractionContext } from '../systems/InteractionSystem';
 import { WaveDirectionSummary, WaveHudSnapshot } from '../systems/WaveManager';
 
@@ -32,6 +33,10 @@ export interface SettlementStats {
     isNewBest: boolean;
     /** Set when this settlement is the victory screen (cleared BALANCE.victoryWave) */
     victoryBonus?: number;
+    /** Beacon Level this run was played at (0 = standard) */
+    heat?: number;
+    /** Beacon Level newly unlocked by this victory (0/undefined = none) */
+    heatUnlocked?: number;
 }
 
 export interface LevelUpModalState {
@@ -128,6 +133,8 @@ export class DomOverlay {
                             </div>
                         </div>
 
+                        ${this.renderHeatPicker(meta)}
+
                         <div class="bb-section-title">${t('menu.talentsHeader')}</div>
                         <div class="bb-meta-grid">
                             ${this.renderMetaUpgradeCards(meta, metaMgr)}
@@ -160,12 +167,53 @@ export class DomOverlay {
                 i18n.toggleLocale();
                 render();
             });
+            this.root.querySelectorAll('[data-heat]').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    metaMgr.setHeatSelected(Number((btn as HTMLElement).dataset.heat));
+                    render();
+                });
+            });
             this.bindMetaUpgradeButtons(metaMgr, render);
         };
         render();
     }
 
-    public mountGameHud(handlers: HudHandlers, isMuted: boolean): void {
+    /** Beacon Level selector on the main menu (only once level 1 is unlocked). */
+    private renderHeatPicker(meta: MetaSaveData): string {
+        if (meta.heatUnlocked <= 0) return '';
+        const sel = meta.heatSelected;
+        const steps: string[] = [];
+        for (let lv = 0; lv <= meta.heatUnlocked; lv++) {
+            steps.push(
+                `<button type="button" class="bb-heat-step ${lv === sel ? 'is-active' : ''}" data-heat="${lv}">${
+                    lv === 0 ? t('heat.standard') : lv
+                }</button>`
+            );
+        }
+        const rules =
+            sel === 0
+                ? `<div class="bb-heat-rule">${t('heat.none')}</div>`
+                : HEAT_RULE_KEYS.slice(0, sel)
+                      .map((k) => `<div class="bb-heat-rule">+ ${t(k)}</div>`)
+                      .join('');
+        const mult = heatModifiers(sel).bankMult;
+        return `
+            <div class="bb-heat-picker">
+                <div class="bb-heat-head">
+                    <span class="bb-section-title">${t('heat.title')}</span>
+                    <div class="bb-heat-steps">${steps.join('')}</div>
+                </div>
+                <div class="bb-heat-rules">${rules}</div>
+                <div class="bb-heat-foot">
+                    ${sel > 0 ? `<span class="bb-gold-text">${t('heat.bankBonus', { mult: mult.toFixed(2) })}</span>` : ''}
+                    ${meta.heatUnlocked < MAX_HEAT ? `<span>${t('heat.unlockHint')}</span>` : ''}
+                </div>
+            </div>
+        `;
+    }
+
+    public mountGameHud(handlers: HudHandlers, isMuted: boolean, heat = 0): void {
         this.lastContextKey = '';
         this.activeModalRerender = null;
         this.root.innerHTML = `
@@ -181,6 +229,7 @@ export class DomOverlay {
                             <div class="bb-bar-fill bb-xp-fill" id="hud-xp-fill"></div>
                         </div>
                     </div>
+                    ${heat > 0 ? `<div class="bb-pill bb-pill-heat" id="hud-heat-pill" data-level="${heat}">${t('hud.heatPill', { level: heat })}</div>` : ''}
                     <div class="bb-pill bb-pill-core">
                         <span class="bb-core-label" id="hud-core-label">${t('hud.core')}</span>
                         <span id="hud-core-hp">500</span>
@@ -266,6 +315,8 @@ export class DomOverlay {
         if (langBtn) langBtn.textContent = t('lang.toggle');
         if (muteBtn) muteBtn.textContent = isMuted ? t('common.mutedShort') : t('common.soundShort');
         if (pauseBtn) pauseBtn.textContent = t('common.pauseBtn');
+        const heatPill = document.getElementById('hud-heat-pill');
+        if (heatPill) heatPill.textContent = t('hud.heatPill', { level: heatPill.dataset.level ?? '' });
 
         this.lastContextKey = '';
         this.lastBuildStripKey = '';
@@ -971,6 +1022,22 @@ export class DomOverlay {
                                 <span class="bb-stat-label">${t('gameover.bankedGold')}</span>
                                 <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g <small>(+${stats.bankedAdded}g)</small></span>
                             </div>
+                            ${
+                                stats.heat
+                                    ? `<div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('gameover.heat')}</span>
+                                <span class="bb-stat-val">${stats.heat}</span>
+                            </div>`
+                                    : ''
+                            }
+                            ${
+                                stats.heatUnlocked
+                                    ? `<div class="bb-stat-pill bb-stat-pill-unlock">
+                                <span class="bb-stat-label">${t('victory.heatUnlocked')}</span>
+                                <span class="bb-stat-val">${stats.heatUnlocked}</span>
+                            </div>`
+                                    : ''
+                            }
                             ${
                                 isVictory
                                     ? `<div class="bb-stat-pill">

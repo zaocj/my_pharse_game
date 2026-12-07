@@ -1,5 +1,5 @@
 import Phaser, { Scene } from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
+import { ALL_FRONTS, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
 import { LEVEL_UP_CARDS, LevelUpCard } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
@@ -9,8 +9,14 @@ import { MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
 import { CombatSystem } from '../systems/CombatSystem';
 import { InteractionSystem } from '../systems/InteractionSystem';
-import { WaveManager } from '../systems/WaveManager';
+import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
 import { DomOverlay } from '../ui/DomOverlay';
+
+interface EdgeWarningIndicator {
+    container: Phaser.GameObjects.Container;
+    countText: Phaser.GameObjects.Text;
+    tween: Phaser.Tweens.Tween;
+}
 
 export class Game extends Scene {
     private runState!: RunState;
@@ -35,11 +41,15 @@ export class Game extends Scene {
         D: Phaser.Input.Keyboard.Key;
     };
     private aimOverlayGfx!: Phaser.GameObjects.Graphics;
+    private edgeWarnings: Partial<Record<Side, EdgeWarningIndicator>> = {};
     private zoneLabels: {
         safe?: Phaser.GameObjects.Text;
-        wilds?: Phaser.GameObjects.Text;
-        spawn?: Phaser.GameObjects.Text;
-        gate?: Phaser.GameObjects.Text;
+        westWilds?: Phaser.GameObjects.Text;
+        eastWilds?: Phaser.GameObjects.Text;
+        spawnLeft?: Phaser.GameObjects.Text;
+        spawnRight?: Phaser.GameObjects.Text;
+        gateLeft?: Phaser.GameObjects.Text;
+        gateRight?: Phaser.GameObjects.Text;
     } = {};
     private unsubscribeLocale: (() => void) | null = null;
 
@@ -59,6 +69,7 @@ export class Game extends Scene {
         this.walls = [];
         this.turrets = [];
         this.barricades = [];
+        this.edgeWarnings = {};
         this.isManualPaused = false;
         this.isLevelUpPaused = false;
         this.isGameOver = false;
@@ -76,37 +87,52 @@ export class Game extends Scene {
         const meta = MetaSaveManager.getInstance().getData();
         this.runState = new RunState(meta);
 
-        // Build Bastion structures
+        // Centered Bastion structures
         this.citadel = new CitadelCore(this, this.runState.structureHpMult);
         this.forge = new ForgePad(this);
 
-        // North-South wall line (X = 390) with passable central City Gate (Y = 306..426)
-        this.walls = [
-            new WallSegment(this, 'wall-n1', MAP.wallLineX, 126, 36, 120, false, this.runState.structureHpMult),
-            new WallSegment(this, 'wall-n2', MAP.wallLineX, 246, 36, 120, false, this.runState.structureHpMult),
-            new WallSegment(this, 'city-gate', MAP.wallLineX, 366, 36, 120, true, this.runState.structureHpMult),
-            new WallSegment(this, 'wall-s1', MAP.wallLineX, 491, 36, 130, false, this.runState.structureHpMult),
-            new WallSegment(this, 'wall-s2', MAP.wallLineX, 621, 36, 130, false, this.runState.structureHpMult),
-        ];
+        // Build left & right walls, gates, turret slots, and wild outposts from FRONTS
+        const wallWidth = MAP.wallHalfWidth * 2;
+        for (const front of ALL_FRONTS) {
+            const prefix = front.side === 'left' ? 'L' : 'R';
+            for (const seg of MAP.wallSegmentsTemplate) {
+                this.walls.push(
+                    new WallSegment(
+                        this,
+                        `${prefix}-${seg.suffix}`,
+                        front.side,
+                        front.wallLineX,
+                        seg.y,
+                        wallWidth,
+                        seg.height,
+                        seg.isGate,
+                        this.runState.structureHpMult
+                    )
+                );
+            }
 
-        // 6 preset Turret Slots along wall (2 initially unlocked flanking City Gate)
-        this.turrets = MAP.turretSlotPositions.map(
-            (slot) => new TurretSlot(this, slot.id, slot.x, slot.y, slot.initialUnlocked, slot.labelKey)
-        );
+            for (const slot of front.turretSlots) {
+                this.turrets.push(
+                    new TurretSlot(this, slot.id, front.side, slot.x, slot.y, slot.initialUnlocked, slot.labelKey)
+                );
+            }
 
-        // 2 wild Outpost Barricade Slots
-        this.barricades = MAP.outpostPositions.map(
-            (bp) => new OutpostBarricade(this, bp.id, bp.x, bp.y, bp.labelKey)
-        );
+            for (const bp of front.outposts) {
+                this.barricades.push(new OutpostBarricade(this, bp.id, front.side, bp.x, bp.y, bp.labelKey));
+            }
+        }
 
-        // Hero spawns just inside the City Gate
-        this.hero = new Hero(this, 308, MAP.gateCenterY);
+        // Hero spawns in central safe zone between Citadel and Forge
+        this.hero = new Hero(this, MAP.heroSpawnPos.x, MAP.heroSpawnPos.y);
 
         // Systems
         this.combat = new CombatSystem(this);
         this.waves = new WaveManager(this);
         this.interaction = new InteractionSystem(this);
         this.aimOverlayGfx = this.add.graphics().setDepth(33);
+
+        // Paper-cut directional warning arrows on left & right screen edges
+        this.createEdgeWarnings();
 
         // Input setup (NO Escape pause binding — CrazyGames compliant!)
         this.setupInputs();
@@ -131,10 +157,11 @@ export class Game extends Scene {
             this.syncHud();
         });
 
-        // Clean shutdown to prevent leaked listeners/objects on <1s restart
+        // Clean shutdown to prevent leaked listeners/tweens/objects on <1s restart
         this.events.once('shutdown', () => {
             this.unsubscribeLocale?.();
             this.unsubscribeLocale = null;
+            this.destroyEdgeWarnings();
             this.tweens.resumeAll();
             this.combat.destroyAll();
             this.input.keyboard?.removeAllListeners();
@@ -195,9 +222,9 @@ export class Game extends Scene {
     private drawBattlefieldMap(): void {
         const g = this.add.graphics().setDepth(0);
 
-        // Safe zone (X: 0 ~ 360) warm paper tint
+        // Central safe zone (X: 460..820) warm paper tint
         g.fillStyle(PALETTE.safeZoneBg, 1);
-        g.fillRect(0, 0, MAP.safeZoneMaxX, GAME_HEIGHT);
+        g.fillRect(MAP.safeZoneMinX, 0, MAP.safeZoneMaxX - MAP.safeZoneMinX, GAME_HEIGHT);
 
         // Subtle 40px architectural grid across entire canvas
         g.lineStyle(1, PALETTE.gridLine, 1);
@@ -208,42 +235,71 @@ export class Game extends Scene {
             g.lineBetween(0, y, GAME_WIDTH, y);
         }
 
-        // Main bastion road leading from Citadel through Central City Gate into wilds
+        // Full-width horizontal road connecting both wilds & gates through Citadel
         g.fillStyle(PALETTE.roadTint, 1);
-        g.fillRoundedRect(MAP.citadelPos.x, MAP.gateCenterY - 34, GAME_WIDTH - MAP.citadelPos.x + 24, 68, 16);
+        g.fillRect(0, MAP.gateCenterY - 34, GAME_WIDTH, 68);
 
-        // Secondary path connecting Citadel to Forge
-        g.lineStyle(18, PALETTE.roadTint, 1);
-        g.lineBetween(MAP.citadelPos.x + 18, MAP.citadelPos.y + 38, MAP.forgePos.x, MAP.forgePos.y);
+        // Vertical road stub connecting Citadel (640, 366) down to Forge (640, 545)
+        g.fillRoundedRect(MAP.citadelPos.x - 14, MAP.citadelPos.y + 30, 28, MAP.forgePos.y - MAP.citadelPos.y - 26, 8);
 
-        // Right-side enemy spawn band (X: 1200+)
+        // Left enemy spawn band (X: 0..80)
+        g.fillStyle(PALETTE.enemyCoral, 0.06);
+        g.fillRect(0, MAP.playTopY, 80, GAME_HEIGHT - MAP.playTopY);
+        g.lineStyle(1.5, PALETTE.enemyCoral, 0.25);
+        g.lineBetween(80, MAP.playTopY, 80, GAME_HEIGHT);
+
+        // Right enemy spawn band (X: 1200..1280)
         g.fillStyle(PALETTE.enemyCoral, 0.06);
         g.fillRect(1200, MAP.playTopY, 80, GAME_HEIGHT - MAP.playTopY);
         g.lineStyle(1.5, PALETTE.enemyCoral, 0.25);
         g.lineBetween(1200, MAP.playTopY, 1200, GAME_HEIGHT);
 
         // Clean zone labels
+        this.zoneLabels.westWilds = this.add
+            .text(250, GAME_HEIGHT - 24, t('world.westWilds'), {
+                fontFamily: 'system-ui, -apple-system, sans-serif',
+                fontSize: '10px',
+                fontStyle: 'bold',
+                color: '#8395A7',
+                letterSpacing: 1.5,
+            })
+            .setOrigin(0.5, 0)
+            .setDepth(2);
+
         this.zoneLabels.safe = this.add
-            .text(24, GAME_HEIGHT - 24, t('world.safeBastion'), {
+            .text(MAP.citadelPos.x, GAME_HEIGHT - 24, t('world.safeBastion'), {
                 fontFamily: 'system-ui, -apple-system, sans-serif',
                 fontSize: '10px',
                 fontStyle: 'bold',
                 color: '#8395A7',
                 letterSpacing: 1.5,
             })
+            .setOrigin(0.5, 0)
             .setDepth(2);
 
-        this.zoneLabels.wilds = this.add
-            .text(440, GAME_HEIGHT - 24, t('world.frontierWilds'), {
+        this.zoneLabels.eastWilds = this.add
+            .text(1030, GAME_HEIGHT - 24, t('world.eastWilds'), {
                 fontFamily: 'system-ui, -apple-system, sans-serif',
                 fontSize: '10px',
                 fontStyle: 'bold',
                 color: '#8395A7',
                 letterSpacing: 1.5,
             })
+            .setOrigin(0.5, 0)
             .setDepth(2);
 
-        this.zoneLabels.spawn = this.add
+        this.zoneLabels.spawnLeft = this.add
+            .text(40, GAME_HEIGHT - 24, t('world.spawn'), {
+                fontFamily: 'system-ui, -apple-system, sans-serif',
+                fontSize: '10px',
+                fontStyle: 'bold',
+                color: PALETTE.enemyCoralHex,
+                letterSpacing: 1.4,
+            })
+            .setOrigin(0.5, 0)
+            .setDepth(2);
+
+        this.zoneLabels.spawnRight = this.add
             .text(1240, GAME_HEIGHT - 24, t('world.spawn'), {
                 fontFamily: 'system-ui, -apple-system, sans-serif',
                 fontSize: '10px',
@@ -254,9 +310,20 @@ export class Game extends Scene {
             .setOrigin(0.5, 0)
             .setDepth(2);
 
-        // Gate passable sign
-        this.zoneLabels.gate = this.add
-            .text(MAP.wallLineX, MAP.gateCenterY, t('world.gate'), {
+        // Passable gate signs on both left and right gates
+        this.zoneLabels.gateLeft = this.add
+            .text(FRONTS.left.wallLineX, MAP.gateCenterY, t('world.gate'), {
+                fontFamily: 'system-ui, -apple-system, sans-serif',
+                fontSize: '9px',
+                fontStyle: 'bold',
+                color: PALETTE.slateDarkHex,
+                letterSpacing: 1,
+            })
+            .setOrigin(0.5)
+            .setDepth(16);
+
+        this.zoneLabels.gateRight = this.add
+            .text(FRONTS.right.wallLineX, MAP.gateCenterY, t('world.gate'), {
                 fontFamily: 'system-ui, -apple-system, sans-serif',
                 fontSize: '9px',
                 fontStyle: 'bold',
@@ -267,13 +334,92 @@ export class Game extends Scene {
             .setDepth(16);
     }
 
+    private createEdgeWarnings(): void {
+        const makeIndicator = (side: Side): EdgeWarningIndicator => {
+            const x = side === 'left' ? 30 : GAME_WIDTH - 30;
+            const y = MAP.gateCenterY;
+            const container = this.add.container(x, y).setDepth(45).setVisible(false);
+
+            const arrow = this.add.image(0, 0, side === 'left' ? 'wave-arrow-left' : 'wave-arrow-right');
+            const badgeOffsetX = side === 'left' ? 30 : -30;
+
+            const badgeShadow = this.add.circle(
+                badgeOffsetX + PALETTE.shadowOffsetX,
+                PALETTE.shadowOffsetY,
+                14,
+                PALETTE.shadowColor,
+                PALETTE.shadowAlpha
+            );
+            const badgeBg = this.add
+                .circle(badgeOffsetX, 0, 14, PALETTE.paperWhite, 1)
+                .setStrokeStyle(2, PALETTE.enemyCoral, 0.95);
+            const countText = this.add
+                .text(badgeOffsetX, 0, '0', {
+                    fontFamily: 'system-ui, -apple-system, sans-serif',
+                    fontSize: '12px',
+                    fontStyle: 'bold',
+                    color: PALETTE.enemyCoralHex,
+                })
+                .setOrigin(0.5);
+
+            container.add([arrow, badgeShadow, badgeBg, countText]);
+
+            // Calm breathing scale (0.92 <-> 1.0), no flashing or glow
+            const tween = this.tweens.add({
+                targets: container,
+                scaleX: { from: 0.92, to: 1.0 },
+                scaleY: { from: 0.92, to: 1.0 },
+                duration: 950,
+                ease: 'Sine.easeInOut',
+                yoyo: true,
+                repeat: -1,
+            });
+
+            return { container, countText, tween };
+        };
+
+        this.edgeWarnings.left = makeIndicator('left');
+        this.edgeWarnings.right = makeIndicator('right');
+    }
+
+    private updateEdgeWarnings(snapshot: WaveHudSnapshot): void {
+        const leftInd = this.edgeWarnings.left;
+        const rightInd = this.edgeWarnings.right;
+
+        if (leftInd) {
+            const showLeft = snapshot.warningVisible && snapshot.warningLeftCount > 0;
+            leftInd.container.setVisible(showLeft);
+            if (showLeft) leftInd.countText.setText(String(snapshot.warningLeftCount));
+        }
+        if (rightInd) {
+            const showRight = snapshot.warningVisible && snapshot.warningRightCount > 0;
+            rightInd.container.setVisible(showRight);
+            if (showRight) rightInd.countText.setText(String(snapshot.warningRightCount));
+        }
+    }
+
+    private destroyEdgeWarnings(): void {
+        for (const side of ['left', 'right'] as Side[]) {
+            const ind = this.edgeWarnings[side];
+            if (ind) {
+                ind.tween.stop();
+                ind.tween.remove();
+                ind.container.destroy();
+            }
+        }
+        this.edgeWarnings = {};
+    }
+
     private refreshWorldLocale(): void {
         this.citadel.refreshLocale();
         this.forge.refreshLocale();
+        this.zoneLabels.westWilds?.setText(t('world.westWilds'));
         this.zoneLabels.safe?.setText(t('world.safeBastion'));
-        this.zoneLabels.wilds?.setText(t('world.frontierWilds'));
-        this.zoneLabels.spawn?.setText(t('world.spawn'));
-        this.zoneLabels.gate?.setText(t('world.gate'));
+        this.zoneLabels.eastWilds?.setText(t('world.eastWilds'));
+        this.zoneLabels.spawnLeft?.setText(t('world.spawn'));
+        this.zoneLabels.spawnRight?.setText(t('world.spawn'));
+        this.zoneLabels.gateLeft?.setText(t('world.gate'));
+        this.zoneLabels.gateRight?.setText(t('world.gate'));
     }
 
     private setupInputs(): void {
@@ -418,7 +564,7 @@ export class Game extends Scene {
                 this.runState.structureHpMult *= 1.3;
                 this.citadel.scaleMaxHp(1.3, 0.2);
                 this.walls.forEach((w) => w.scaleMaxHp(1.3, 0.2));
-                this.turrets.forEach((t) => t.scaleMaxHp(1.3, 0.2));
+                this.turrets.forEach((tSlot) => tSlot.scaleMaxHp(1.3, 0.2));
                 this.barricades.forEach((b) => b.scaleMaxHp(1.3, 0.2));
                 break;
             case 'magnetic_aura':
@@ -490,11 +636,8 @@ export class Game extends Scene {
     }
 
     private syncHud(): void {
-        this.overlay.updateGameHud(
-            this.runState,
-            this.citadel.hp,
-            this.citadel.maxHp,
-            this.waves.getSnapshot(this.combat.getAliveEnemyCount())
-        );
+        const snapshot = this.waves.getSnapshot(this.combat.getAliveEnemyCount());
+        this.overlay.updateGameHud(this.runState, this.citadel.hp, this.citadel.maxHp, snapshot);
+        this.updateEdgeWarnings(snapshot);
     }
 }

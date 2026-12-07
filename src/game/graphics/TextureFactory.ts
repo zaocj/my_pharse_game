@@ -13,6 +13,10 @@ export class TextureFactory {
         // Pickup textures with crisp paper-cut styling
         this.makeGoldCoin(scene, 'pickup-gold');
         this.makeXpGem(scene, 'pickup-xp');
+
+        // Directional wave warning arrows (paper-cut coral + consistent +3,+5 slate shadow)
+        this.makeWaveArrow(scene, 'wave-arrow-left', 1);
+        this.makeWaveArrow(scene, 'wave-arrow-right', -1);
     }
 
     private static makeRoundedSquare(
@@ -102,6 +106,57 @@ export class TextureFactory {
             true
         );
         g.generateTexture(key, size, size);
+        g.destroy();
+    }
+
+    /**
+     * Generates a paper-cut directional chevron arrow pointing inward (`pointDir`: +1 = right, -1 = left)
+     * while preserving the global (+3, +5) Morandi paper shadow offset.
+     */
+    private static makeWaveArrow(scene: Phaser.Scene, key: string, pointDir: 1 | -1): void {
+        const w = 44;
+        const h = 48;
+        const cx = 20;
+        const cy = 22;
+        const g = scene.add.graphics();
+
+        const makePts = (ox: number, oy: number): Phaser.Math.Vector2[] => {
+            if (pointDir === 1) {
+                // Points right (placed on left screen edge)
+                return [
+                    new Phaser.Math.Vector2(cx + 15 + ox, cy + oy),
+                    new Phaser.Math.Vector2(cx - 4 + ox, cy - 15 + oy),
+                    new Phaser.Math.Vector2(cx - 4 + ox, cy - 6 + oy),
+                    new Phaser.Math.Vector2(cx - 15 + ox, cy - 6 + oy),
+                    new Phaser.Math.Vector2(cx - 15 + ox, cy + 6 + oy),
+                    new Phaser.Math.Vector2(cx - 4 + ox, cy + 6 + oy),
+                    new Phaser.Math.Vector2(cx - 4 + ox, cy + 15 + oy),
+                ];
+            }
+            // Points left (placed on right screen edge)
+            return [
+                new Phaser.Math.Vector2(cx - 15 + ox, cy + oy),
+                new Phaser.Math.Vector2(cx + 4 + ox, cy - 15 + oy),
+                new Phaser.Math.Vector2(cx + 4 + ox, cy - 6 + oy),
+                new Phaser.Math.Vector2(cx + 15 + ox, cy - 6 + oy),
+                new Phaser.Math.Vector2(cx + 15 + ox, cy + 6 + oy),
+                new Phaser.Math.Vector2(cx + 4 + ox, cy + 6 + oy),
+                new Phaser.Math.Vector2(cx + 4 + ox, cy + 15 + oy),
+            ];
+        };
+
+        // Offset drop shadow (+3, +5, alpha 0.14)
+        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
+        g.fillPoints(makePts(PALETTE.shadowOffsetX, PALETTE.shadowOffsetY), true);
+
+        // Coral arrow body
+        const bodyPts = makePts(0, 0);
+        g.fillStyle(PALETTE.enemyCoral, 1);
+        g.fillPoints(bodyPts, true);
+        g.lineStyle(2, PALETTE.paperWhite, 0.9);
+        g.strokePoints(bodyPts, true, true);
+
+        g.generateTexture(key, w, h);
         g.destroy();
     }
 }

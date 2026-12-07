@@ -56,7 +56,7 @@ export class SoundSynth {
         return this.ctx;
     }
 
-    public play(name: SoundName): void {
+    public play(name: SoundName, pan = 0): void {
         const nowMs = performance.now();
         const prev = this.lastPlayed.get(name) ?? 0;
         const minGap = name === 'hit' || name === 'coin' || name === 'xp' ? 45 : 30;
@@ -69,52 +69,52 @@ export class SoundSynth {
         const t = ctx.currentTime;
         switch (name) {
             case 'shoot':
-                this.tone(ctx, 'triangle', 520, 290, 0.06, 0.06, t);
+                this.tone(ctx, 'triangle', 520, 290, 0.06, 0.06, t, pan);
                 break;
             case 'crossbow':
-                this.tone(ctx, 'sawtooth', 320, 140, 0.09, 0.08, t);
+                this.tone(ctx, 'sawtooth', 320, 140, 0.09, 0.08, t, pan);
                 break;
             case 'frost':
-                this.tone(ctx, 'sine', 880, 1160, 0.09, 0.05, t);
+                this.tone(ctx, 'sine', 880, 1160, 0.09, 0.05, t, pan);
                 break;
             case 'mortar':
-                this.tone(ctx, 'sine', 150, 58, 0.16, 0.11, t);
+                this.tone(ctx, 'sine', 150, 58, 0.16, 0.11, t, pan);
                 break;
             case 'hit':
-                this.tone(ctx, 'triangle', 260, 140, 0.045, 0.045, t);
+                this.tone(ctx, 'triangle', 260, 140, 0.045, 0.045, t, pan);
                 break;
             case 'kill':
-                this.tone(ctx, 'triangle', 340, 520, 0.07, 0.06, t);
+                this.tone(ctx, 'triangle', 340, 520, 0.07, 0.06, t, pan);
                 break;
             case 'coin':
-                this.tone(ctx, 'sine', 960, 1320, 0.07, 0.05, t);
+                this.tone(ctx, 'sine', 960, 1320, 0.07, 0.05, t, pan);
                 break;
             case 'xp':
-                this.tone(ctx, 'sine', 680, 910, 0.055, 0.04, t);
+                this.tone(ctx, 'sine', 680, 910, 0.055, 0.04, t, pan);
                 break;
             case 'build':
-                this.tone(ctx, 'triangle', 240, 360, 0.08, 0.09, t);
-                this.tone(ctx, 'triangle', 360, 480, 0.08, 0.08, t + 0.06);
+                this.tone(ctx, 'triangle', 240, 360, 0.08, 0.09, t, pan);
+                this.tone(ctx, 'triangle', 360, 480, 0.08, 0.08, t + 0.06, pan);
                 break;
             case 'repair':
-                this.tone(ctx, 'triangle', 310, 420, 0.06, 0.07, t);
-                this.tone(ctx, 'triangle', 420, 520, 0.07, 0.06, t + 0.05);
+                this.tone(ctx, 'triangle', 310, 420, 0.06, 0.07, t, pan);
+                this.tone(ctx, 'triangle', 420, 520, 0.07, 0.06, t + 0.05, pan);
                 break;
             case 'levelup':
-                this.tone(ctx, 'triangle', 523, 523, 0.12, 0.08, t);
-                this.tone(ctx, 'triangle', 659, 659, 0.12, 0.08, t + 0.08);
-                this.tone(ctx, 'triangle', 784, 987, 0.18, 0.09, t + 0.16);
+                this.tone(ctx, 'triangle', 523, 523, 0.12, 0.08, t, pan);
+                this.tone(ctx, 'triangle', 659, 659, 0.12, 0.08, t + 0.08, pan);
+                this.tone(ctx, 'triangle', 784, 987, 0.18, 0.09, t + 0.16, pan);
                 break;
             case 'wave':
-                this.tone(ctx, 'triangle', 392, 494, 0.12, 0.07, t);
-                this.tone(ctx, 'triangle', 494, 587, 0.15, 0.07, t + 0.09);
+                this.tone(ctx, 'triangle', 392, 494, 0.12, 0.07, t, pan);
+                this.tone(ctx, 'triangle', 494, 587, 0.15, 0.07, t + 0.09, pan);
                 break;
             case 'wallHit':
-                this.tone(ctx, 'sine', 130, 82, 0.07, 0.06, t);
+                this.tone(ctx, 'sine', 130, 82, 0.07, 0.06, t, pan);
                 break;
             case 'gameover':
-                this.tone(ctx, 'triangle', 330, 220, 0.2, 0.09, t);
-                this.tone(ctx, 'triangle', 220, 145, 0.35, 0.1, t + 0.18);
+                this.tone(ctx, 'triangle', 330, 220, 0.2, 0.09, t, pan);
+                this.tone(ctx, 'triangle', 220, 145, 0.35, 0.1, t + 0.18, pan);
                 break;
         }
     }
@@ -126,7 +126,8 @@ export class SoundSynth {
         endFreq: number,
         duration: number,
         volume: number,
-        startTime: number
+        startTime: number,
+        pan = 0
     ): void {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -139,7 +140,14 @@ export class SoundSynth {
         gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        if (pan !== 0 && typeof ctx.createStereoPanner === 'function') {
+            const panner = ctx.createStereoPanner();
+            panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), startTime);
+            gain.connect(panner);
+            panner.connect(ctx.destination);
+        } else {
+            gain.connect(ctx.destination);
+        }
         osc.start(startTime);
         osc.stop(startTime + duration + 0.01);
     }

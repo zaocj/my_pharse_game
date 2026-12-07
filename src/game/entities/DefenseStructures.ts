@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BALANCE, MAP, PALETTE } from '../config/constants';
+import { BALANCE, FRONTS, MAP, PALETTE, Side } from '../config/constants';
 import { TURRET_CONFIGS, TurretType } from '../config/gameData';
 import { t, TranslationKey } from '../i18n/I18nManager';
 
@@ -167,6 +167,7 @@ export class ForgePad {
 
 export class WallSegment {
     public readonly id: string;
+    public readonly side: Side;
     public readonly x: number;
     public readonly y: number;
     public readonly width: number;
@@ -184,6 +185,7 @@ export class WallSegment {
     constructor(
         scene: Phaser.Scene,
         id: string,
+        side: Side,
         x: number,
         y: number,
         width: number,
@@ -193,6 +195,7 @@ export class WallSegment {
     ) {
         this.scene = scene;
         this.id = id;
+        this.side = side;
         this.x = x;
         this.y = y;
         this.width = width;
@@ -232,9 +235,10 @@ export class WallSegment {
         if (this.hp <= 0) return;
         this.hp = Math.max(0, this.hp - amount);
         this.redraw();
+        const recoilX = this.x - FRONTS[this.side].dir * 2.5;
         this.scene.tweens.add({
             targets: this.container,
-            x: this.x - 2.5,
+            x: recoilX,
             duration: 45,
             yoyo: true,
         });
@@ -315,6 +319,7 @@ export class WallSegment {
 
 export class TurretSlot {
     public readonly id: string;
+    public readonly side: Side;
     public readonly x: number;
     public readonly y: number;
     public readonly labelKey: TranslationKey;
@@ -335,13 +340,23 @@ export class TurretSlot {
     private hpFill: Phaser.GameObjects.Rectangle;
     private levelBadge: Phaser.GameObjects.Text;
 
-    constructor(scene: Phaser.Scene, id: string, x: number, y: number, unlocked: boolean, labelKey: TranslationKey) {
+    constructor(
+        scene: Phaser.Scene,
+        id: string,
+        side: Side,
+        x: number,
+        y: number,
+        unlocked: boolean,
+        labelKey: TranslationKey
+    ) {
         this.scene = scene;
         this.id = id;
+        this.side = side;
         this.x = x;
         this.y = y;
         this.unlocked = unlocked;
         this.labelKey = labelKey;
+        this.aimAngle = side === 'left' ? Math.PI : 0;
 
         this.container = scene.add.container(x, y).setDepth(22);
         this.baseGfx = scene.add.graphics();
@@ -361,6 +376,7 @@ export class TurretSlot {
             .setVisible(false);
 
         this.container.add([this.baseGfx, this.headGfx, this.hpBg, this.hpFill, this.levelBadge]);
+        this.headGfx.setRotation(this.aimAngle);
         this.redraw();
     }
 
@@ -559,6 +575,7 @@ export class TurretSlot {
 
 export class OutpostBarricade {
     public readonly id: string;
+    public readonly side: Side;
     public readonly x: number;
     public readonly y: number;
     public readonly labelKey: TranslationKey;
@@ -575,9 +592,10 @@ export class OutpostBarricade {
     private hpBg: Phaser.GameObjects.Rectangle;
     private hpFill: Phaser.GameObjects.Rectangle;
 
-    constructor(scene: Phaser.Scene, id: string, x: number, y: number, labelKey: TranslationKey) {
+    constructor(scene: Phaser.Scene, id: string, side: Side, x: number, y: number, labelKey: TranslationKey) {
         this.scene = scene;
         this.id = id;
+        this.side = side;
         this.x = x;
         this.y = y;
         this.labelKey = labelKey;
@@ -614,7 +632,8 @@ export class OutpostBarricade {
             this.built = false;
         }
         this.redraw();
-        this.scene.tweens.add({ targets: this.container, x: this.x - 2, duration: 45, yoyo: true });
+        const recoilX = this.x - FRONTS[this.side].dir * 2;
+        this.scene.tweens.add({ targets: this.container, x: recoilX, duration: 45, yoyo: true });
     }
 
     public repairFull(): void {

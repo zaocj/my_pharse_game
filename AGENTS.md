@@ -34,7 +34,7 @@ This document defines the modular architecture, responsibilities, and engineerin
 | Path | Class / Module | Responsibility |
 | --- | --- | --- |
 | `src/game/main.ts` | `StartGame` | Phaser 4 `GameConfig` (`1280x720`, `FIT`, `CENTER_BOTH`) and scene registry. |
-| `src/game/config/constants.ts` | `PALETTE`, `MAP`, `BALANCE` | Static visual palette, single-screen zone coordinates, and tuning constants. |
+| `src/game/config/constants.ts` | `PALETTE`, `MAP`, `FRONTS`, `ALL_FRONTS`, `BALANCE`, `Side`, `FrontDef` | Static visual palette, centered two-sided layout coordinates, per-front (`left`/`right`) definitions, and tuning constants. |
 | `src/game/config/gameData.ts` | `TURRET_CONFIGS`, `ENEMY_CONFIGS`, `LEVEL_UP_CARDS`, `FORGE_ITEMS`, `META_UPGRADES` | Data-driven definitions for towers, enemies, Roguelite upgrades, Forge unlocks, and permanent meta talents. |
 | `src/game/state/MetaSaveManager.ts` | `MetaSaveManager` | Reads/writes `localStorage` (`bestWave`, `bankedGold`, permanent talent levels, mute flag, `locale`). |
 | `src/game/state/RunState.ts` | `RunState` | Per-run mutable statistics (gold, XP, level, wave, active weapon form, multipliers, kill count). Pure data/logic—no Phaser display objects. |
@@ -47,7 +47,8 @@ This document defines the modular architecture, responsibilities, and engineerin
 | `src/game/entities/Enemy.ts` | `Enemy` | Enemy unit visual container, HP/slow state, and AI pathing/attacking (blocked by walls/gate/barricades, attacks Citadel once breached). |
 | `src/game/entities/Projectile.ts` | `Projectile` | Player, turret, and enemy projectiles with subtle trail lines, piercing, frost AoE, and mortar splash. |
 | `src/game/entities/Pickup.ts` | `Pickup` | Gold coin and XP gem drops with paper shadows and magnetic attraction toward the Hero. |
-| `src/game/systems/WaveManager.ts` | `WaveManager` | Wave generation, right-edge spawning, inter-wave countdown, and early `NEXT WAVE` bonus trigger. |
+| `src/game/systems/FrontGeometry.ts` | `outward`, `outerEdgeX`, `innerEdgeX`, `stopXOutside`, `regionOf`, `isInSafeZone` | Pure front-relative geometry helpers (no Phaser display objects); eliminates hardcoded directional wall X comparisons across simulation systems. |
+| `src/game/systems/WaveManager.ts` | `WaveManager`, `WavePlan` | Two-sided directional wave planning (W1–3 right, W4 left, W5n pincer, anti-streak random split), left/right edge spawning, intermission & post-start warning state, and early `NEXT WAVE` bonus trigger. |
 | `src/game/systems/CombatSystem.ts` | `CombatSystem` | Coordinates hero/turret firing, projectile updates, hit detection, paper-shard death bursts, and pickup collection. |
 | `src/game/systems/InteractionSystem.ts` | `InteractionSystem` | Proximity detection around Hero, world-space focus ring, and building contextual action options for UI & hotkeys. |
 | `src/game/ui/DomOverlay.ts` | `DomOverlay` | Manages crisp HTML/CSS overlays (Main Menu, Top HUD, Proximity Action Card, 3-Choice Level-Up Modal, Pause Modal, Game Over Settlement). |

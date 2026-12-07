@@ -3,7 +3,7 @@ import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
 import { InteractionContext } from '../systems/InteractionSystem';
-import { WaveHudSnapshot } from '../systems/WaveManager';
+import { WaveDirectionSummary, WaveHudSnapshot } from '../systems/WaveManager';
 
 export interface HudHandlers {
     onNextWave: () => void;
@@ -221,9 +221,20 @@ export class DomOverlay {
         if (xpFill) xpFill.style.width = `${Math.min(100, (runState.xp / runState.xpToNext) * 100)}%`;
         if (coreEl) coreEl.textContent = `${Math.ceil(citadelHp)}/${citadelMaxHp}`;
 
+        const formatDir = (dir: WaveDirectionSummary): string => {
+            if (dir === 'left') return t('hud.nextDir.left');
+            if (dir === 'right') return t('hud.nextDir.right');
+            return t('hud.nextDir.both');
+        };
+
         if (wave.isWaveActive) {
             if (waveTitle) waveTitle.textContent = t('hud.waveTitle', { wave: wave.wave });
-            if (waveSub) waveSub.textContent = t('hud.waveRemaining', { count: wave.remaining });
+            if (waveSub) {
+                waveSub.textContent = t('hud.waveActiveSub', {
+                    count: wave.remaining,
+                    dir: formatDir(wave.activeDirection),
+                });
+            }
             if (waveFill) {
                 waveFill.style.width = `${Math.min(100, (wave.remaining / wave.total) * 100)}%`;
                 waveFill.classList.remove('bb-wave-fill-prep');
@@ -234,7 +245,12 @@ export class DomOverlay {
         } else {
             const nextNum = runState.wave + 1;
             if (waveTitle) waveTitle.textContent = t('hud.waveNextTitle', { wave: nextNum });
-            if (waveSub) waveSub.textContent = t('hud.waveStartsIn', { sec: Math.ceil(wave.intermissionTimer) });
+            if (waveSub) {
+                waveSub.textContent = t('hud.waveStartsIn', {
+                    sec: Math.ceil(wave.intermissionTimer),
+                    dir: formatDir(wave.nextDirection),
+                });
+            }
             if (waveFill) {
                 waveFill.style.width = `${Math.min(100, (wave.intermissionTimer / 14) * 100)}%`;
                 waveFill.classList.add('bb-wave-fill-prep');

@@ -1,5 +1,5 @@
 import { Scene } from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
+import { ALL_FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
 import { DomOverlay } from '../ui/DomOverlay';
 
@@ -30,9 +30,10 @@ export class MainMenu extends Scene {
 
     private drawPaperBackdrop(): void {
         const g = this.add.graphics();
-        // Safe zone tint
+
+        // Central safe zone tint (X: 460..820)
         g.fillStyle(PALETTE.safeZoneBg, 1);
-        g.fillRect(0, 0, MAP.safeZoneMaxX, GAME_HEIGHT);
+        g.fillRect(MAP.safeZoneMinX, 0, MAP.safeZoneMaxX - MAP.safeZoneMinX, GAME_HEIGHT);
 
         // 40px subtle paper grid
         g.lineStyle(1, PALETTE.gridLine, 1);
@@ -43,21 +44,38 @@ export class MainMenu extends Scene {
             g.lineBetween(0, y, GAME_WIDTH, y);
         }
 
-        // Architectural road through gate
+        // Full-width horizontal road through both City Gates
         g.fillStyle(PALETTE.roadTint, 1);
-        g.fillRoundedRect(MAP.citadelPos.x, MAP.gateCenterY - 34, GAME_WIDTH - MAP.citadelPos.x + 20, 68, 18);
+        g.fillRect(0, MAP.gateCenterY - 34, GAME_WIDTH, 68);
 
-        // Decorative wall & bastion preview
+        // Both defensive walls & gates preview
+        for (const front of ALL_FRONTS) {
+            const leftX = front.wallLineX - MAP.wallHalfWidth;
+            const w = MAP.wallHalfWidth * 2;
+            g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
+            g.fillRoundedRect(leftX + PALETTE.shadowOffsetX, 66 + PALETTE.shadowOffsetY, w, 240, 8);
+            g.fillRoundedRect(leftX + PALETTE.shadowOffsetX, 426 + PALETTE.shadowOffsetY, w, 260, 8);
+
+            g.fillStyle(PALETTE.slateDark, 1);
+            g.fillRoundedRect(leftX, 66, w, 240, 8);
+            g.fillRoundedRect(leftX, 426, w, 260, 8);
+
+            g.fillStyle(PALETTE.slateMid, 1);
+            g.fillRoundedRect(leftX, MAP.gateTopY, w, MAP.gateBottomY - MAP.gateTopY, 8);
+            g.fillStyle(PALETTE.heroSage, 0.55);
+            g.fillRoundedRect(leftX + 8, MAP.gateTopY + 20, w - 16, 80, 5);
+        }
+
+        // Centered Citadel silhouette preview
+        const cx = MAP.citadelPos.x;
+        const cy = MAP.citadelPos.y;
         g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-        g.fillRoundedRect(MAP.wallInnerX + 3, 66 + 5, 36, 240, 8);
-        g.fillRoundedRect(MAP.wallInnerX + 3, 426 + 5, 36, 260, 8);
+        g.fillRoundedRect(cx - 48 + PALETTE.shadowOffsetX, cy - 48 + PALETTE.shadowOffsetY, 96, 96, 22);
         g.fillStyle(PALETTE.slateDark, 1);
-        g.fillRoundedRect(MAP.wallInnerX, 66, 36, 240, 8);
-        g.fillRoundedRect(MAP.wallInnerX, 426, 36, 260, 8);
-
+        g.fillRoundedRect(cx - 48, cy - 48, 96, 96, 22);
         g.fillStyle(PALETTE.slateMid, 1);
-        g.fillRoundedRect(MAP.wallInnerX, 306, 36, 120, 8);
-        g.fillStyle(PALETTE.heroSage, 0.55);
-        g.fillRoundedRect(MAP.wallInnerX + 8, 326, 20, 80, 5);
+        g.fillRoundedRect(cx - 32, cy - 32, 64, 64, 15);
+        g.fillStyle(PALETTE.heroSage, 1);
+        g.fillCircle(cx, cy, 12);
     }
 }

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MAP, PALETTE } from '../config/constants';
+import { FRONTS, PALETTE, Side } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Enemy } from '../entities/Enemy';
@@ -7,6 +7,15 @@ import { Hero } from '../entities/Hero';
 import { Pickup } from '../entities/Pickup';
 import { Projectile } from '../entities/Projectile';
 import { RunState } from '../state/RunState';
+import {
+    innerEdgeX,
+    outerEdgeX,
+    outward,
+    outwardFrom,
+    regionOf,
+    stopXOutside,
+    stopXOutsideBarricade,
+} from './FrontGeometry';
 
 export interface CombatCallbacks {
     onLevelUp: () => void;
@@ -339,26 +348,52 @@ export class CombatSystem {
         barricades: OutpostBarricade[],
         callbacks: CombatCallbacks
     ): void {
-        const breachedWall = walls.find((w) => !w.isIntact) ?? null;
-        const cityGate = walls.find((w) => w.isGate) ?? walls[0];
+        // Pre-group walls & barricades by side once per frame (avoid per-enemy filtering)
+        const wallsBySide: Record<Side, WallSegment[]> = { left: [], right: [] };
+        const breachedBySide: Record<Side, WallSegment | null> = { left: null, right: null };
+        const gateBySide: Record<Side, WallSegment | null> = { left: null, right: null };
+        for (const w of walls) {
+            wallsBySide[w.side].push(w);
+            if (!w.isIntact && !breachedBySide[w.side]) {
+                breachedBySide[w.side] = w;
+            }
+            if (w.isGate) {
+                gateBySide[w.side] = w;
+            }
+        }
+
+        const barricadesBySide: Record<Side, OutpostBarricade[]> = { left: [], right: [] };
+        for (const b of barricades) {
+            barricadesBySide[b.side].push(b);
+        }
+
+        const heroRegion = regionOf(hero.x);
 
         for (const e of this.enemies) {
             if (!e.alive) continue;
             e.updateTimers(dt);
 
-            // 1. Check wild outpost barricade interception (only while right of barricade)
+            const front = FRONTS[e.side];
+            const sideWalls = wallsBySide[e.side];
+            const sideBarricades = barricadesBySide[e.side];
+            const breachedWall = breachedBySide[e.side];
+            const cityGate = gateBySide[e.side] ?? sideWalls[0];
+            const outDist = outward(e.x, front);
+
+            // 1. Check wild outpost barricade interception on this enemy's own front
             let blockingBarricade: OutpostBarricade | null = null;
-            for (const b of barricades) {
+            for (const b of sideBarricades) {
                 if (!b.isIntact) continue;
-                if (e.x >= b.x - 6 && e.x <= b.x + 86 && Math.abs(e.y - b.y) <= b.height / 2 + 16) {
+                const distOutOfBar = outwardFrom(e.x, b.x, front);
+                if (distOutOfBar >= -6 && distOutOfBar <= 86 && Math.abs(e.y - b.y) <= b.height / 2 + 16) {
                     blockingBarricade = b;
                     break;
                 }
             }
 
             if (blockingBarricade) {
-                const stopX = blockingBarricade.x + blockingBarricade.width / 2 + e.radius + 4;
-                if (e.x > stopX + 4) {
+                const stopX = stopXOutsideBarricade(blockingBarricade.x, blockingBarricade.width, front, e.radius);
+                if (outwardFrom(e.x, stopX, front) > 4) {
                     e.moveToward(stopX, blockingBarricade.y, dt);
                 } else if (e.attackCooldown <= 0) {
                     e.attackCooldown = e.attackInterval;
@@ -368,8 +403,8 @@ export class CombatSystem {
                 continue;
             }
 
-            // 2. Spear thrower: attacks Hero or built Turrets from outside the wall
-            if (e.type === 'spear' && e.x > MAP.wallOuterX + 36) {
+            // 2. Spear thrower: attacks Hero or built Turrets from outside its front wall
+            if (e.type === 'spear' && outDist > outward(outerEdgeX(front), front) + 36) {
                 const rangedTarget = this.findSpearTarget(e, hero, turrets);
                 if (rangedTarget) {
                     if (e.attackCooldown <= 0) {
@@ -393,13 +428,10 @@ export class CombatSystem {
                 }
             }
 
-            // 3. Melee aggro on Hero if Hero is right next to enemy
+            // 3. Melee aggro on Hero if in same region or this enemy's front is breached
             if (!hero.isDead) {
                 const distHero = Phaser.Math.Distance.Between(e.x, e.y, hero.x, hero.y);
-                const sameSide =
-                    (e.x > MAP.wallLineX && hero.x > MAP.wallInnerX) ||
-                    (e.x <= MAP.wallLineX && hero.x <= MAP.wallOuterX) ||
-                    breachedWall !== null;
+                const sameSide = regionOf(e.x) === heroRegion || breachedWall !== null;
                 if (sameSide && distHero <= Math.max(e.attackRange + hero.radius, 34)) {
                     if (e.attackCooldown <= 0) {
                         e.attackCooldown = e.attackInterval;
@@ -414,8 +446,8 @@ export class CombatSystem {
                 }
             }
 
-            // 4. Inside safe zone (past the wall line): march to Citadel Core!
-            if (e.x <= MAP.wallInnerX + 6) {
+            // 4. Inside safe zone (past own wall inner edge): march straight to centered Citadel Core
+            if (outwardFrom(e.x, innerEdgeX(front), front) <= 6) {
                 const distCore = Phaser.Math.Distance.Between(e.x, e.y, citadel.x, citadel.y);
                 if (distCore <= citadel.radius + e.radius + 8) {
                     if (e.attackCooldown <= 0) {
@@ -433,22 +465,22 @@ export class CombatSystem {
                 continue;
             }
 
-            // 5. Outside the wall line: if a breach exists, funnel through the breach!
+            // 5. Outside own wall line: if a breach exists on THIS front, funnel through it!
             if (breachedWall) {
-                const breachEntryX = MAP.wallInnerX - 8;
+                const breachEntryX = innerEdgeX(front) - front.dir * 8;
                 const distToBreachY = Math.abs(e.y - breachedWall.y);
-                if (distToBreachY > breachedWall.height * 0.36 && e.x < MAP.wallOuterX + 52) {
-                    e.moveToward(MAP.wallOuterX + 34, breachedWall.y, dt);
+                if (distToBreachY > breachedWall.height * 0.36 && outwardFrom(e.x, outerEdgeX(front), front) < 52) {
+                    e.moveToward(outerEdgeX(front) + front.dir * 34, breachedWall.y, dt);
                 } else {
                     e.moveToward(breachEntryX, breachedWall.y, dt);
                 }
                 continue;
             }
 
-            // 6. All walls & gate are intact -> attack the City Gate (or nearest wall in lane)
-            const targetWall = this.pickWallTarget(e, walls, cityGate);
-            const stopX = MAP.wallOuterX + e.radius + 4;
-            if (e.x > stopX + 5 || Math.abs(e.y - targetWall.y) > targetWall.height * 0.44) {
+            // 6. All walls & gate on this front are intact -> attack own City Gate or nearest wall in lane
+            const targetWall = this.pickWallTarget(e, sideWalls, cityGate);
+            const stopX = stopXOutside(front, e.radius);
+            if (outwardFrom(e.x, stopX, front) > 5 || Math.abs(e.y - targetWall.y) > targetWall.height * 0.44) {
                 const clampedY = Phaser.Math.Clamp(e.laneY, targetWall.top + 18, targetWall.bottom - 18);
                 e.moveToward(stopX, clampedY, dt);
             } else if (e.attackCooldown <= 0) {

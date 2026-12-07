@@ -3,6 +3,7 @@ import { BALANCE, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/consta
 import { WeaponForm } from '../config/gameData';
 import { t } from '../i18n/I18nManager';
 import { RunState } from '../state/RunState';
+import { isInSafeZone } from '../systems/FrontGeometry';
 import { WallSegment } from './DefenseStructures';
 
 export class Hero {
@@ -171,8 +172,8 @@ export class Hero {
             return;
         }
 
-        // Gentle passive regeneration inside the Citadel Safe Zone
-        if (this.x < MAP.safeZoneMaxX && this.hp < this.maxHp) {
+        // Gentle passive regeneration inside the central Citadel Safe Zone
+        if (isInSafeZone(this.x) && this.hp < this.maxHp) {
             this.hp = Math.min(this.maxHp, this.hp + 9 * dt);
             this.refreshHpBar();
         }
@@ -280,8 +281,8 @@ export class Hero {
     private enterRespawn(): void {
         this.isDead = true;
         this.respawnTimer = BALANCE.heroRespawnSeconds;
-        this.x = MAP.citadelPos.x + 76;
-        this.y = MAP.citadelPos.y;
+        this.x = MAP.heroSpawnPos.x;
+        this.y = MAP.heroSpawnPos.y;
         this.container.setPosition(this.x, this.y);
         this.bodyGfx.setAlpha(0.3);
         this.weaponGfx.setVisible(false);

@@ -1,5 +1,35 @@
+import { TranslationKey } from '../i18n/en';
+
 export const GAME_WIDTH = 1280;
 export const GAME_HEIGHT = 720;
+
+export type Side = 'left' | 'right';
+
+export interface OutpostSlotDef {
+    id: string;
+    x: number;
+    y: number;
+    labelKey: TranslationKey;
+}
+
+export interface TurretSlotDef {
+    id: string;
+    x: number;
+    y: number;
+    initialUnlocked: boolean;
+    labelKey: TranslationKey;
+}
+
+export interface FrontDef {
+    side: Side;
+    /** Direction pointing from Citadel outward toward the wilds: left = -1, right = +1 */
+    dir: -1 | 1;
+    wallLineX: number;
+    spawnMinX: number;
+    spawnMaxX: number;
+    outposts: OutpostSlotDef[];
+    turretSlots: TurretSlotDef[];
+}
 
 export const PALETTE = {
     bg: 0xf5f2eb,
@@ -48,41 +78,71 @@ export const PALETTE = {
 } as const;
 
 export const MAP = {
-    safeZoneMaxX: 360,
-    wallLineX: 390,
+    safeZoneMinX: 460,
+    safeZoneMaxX: 820,
     wallHalfWidth: 18,
-    wallOuterX: 408,
-    wallInnerX: 372,
-    wildMinX: 420,
-    spawnMinX: 1215,
-    spawnMaxX: 1265,
     playTopY: 64,
     playBottomY: 688,
 
-    citadelPos: { x: 148, y: 366 },
+    citadelPos: { x: 640, y: 366 },
     citadelRadius: 56,
 
-    forgePos: { x: 240, y: 525 },
+    forgePos: { x: 640, y: 545 },
     forgeRadius: 42,
+
+    heroSpawnPos: { x: 640, y: 450 },
 
     gateTopY: 306,
     gateBottomY: 426,
     gateCenterY: 366,
 
-    turretSlotPositions: [
-        { id: 'slot-n1', x: 390, y: 112, initialUnlocked: false, labelKey: 'slot.n1' as const },
-        { id: 'slot-n2', x: 390, y: 190, initialUnlocked: false, labelKey: 'slot.n2' as const },
-        { id: 'slot-n3', x: 390, y: 266, initialUnlocked: true, labelKey: 'slot.n3' as const },
-        { id: 'slot-s1', x: 390, y: 466, initialUnlocked: true, labelKey: 'slot.s1' as const },
-        { id: 'slot-s2', x: 390, y: 542, initialUnlocked: false, labelKey: 'slot.s2' as const },
-        { id: 'slot-s3', x: 390, y: 620, initialUnlocked: false, labelKey: 'slot.s3' as const },
-    ],
-
-    outpostPositions: [
-        { id: 'outpost-n', x: 690, y: 235, labelKey: 'outpost.n' as const },
-        { id: 'outpost-s', x: 690, y: 497, labelKey: 'outpost.s' as const },
+    wallSegmentsTemplate: [
+        { suffix: 'wall-n1', y: 126, height: 120, isGate: false },
+        { suffix: 'wall-n2', y: 246, height: 120, isGate: false },
+        { suffix: 'city-gate', y: 366, height: 120, isGate: true },
+        { suffix: 'wall-s1', y: 491, height: 130, isGate: false },
+        { suffix: 'wall-s2', y: 621, height: 130, isGate: false },
     ],
 } as const;
+
+export const FRONTS: Record<Side, FrontDef> = {
+    left: {
+        side: 'left',
+        dir: -1,
+        wallLineX: 440,
+        spawnMinX: 15,
+        spawnMaxX: 65,
+        outposts: [
+            { id: 'L-outpost-n', x: 230, y: 235, labelKey: 'outpost.L.n' },
+            { id: 'L-outpost-s', x: 230, y: 497, labelKey: 'outpost.L.s' },
+        ],
+        turretSlots: [
+            { id: 'L-slot-n1', x: 440, y: 150, initialUnlocked: false, labelKey: 'slot.L.n1' },
+            { id: 'L-slot-n2', x: 440, y: 260, initialUnlocked: true, labelKey: 'slot.L.n2' },
+            { id: 'L-slot-s1', x: 440, y: 472, initialUnlocked: false, labelKey: 'slot.L.s1' },
+            { id: 'L-slot-s2', x: 440, y: 582, initialUnlocked: false, labelKey: 'slot.L.s2' },
+        ],
+    },
+    right: {
+        side: 'right',
+        dir: 1,
+        wallLineX: 840,
+        spawnMinX: 1215,
+        spawnMaxX: 1265,
+        outposts: [
+            { id: 'R-outpost-n', x: 1050, y: 235, labelKey: 'outpost.R.n' },
+            { id: 'R-outpost-s', x: 1050, y: 497, labelKey: 'outpost.R.s' },
+        ],
+        turretSlots: [
+            { id: 'R-slot-n1', x: 840, y: 150, initialUnlocked: false, labelKey: 'slot.R.n1' },
+            { id: 'R-slot-n2', x: 840, y: 260, initialUnlocked: true, labelKey: 'slot.R.n2' },
+            { id: 'R-slot-s1', x: 840, y: 472, initialUnlocked: false, labelKey: 'slot.R.s1' },
+            { id: 'R-slot-s2', x: 840, y: 582, initialUnlocked: false, labelKey: 'slot.R.s2' },
+        ],
+    },
+};
+
+export const ALL_FRONTS: FrontDef[] = [FRONTS.left, FRONTS.right];
 
 export const BALANCE = {
     heroBaseSpeed: 245,
@@ -104,11 +164,13 @@ export const BALANCE = {
     barricadeBuildCost: 40,
     slotUnlockBaseCost: 55,
 
-    baseStartingGold: 90,
+    baseStartingGold: 110,
     baseXpToLevel: 45,
     xpLevelScale: 1.35,
 
     waveIntermissionSeconds: 14,
+    waveWarningPostStartSeconds: 3.0,
     earlyWaveBonusBase: 18,
+    twoSidedSpawnDelayMult: 1.25,
     proximityRadius: 68,
 } as const;

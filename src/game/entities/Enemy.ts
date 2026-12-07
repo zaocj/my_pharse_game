@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { MAP, PALETTE } from '../config/constants';
+import { FRONTS, MAP, PALETTE, Side } from '../config/constants';
 import { ENEMY_CONFIGS, EnemyType } from '../config/gameData';
 
 export class Enemy {
     public readonly type: EnemyType;
+    public readonly side: Side;
     public readonly isElite: boolean;
     public readonly radius: number;
     public readonly color: number;
@@ -33,9 +34,18 @@ export class Enemy {
     private hpBg: Phaser.GameObjects.Rectangle;
     private hpFill: Phaser.GameObjects.Rectangle;
 
-    constructor(scene: Phaser.Scene, type: EnemyType, x: number, y: number, waveNumber: number, isElite: boolean) {
+    constructor(
+        scene: Phaser.Scene,
+        type: EnemyType,
+        side: Side,
+        x: number,
+        y: number,
+        waveNumber: number,
+        isElite: boolean
+    ) {
         this.scene = scene;
         this.type = type;
+        this.side = side;
         this.isElite = isElite;
         this.x = x;
         this.y = y;
@@ -73,6 +83,8 @@ export class Enemy {
     private drawShape(): void {
         const g = this.bodyGfx;
         const r = this.radius;
+        // Enemy marches inward toward Citadel: right-side enemies face left (-1), left-side face right (+1)
+        const face = -FRONTS[this.side].dir;
         g.clear();
 
         // Elite golden halo ring
@@ -81,14 +93,21 @@ export class Enemy {
             g.strokeCircle(0, 0, r + 4);
         }
 
-        // Paper-cut offset shadow
+        // Paper-cut offset shadow (always down-right +3, +5 regardless of facing)
         g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
         if (this.type === 'scout') {
-            g.fillTriangle(-r + 3, 5, r + 3, -r * 0.78 + 5, r + 3, r * 0.78 + 5);
+            g.fillTriangle(
+                face * r + PALETTE.shadowOffsetX,
+                PALETTE.shadowOffsetY,
+                -face * r + PALETTE.shadowOffsetX,
+                -r * 0.78 + PALETTE.shadowOffsetY,
+                -face * r + PALETTE.shadowOffsetX,
+                r * 0.78 + PALETTE.shadowOffsetY
+            );
         } else if (this.type === 'siege') {
-            g.fillRoundedRect(-r + 3, -r * 0.85 + 5, r * 2, r * 1.7, 6);
+            g.fillRoundedRect(-r + PALETTE.shadowOffsetX, -r * 0.85 + PALETTE.shadowOffsetY, r * 2, r * 1.7, 6);
         } else {
-            g.fillRoundedRect(-r + 3, -r + 5, r * 2, r * 2, 7);
+            g.fillRoundedRect(-r + PALETTE.shadowOffsetX, -r + PALETTE.shadowOffsetY, r * 2, r * 2, 7);
         }
 
         // Main silhouette
@@ -98,21 +117,23 @@ export class Enemy {
             g.fillStyle(PALETTE.paperWhite, 0.35);
             g.fillRoundedRect(-r + 4, -r + 4, r * 2 - 8, r * 2 - 8, 4);
         } else if (this.type === 'scout') {
-            g.fillTriangle(-r, 0, r, -r * 0.8, r, r * 0.8);
+            g.fillTriangle(face * r, 0, -face * r, -r * 0.8, -face * r, r * 0.8);
             g.fillStyle(PALETTE.paperWhite, 0.5);
-            g.fillCircle(2, 0, 3);
+            g.fillCircle(-face * 2, 0, 3);
         } else if (this.type === 'siege') {
             g.fillRoundedRect(-r, -r * 0.85, r * 2, r * 1.7, 6);
             g.lineStyle(3, PALETTE.slateDark, 0.85);
             g.strokeRoundedRect(-r, -r * 0.85, r * 2, r * 1.7, 6);
-            // Ram head pointing left
+            // Ram head pointing inward toward the wall
             g.fillStyle(PALETTE.slateDark, 1);
-            g.fillRoundedRect(-r - 5, -6, 8, 12, 3);
+            const ramX = face < 0 ? -r - 5 : r - 3;
+            g.fillRoundedRect(ramX, -6, 8, 12, 3);
         } else {
-            // Spear thrower
+            // Spear thrower pointing inward
             g.fillRoundedRect(-r, -r, r * 2, r * 2, 8);
             g.fillStyle(PALETTE.slateDark, 1);
-            g.fillRoundedRect(-r - 6, -1.8, 16, 3.6, 1.5);
+            const spearX = face < 0 ? -r - 6 : r - 10;
+            g.fillRoundedRect(spearX, -1.8, 16, 3.6, 1.5);
         }
     }
 

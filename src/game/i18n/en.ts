@@ -47,8 +47,8 @@ export const en = {
     'hud.nextDir.left': '← Left',
     'hud.nextDir.right': 'Right →',
     'hud.nextDir.both': '⇄ Both',
-    'hud.nextWaveBtn': 'NEXT WAVE',
-    'hud.nextWaveBonusBtn': 'NEXT WAVE (+{bonus}g)',
+    'hud.nextWaveBtn': 'NEXT WAVE (R)',
+    'hud.nextWaveBonusBtn': 'NEXT WAVE (+{bonus}g) [R]',
 
     // Map / World Labels
     'world.citadelCore': 'CITADEL CORE',

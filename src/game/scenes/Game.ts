@@ -522,6 +522,18 @@ export class Game extends Scene {
             }
         });
 
+        // R key: dismantle nearby built turret first; otherwise trigger early Next Wave during intermission
+        kb.on('keydown-R', () => {
+            if (this.isPausedOrOver()) return;
+            if (this.interaction.triggerHotkey('dismantle')) {
+                this.syncHud();
+                return;
+            }
+            if (!this.waves.isWaveActive) {
+                this.handleEarlyNextWave();
+            }
+        });
+
         const handleNumberKey = (num: '1' | '2' | '3' | '4') => {
             if (this.isLevelUpPaused) {
                 const idx = Number(num) - 1;

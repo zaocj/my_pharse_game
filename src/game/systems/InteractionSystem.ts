@@ -121,13 +121,15 @@ export class InteractionSystem {
         return this.activeContext;
     }
 
-    public triggerHotkey(key: 'primary' | '1' | '2' | '3' | '4'): boolean {
+    public triggerHotkey(key: 'primary' | 'dismantle' | '1' | '2' | '3' | '4'): boolean {
         const ctx = this.activeContext;
         if (!ctx || ctx.actions.length === 0) return false;
 
         let action: InteractionAction | undefined;
         if (key === 'primary') {
             action = ctx.actions.find((a) => !a.skipPrimaryHotkey && a.canAfford && !a.disabledReason);
+        } else if (key === 'dismantle') {
+            action = ctx.actions.find((a) => a.id === 'dismantle-turret');
         } else {
             const idx = Number(key) - 1;
             action = ctx.actions[idx];
@@ -270,7 +272,7 @@ export class InteractionSystem {
             label: t('interact.dismantleTower'),
             cost: 0,
             costLabel: `+${refund}g`,
-            hotkey: String(actions.length + 1),
+            hotkey: 'R',
             accent: 'coral',
             canAfford: true,
             skipPrimaryHotkey: true,

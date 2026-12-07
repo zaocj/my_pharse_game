@@ -49,8 +49,8 @@ export const zh: Record<TranslationKey, string> = {
     'hud.nextDir.left': '← 左侧',
     'hud.nextDir.right': '右侧 →',
     'hud.nextDir.both': '⇄ 两侧',
-    'hud.nextWaveBtn': '立即开波',
-    'hud.nextWaveBonusBtn': '提前开波 (+{bonus}g)',
+    'hud.nextWaveBtn': '立即开波 (R)',
+    'hud.nextWaveBonusBtn': '提前开波 (+{bonus}g) [R]',
 
     // Map / World Labels
     'world.citadelCore': '主堡核心',

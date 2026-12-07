@@ -103,6 +103,7 @@ export const zh: Record<TranslationKey, string> = {
     'interact.overclockTower': '超频强化 +{oc} (伤害+22%)',
     'interact.repairTower': '修复炮塔',
     'interact.dismantleTower': '拆除炮塔',
+    'interact.dismantleConfirm': '再按一次确认拆除',
     'interact.wallBreached': '{name}（已破损！）',
     'interact.integrity': '耐久度 {hp} / {maxHp}',
     'interact.rebuildWall': '重建{name}',

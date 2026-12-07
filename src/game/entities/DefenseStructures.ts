@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BALANCE, FRONTS, MAP, PALETTE, Side } from '../config/constants';
 import { TURRET_CONFIGS, TurretType } from '../config/gameData';
 import { t, TranslationKey } from '../i18n/I18nManager';
+import { repairCost, wallRepairCost } from '../systems/RepairPricing';
 
 export class CitadelCore {
     public readonly x = MAP.citadelPos.x;
@@ -250,10 +251,7 @@ export class WallSegment {
     }
 
     public getRepairCost(): number {
-        if (this.hp >= this.maxHp) return 0;
-        if (this.hp <= 0) return BALANCE.rebuildWallCost;
-        const missing = this.maxHp - this.hp;
-        return Math.max(10, Math.ceil((missing / 100) * BALANCE.repairCostPer100Hp));
+        return wallRepairCost(this.hp, this.maxHp);
     }
 
     public scaleMaxHp(factor: number, healRatio: number): void {
@@ -462,8 +460,8 @@ export class TurretSlot {
     }
 
     public getRepairCost(): number {
-        if (!this.turretType || this.hp >= this.maxHp) return 0;
-        return Math.max(10, Math.ceil(((this.maxHp - this.hp) / 100) * BALANCE.repairCostPer100Hp));
+        if (!this.turretType) return 0;
+        return repairCost(this.hp, this.maxHp);
     }
 
     /** Returns 60% of total gold invested in building and upgrading this turret. */
@@ -711,8 +709,8 @@ export class OutpostBarricade {
     }
 
     public getRepairCost(): number {
-        if (!this.built || this.hp >= this.maxHp) return 0;
-        return Math.max(10, Math.ceil(((this.maxHp - this.hp) / 100) * BALANCE.repairCostPer100Hp));
+        if (!this.built) return 0;
+        return repairCost(this.hp, this.maxHp);
     }
 
     public scaleMaxHp(factor: number, healRatio: number): void {

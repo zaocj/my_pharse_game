@@ -14,6 +14,9 @@ import { InteractionSystem } from '../systems/InteractionSystem';
 import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
 import { DomOverlay } from '../ui/DomOverlay';
 
+/** Ignore level-up picks / rerolls / banishes this long after the modal opens, so hotkeys pressed mid-combat don't pick a card by accident. */
+const LEVEL_UP_INPUT_LOCK_MS = 400;
+
 interface EdgeWarningIndicator {
     container: Phaser.GameObjects.Container;
     countText: Phaser.GameObjects.Text;
@@ -62,6 +65,7 @@ export class Game extends Scene {
     private isLevelUpPaused = false;
     private isGameOver = false;
     private pendingLevelUps = 0;
+    private levelUpInputUnlockAt = 0;
     private currentLevelUpChoices: LevelUpCard[] = [];
     private hudSyncAccum = 0;
 
@@ -80,6 +84,7 @@ export class Game extends Scene {
         this.isLevelUpPaused = false;
         this.isGameOver = false;
         this.pendingLevelUps = 0;
+        this.levelUpInputUnlockAt = 0;
         this.currentLevelUpChoices = [];
         this.hudSyncAccum = 0;
         this.zoneLabels = {};
@@ -510,34 +515,43 @@ export class Game extends Scene {
             D: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
         };
 
+        // Every action hotkey ignores OS key auto-repeat: holding a key must never fire an action twice
+        // (e.g. build a Mortar with 3, then keep holding and accidentally trigger the next action).
+        const onKey = (keyName: string, handler: () => void) => {
+            kb.on(`keydown-${keyName}`, (event: KeyboardEvent) => {
+                if (event.repeat) return;
+                handler();
+            });
+        };
+
         // Pause strictly bound to P (NEVER Escape)
-        kb.on('keydown-P', () => {
+        onKey('P', () => {
             if (!this.isGameOver && !this.isLevelUpPaused) {
                 this.toggleManualPause();
             }
         });
 
         // Build / Deck overview bound to B
-        kb.on('keydown-B', () => {
+        onKey('B', () => {
             if (!this.isGameOver && !this.isLevelUpPaused && !this.isManualPaused) {
                 this.toggleBuildModal();
             }
         });
 
         // Proximity interaction hotkeys: E / Space / 1-4 (also 1-3 pick Level-Up card when paused for level-up)
-        kb.on('keydown-E', () => {
+        onKey('E', () => {
             if (!this.isPausedOrOver()) {
                 if (this.interaction.triggerHotkey('primary')) this.syncHud();
             }
         });
-        kb.on('keydown-SPACE', () => {
+        onKey('SPACE', () => {
             if (!this.isPausedOrOver()) {
                 if (this.interaction.triggerHotkey('primary')) this.syncHud();
             }
         });
 
         // R key: reroll during level-up modal, or trigger early Next Wave during intermission
-        kb.on('keydown-R', () => {
+        onKey('R', () => {
             if (this.isLevelUpPaused) {
                 this.handleLevelUpReroll();
                 return;
@@ -561,10 +575,10 @@ export class Game extends Scene {
             }
         };
 
-        kb.on('keydown-ONE', () => handleNumberKey('1'));
-        kb.on('keydown-TWO', () => handleNumberKey('2'));
-        kb.on('keydown-THREE', () => handleNumberKey('3'));
-        kb.on('keydown-FOUR', () => handleNumberKey('4'));
+        onKey('ONE', () => handleNumberKey('1'));
+        onKey('TWO', () => handleNumberKey('2'));
+        onKey('THREE', () => handleNumberKey('3'));
+        onKey('FOUR', () => handleNumberKey('4'));
 
         // Pointer drag-move & manual aim
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -673,6 +687,7 @@ export class Game extends Scene {
 
     private openLevelUpModal(): void {
         this.isLevelUpPaused = true;
+        this.levelUpInputUnlockAt = performance.now() + LEVEL_UP_INPUT_LOCK_MS;
         this.tweens.pauseAll();
         this.hero.onPointerUp();
 
@@ -709,8 +724,12 @@ export class Game extends Scene {
         );
     }
 
+    private isLevelUpInputLocked(): boolean {
+        return performance.now() < this.levelUpInputUnlockAt;
+    }
+
     private handleLevelUpReroll(): void {
-        if (!this.isLevelUpPaused) return;
+        if (!this.isLevelUpPaused || this.isLevelUpInputLocked()) return;
         if (!this.runState.consumeReroll()) return;
 
         const builtTypes = this.getBuiltTurretTypes();
@@ -729,7 +748,7 @@ export class Game extends Scene {
     }
 
     private handleLevelUpBanish(idx: number): void {
-        if (!this.isLevelUpPaused) return;
+        if (!this.isLevelUpPaused || this.isLevelUpInputLocked()) return;
         const target = this.currentLevelUpChoices[idx];
         if (!target) return;
 
@@ -750,6 +769,7 @@ export class Game extends Scene {
     }
 
     private applyLevelUpChoice(card: LevelUpCard): void {
+        if (!this.isLevelUpPaused || this.isLevelUpInputLocked()) return;
         switch (card.id) {
             case 'rapid_fire':
                 this.runState.heroFireRateMult *= 1.25;

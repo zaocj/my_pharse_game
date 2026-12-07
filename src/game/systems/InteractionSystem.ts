@@ -6,6 +6,7 @@ import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from
 import { Hero } from '../entities/Hero';
 import { I18nManager, t } from '../i18n/I18nManager';
 import { RunState } from '../state/RunState';
+import { overhaulCost as calcOverhaulCost } from './RepairPricing';
 
 export interface InteractionAction {
     id: string;
@@ -21,11 +22,16 @@ export interface InteractionAction {
 }
 
 export interface InteractionContext {
+    /** Identity of what the panel shows (which structure and which mode). Costs, HP and affordability are
+     *  deliberately NOT part of it: DomOverlay patches those in place so buttons aren't rebuilt under the cursor. */
     key: string;
     title: string;
     subtitle: string;
     actions: InteractionAction[];
 }
+
+/** A dismantle needs a second press (key or click) within this window to go through. */
+const DISMANTLE_CONFIRM_WINDOW_MS = 2500;
 
 export class InteractionSystem {
     private sound = SoundSynth.getInstance();
@@ -33,6 +39,7 @@ export class InteractionSystem {
     private rangeGfx: Phaser.GameObjects.Graphics;
     private pulsePhase = 0;
     public activeContext: InteractionContext | null = null;
+    private dismantleArmed: { slotId: string; expiresAt: number } | null = null;
 
     constructor(scene: Phaser.Scene) {
         this.ringGfx = scene.add.graphics().setDepth(32);
@@ -55,6 +62,7 @@ export class InteractionSystem {
         this.rangeGfx.clear();
 
         if (hero.isDead) {
+            this.dismantleArmed = null;
             this.activeContext = null;
             return null;
         }
@@ -94,12 +102,14 @@ export class InteractionSystem {
         if (dForge <= maxDist) candidates.push({ kind: 'forge', dist: dForge, target: forge });
 
         if (candidates.length === 0) {
+            this.dismantleArmed = null;
             this.activeContext = null;
             return null;
         }
 
         candidates.sort((a, b) => a.dist - b.dist);
         const chosen = candidates[0];
+        this.expireDismantleArm(chosen.kind === 'turret' ? chosen.target.id : null);
         const pulse = 1 + Math.sin(this.pulsePhase) * 0.06;
 
         if (chosen.kind === 'turret') {
@@ -155,6 +165,13 @@ export class InteractionSystem {
         return false;
     }
 
+    private expireDismantleArm(focusedTurretId: string | null): void {
+        if (!this.dismantleArmed) return;
+        if (this.dismantleArmed.slotId !== focusedTurretId || performance.now() > this.dismantleArmed.expiresAt) {
+            this.dismantleArmed = null;
+        }
+    }
+
     private drawFocusRing(x: number, y: number, radius: number, color: number): void {
         this.ringGfx.lineStyle(3, color, 0.78);
         this.ringGfx.strokeCircle(x, y, radius);
@@ -175,7 +192,7 @@ export class InteractionSystem {
         if (!slot.unlocked) {
             const cost = runState.getNextSlotUnlockCost();
             return {
-                key: `${loc}-turret-locked-${slot.id}-${cost}-${runState.gold >= cost}`,
+                key: `${loc}-turret-locked-${slot.id}`,
                 title: slot.label,
                 subtitle: t('interact.lockedSub'),
                 actions: [
@@ -206,7 +223,7 @@ export class InteractionSystem {
                 mortar: 'coral',
             };
             return {
-                key: `${loc}-turret-empty-${slot.id}-${runState.gold}`,
+                key: `${loc}-turret-empty-${slot.id}`,
                 title: slot.label,
                 subtitle: t('interact.chooseTower'),
                 actions: types.map((type, idx) => {
@@ -284,17 +301,25 @@ export class InteractionSystem {
             });
         }
 
+        // Dismantle uses its own key (4, never shared with build 1-3) and needs a confirming second press.
         const refund = slot.getDismantleRefund();
+        const isArmed = this.dismantleArmed?.slotId === slot.id;
         actions.push({
             id: 'dismantle-turret',
-            label: t('interact.dismantleTower'),
+            label: isArmed ? t('interact.dismantleConfirm') : t('interact.dismantleTower'),
             cost: 0,
             costLabel: `+${refund}g`,
-            hotkey: '3',
+            hotkey: '4',
             accent: 'coral',
             canAfford: true,
             skipPrimaryHotkey: true,
             execute: () => {
+                if (this.dismantleArmed?.slotId !== slot.id || performance.now() > this.dismantleArmed.expiresAt) {
+                    this.dismantleArmed = { slotId: slot.id, expiresAt: performance.now() + DISMANTLE_CONFIRM_WINDOW_MS };
+                    this.sound.play('block');
+                    return;
+                }
+                this.dismantleArmed = null;
                 const gained = slot.dismantle();
                 if (gained > 0) {
                     runState.addGold(gained, false);
@@ -304,7 +329,7 @@ export class InteractionSystem {
         });
 
         return {
-            key: `${loc}-turret-built-${slot.id}-lv${slot.level}-oc${slot.overclockLevel}-hp${Math.ceil(slot.hp)}-${runState.gold}`,
+            key: `${loc}-turret-built-${slot.id}`,
             title:
                 slot.overclockLevel > 0
                     ? t('interact.turretOverclockTitle', { name: t(cfg.nameKey), oc: slot.overclockLevel })
@@ -320,7 +345,7 @@ export class InteractionSystem {
         const isBreached = !wall.isIntact;
         const name = wall.label;
         return {
-            key: `${loc}-wall-${wall.id}-hp${Math.ceil(wall.hp)}-${runState.gold}`,
+            key: `${loc}-wall-${wall.id}`,
             title: isBreached ? t('interact.wallBreached', { name }) : name,
             subtitle: t('interact.integrity', { hp: Math.ceil(wall.hp), maxHp: wall.maxHp }),
             actions: [
@@ -347,7 +372,7 @@ export class InteractionSystem {
         if (!bar.isIntact) {
             const cost = BALANCE.barricadeBuildCost;
             return {
-                key: `${loc}-bar-build-${bar.id}-${runState.gold}`,
+                key: `${loc}-bar-build-${bar.id}`,
                 title: bar.label,
                 subtitle: t('interact.barricadeSub'),
                 actions: [
@@ -371,7 +396,7 @@ export class InteractionSystem {
 
         const cost = bar.getRepairCost();
         return {
-            key: `${loc}-bar-rep-${bar.id}-hp${Math.ceil(bar.hp)}-${runState.gold}`,
+            key: `${loc}-bar-rep-${bar.id}`,
             title: bar.label,
             subtitle: t('interact.integrity', { hp: Math.ceil(bar.hp), maxHp: bar.maxHp }),
             actions: [
@@ -444,28 +469,19 @@ export class InteractionSystem {
         // 3. Bastion Overhaul (Heal Citadel +25% & repair/rebuild all damaged walls, turrets & built barricades)
         const citadelMissing = Math.max(0, citadel.maxHp - citadel.hp);
         const citadelHealAmt = Math.min(citadelMissing, Math.round(citadel.maxHp * 0.25));
-        let repairPoints = citadelHealAmt;
-        let damagedCount = citadelHealAmt > 0 ? 1 : 0;
+        const partCosts: number[] = [];
         for (const w of walls) {
-            if (w.hp < w.maxHp) {
-                repairPoints += w.maxHp - w.hp;
-                damagedCount += 1;
-            }
+            if (w.hp < w.maxHp) partCosts.push(w.getRepairCost());
         }
         for (const tSlot of turrets) {
-            if (tSlot.turretType && tSlot.hp < tSlot.maxHp) {
-                repairPoints += tSlot.maxHp - tSlot.hp;
-                damagedCount += 1;
-            }
+            if (tSlot.turretType && tSlot.hp < tSlot.maxHp) partCosts.push(tSlot.getRepairCost());
         }
         for (const b of barricades) {
-            if (b.built && b.hp < b.maxHp) {
-                repairPoints += b.maxHp - b.hp;
-                damagedCount += 1;
-            }
+            if (b.built && b.hp < b.maxHp) partCosts.push(b.getRepairCost());
         }
-        const needsRepair = damagedCount > 0;
-        const overhaulCost = needsRepair ? Math.max(35, Math.ceil(repairPoints / 100) * 10) : 0;
+        const needsRepair = citadelHealAmt > 0 || partCosts.length > 0;
+        // Same price as repairing everything one by one (no bulk discount that makes single repairs pointless)
+        const overhaulCost = needsRepair ? calcOverhaulCost(partCosts, citadelHealAmt) : 0;
         actions.push({
             id: 'citadel-overhaul',
             label: t('interact.emergencyRepair'),
@@ -512,7 +528,7 @@ export class InteractionSystem {
         });
 
         return {
-            key: `${loc}-citadel-hp${Math.ceil(citadel.hp)}-b${runState.citadelBlessingsBought}-ht${runState.citadelHeroTemperLevel}-rep${overhaulCost}-od${overdriveSec}-${runState.gold}`,
+            key: `${loc}-citadel`,
             title: t('interact.citadelTitle'),
             subtitle: t('interact.citadelSub', { hp: Math.ceil(citadel.hp), maxHp: citadel.maxHp }),
             actions,
@@ -599,7 +615,7 @@ export class InteractionSystem {
         }
 
         return {
-            key: `${loc}-forge-${runState.weaponForm}-uw${runState.unlockedWeapons.size}-td${runState.forgeTurretDamageLevel}-sl${runState.unlockedExtraSlotsCount}-${runState.gold}`,
+            key: `${loc}-forge`,
             title: t('interact.forgeTitle'),
             subtitle: t('interact.forgeSub'),
             actions,

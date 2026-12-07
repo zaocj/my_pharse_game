@@ -12,7 +12,7 @@ import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
 import { BossHudSnapshot } from '../systems/BossController';
-import { InteractionContext } from '../systems/InteractionSystem';
+import { InteractionAction, InteractionContext } from '../systems/InteractionSystem';
 import { WaveDirectionSummary, WaveHudSnapshot } from '../systems/WaveManager';
 
 export interface HudHandlers {
@@ -53,6 +53,7 @@ export class DomOverlay {
     private static instance: DomOverlay | null = null;
     private root: HTMLElement;
     private lastContextKey = '';
+    private currentContext: InteractionContext | null = null;
     private activeModalRerender: (() => void) | null = null;
     private activeToastEnemy: EnemyType | null = null;
     private activeToastEvolution: CardEvolutionDef | null = null;
@@ -86,6 +87,7 @@ export class DomOverlay {
         this.lastBuildStripKey = '';
         this.root.innerHTML = '';
         this.lastContextKey = '';
+        this.currentContext = null;
         this.activeModalRerender = null;
     }
 
@@ -489,6 +491,7 @@ export class DomOverlay {
         if (!dock) return;
 
         if (!context) {
+            this.currentContext = null;
             if (this.lastContextKey !== '') {
                 this.lastContextKey = '';
                 dock.innerHTML = '';
@@ -496,8 +499,18 @@ export class DomOverlay {
             return;
         }
 
-        if (context.key === this.lastContextKey) return;
-        this.lastContextKey = context.key;
+        // Click handlers always read the latest context, so in-place patched buttons run fresh actions.
+        this.currentContext = context;
+
+        // Rebuild the DOM only when the panel's structure changes (other structure, other mode, actions
+        // added/removed). Gold, HP, costs and affordability change every frame in combat; rebuilding for
+        // those would swap the button out between mousedown and mouseup and swallow the click.
+        const structureKey = `${context.key}|${context.actions.map((a) => a.id).join(',')}`;
+        if (structureKey === this.lastContextKey) {
+            this.patchContextPanel(dock, context);
+            return;
+        }
+        this.lastContextKey = structureKey;
 
         dock.innerHTML = `
             <div class="bb-context-card">
@@ -507,16 +520,17 @@ export class DomOverlay {
                 </div>
                 <div class="bb-context-actions">
                     ${context.actions
-                        .map(
-                            (a, idx) => `
-                        <button class="bb-action-btn bb-accent-${a.accent} ${a.canAfford && !a.disabledReason ? '' : 'is-disabled'}"
-                                data-idx="${idx}" ${a.canAfford && !a.disabledReason ? '' : 'disabled'}>
+                        .map((a, idx) => {
+                            const enabled = a.canAfford && !a.disabledReason;
+                            return `
+                        <button class="${this.actionButtonClass(a)}"
+                                data-idx="${idx}" ${enabled ? '' : 'disabled'}>
                             <span class="bb-key-cap">${a.hotkey}</span>
                             <span class="bb-action-label">${a.label}</span>
-                            <span class="bb-action-cost">${a.disabledReason ? a.disabledReason : (a.costLabel ?? `${a.cost}g`)}</span>
+                            <span class="bb-action-cost">${this.actionCostText(a)}</span>
                         </button>
-                    `
-                        )
+                    `;
+                        })
                         .join('')}
                 </div>
             </div>
@@ -526,11 +540,42 @@ export class DomOverlay {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const idx = Number((btn as HTMLElement).dataset.idx);
-                const act = context.actions[idx];
+                const act = this.currentContext?.actions[idx];
                 if (act && act.canAfford && !act.disabledReason) {
                     act.execute();
                 }
             });
+        });
+    }
+
+    private actionButtonClass(a: InteractionAction): string {
+        const enabled = a.canAfford && !a.disabledReason;
+        return `bb-action-btn bb-accent-${a.accent} ${enabled ? '' : 'is-disabled'}`;
+    }
+
+    private actionCostText(a: InteractionAction): string {
+        return a.disabledReason ? a.disabledReason : (a.costLabel ?? `${a.cost}g`);
+    }
+
+    /** Updates text and enabled state of an already-rendered context panel without replacing any element. */
+    private patchContextPanel(dock: HTMLElement, context: InteractionContext): void {
+        const setText = (el: Element | null, text: string) => {
+            if (el && el.textContent !== text) el.textContent = text;
+        };
+        setText(dock.querySelector('.bb-context-title'), context.title);
+        setText(dock.querySelector('.bb-context-sub'), context.subtitle);
+
+        const buttons = dock.querySelectorAll<HTMLButtonElement>('.bb-action-btn');
+        context.actions.forEach((a, idx) => {
+            const btn = buttons[idx];
+            if (!btn) return;
+            const enabled = a.canAfford && !a.disabledReason;
+            const cls = this.actionButtonClass(a);
+            if (btn.className !== cls) btn.className = cls;
+            if (btn.disabled === enabled) btn.disabled = !enabled;
+            setText(btn.querySelector('.bb-key-cap'), a.hotkey);
+            setText(btn.querySelector('.bb-action-label'), a.label);
+            setText(btn.querySelector('.bb-action-cost'), this.actionCostText(a));
         });
     }
 

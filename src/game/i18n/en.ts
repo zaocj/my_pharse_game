@@ -101,6 +101,7 @@ export const en = {
     'interact.overclockTower': 'Overclock +{oc} (+22% DMG)',
     'interact.repairTower': 'Repair Tower',
     'interact.dismantleTower': 'Dismantle',
+    'interact.dismantleConfirm': 'Press again to dismantle',
     'interact.wallBreached': '{name} (Breached!)',
     'interact.integrity': 'Integrity {hp} / {maxHp}',
     'interact.rebuildWall': 'Rebuild {name}',

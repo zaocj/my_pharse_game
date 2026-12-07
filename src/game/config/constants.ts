@@ -160,7 +160,11 @@ export const BALANCE = {
     barricadeBaseHp: 210,
 
     repairCostPer100Hp: 14,
+    minRepairCost: 10,
+    /** Minimum gold to rebuild a breached wall/gate */
     rebuildWallCost: 35,
+    /** Rebuilding a breached wall costs this multiple of a full repair, so it is never cheaper than repairing */
+    rebuildWallPremium: 1.25,
     barricadeBuildCost: 40,
     slotUnlockBaseCost: 55,
 

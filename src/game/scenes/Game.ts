@@ -17,6 +17,16 @@ import { DomOverlay } from '../ui/DomOverlay';
 /** Ignore level-up picks / rerolls / banishes this long after the modal opens, so hotkeys pressed mid-combat don't pick a card by accident. */
 const LEVEL_UP_INPUT_LOCK_MS = 400;
 
+/** Game-feel tuning: freeze-frames on heavy impacts and the Citadel low-HP warning */
+const FEEL = {
+    wallBreachHitStopMs: 60,
+    citadelHitStopMs: 35,
+    /** Seconds between Citadel hit-stops, so a crowd hitting the core doesn't stutter the game */
+    citadelHitStopCooldown: 1.2,
+    lowHpRatio: 0.3,
+    heartbeatInterval: 1.1,
+} as const;
+
 /** Why a 3-choice card pick is pending: a real level-up, a bought Citadel Blessing, or a Boss kill reward */
 type ChoiceSource = 'level' | 'blessing' | 'boss';
 
@@ -85,6 +95,15 @@ export class Game extends Scene {
     private currentLevelUpChoices: LevelUpCard[] = [];
     private hudSyncAccum = 0;
 
+    // Game feel: hit-stop, wall breach & Citadel low-HP feedback
+    private hitStopMs = 0;
+    private citadelHitStopCooldown = 0;
+    private lastCitadelHp = 0;
+    private wallWasIntact: boolean[] = [];
+    private lowHpBorder: Phaser.GameObjects.Graphics | null = null;
+    private lowHpTween: Phaser.Tweens.Tween | null = null;
+    private heartbeatTimer = 0;
+
     constructor() {
         super('Game');
     }
@@ -109,6 +128,13 @@ export class Game extends Scene {
         this.levelUpInputUnlockAt = 0;
         this.currentLevelUpChoices = [];
         this.hudSyncAccum = 0;
+        this.hitStopMs = 0;
+        this.citadelHitStopCooldown = 0;
+        this.lastCitadelHp = 0;
+        this.wallWasIntact = [];
+        this.lowHpBorder = null;
+        this.lowHpTween = null;
+        this.heartbeatTimer = 0;
         this.zoneLabels = {};
         this.unsubscribeLocale = null;
     }
@@ -179,6 +205,10 @@ export class Game extends Scene {
         this.waves = new WaveManager(this, devStartWave);
         this.interaction = new InteractionSystem(this);
         this.aimOverlayGfx = this.add.graphics().setDepth(33);
+        this.bossController.onHitStop = (ms) => this.requestHitStop(ms);
+        this.lastCitadelHp = this.citadel.hp;
+        this.wallWasIntact = this.walls.map((w) => w.isIntact);
+        this.createLowHpBorder();
 
         // Paper-cut directional warning arrows on left & right screen edges
         this.createEdgeWarnings();
@@ -212,6 +242,9 @@ export class Game extends Scene {
             this.unsubscribeLocale?.();
             this.unsubscribeLocale = null;
             this.destroyEdgeWarnings();
+            this.lowHpTween?.stop();
+            this.lowHpTween = null;
+            this.bossController.onHitStop = null;
             this.bossController.destroy();
             this.tweens.resumeAll();
             this.combat.destroyAll();
@@ -223,6 +256,12 @@ export class Game extends Scene {
 
     update(_time: number, delta: number): void {
         if (this.isPausedOrOver()) {
+            return;
+        }
+
+        // Hit-stop: freeze the simulation for a few frames after a heavy impact (tweens keep running)
+        if (this.hitStopMs > 0) {
+            this.hitStopMs -= delta;
             return;
         }
 
@@ -274,6 +313,9 @@ export class Game extends Scene {
             }
         );
 
+        if (this.isGameOver) return;
+        this.updateImpactFeedback(dt);
+
         const ctx = this.interaction.update(
             dt,
             this.hero,
@@ -300,6 +342,69 @@ export class Game extends Scene {
         if (this.hudSyncAccum >= 0.08) {
             this.hudSyncAccum = 0;
             this.syncHud();
+        }
+    }
+
+    private requestHitStop(ms: number): void {
+        this.hitStopMs = Math.max(this.hitStopMs, ms);
+    }
+
+    /** Calm coral frame around the screen while the Citadel is low (breathing alpha, never flashing). */
+    private createLowHpBorder(): void {
+        const g = this.add.graphics().setDepth(60).setVisible(false).setAlpha(0.35);
+        g.lineStyle(14, PALETTE.enemyCoral, 0.55);
+        g.strokeRect(7, 7, GAME_WIDTH - 14, GAME_HEIGHT - 14);
+        g.lineStyle(8, PALETTE.enemyCoral, 0.22);
+        g.strokeRect(18, 18, GAME_WIDTH - 36, GAME_HEIGHT - 36);
+        this.lowHpBorder = g;
+        this.lowHpTween = this.tweens.add({
+            targets: g,
+            alpha: { from: 0.35, to: 0.8 },
+            duration: 1100,
+            ease: 'Sine.easeInOut',
+            yoyo: true,
+            repeat: -1,
+            paused: true,
+        });
+    }
+
+    /** Hit-stop on wall breaches & Citadel hits, plus the Citadel low-HP frame and heartbeat. */
+    private updateImpactFeedback(dt: number): void {
+        // Wall / gate breached this frame
+        for (let i = 0; i < this.walls.length; i++) {
+            const w = this.walls[i];
+            if (this.wallWasIntact[i] && !w.isIntact) {
+                this.requestHitStop(FEEL.wallBreachHitStopMs);
+                this.cameras.main.shake(140, 0.003);
+                this.soundSynth.play('slam', w.side === 'left' ? -0.5 : 0.5);
+            }
+            this.wallWasIntact[i] = w.isIntact;
+        }
+
+        // Citadel took damage this frame (throttled so a crowd on the core doesn't stutter the game)
+        this.citadelHitStopCooldown = Math.max(0, this.citadelHitStopCooldown - dt);
+        if (this.citadel.hp < this.lastCitadelHp && this.citadelHitStopCooldown <= 0) {
+            this.citadelHitStopCooldown = FEEL.citadelHitStopCooldown;
+            this.requestHitStop(FEEL.citadelHitStopMs);
+            this.cameras.main.shake(90, 0.0018);
+        }
+        this.lastCitadelHp = this.citadel.hp;
+
+        // Low-HP warning frame + heartbeat
+        const isLow = this.citadel.hp > 0 && this.citadel.hp / this.citadel.maxHp < FEEL.lowHpRatio;
+        if (this.lowHpBorder && this.lowHpBorder.visible !== isLow) {
+            this.lowHpBorder.setVisible(isLow);
+            if (isLow) this.lowHpTween?.resume();
+            else this.lowHpTween?.pause();
+        }
+        if (isLow) {
+            this.heartbeatTimer -= dt;
+            if (this.heartbeatTimer <= 0) {
+                this.heartbeatTimer = FEEL.heartbeatInterval;
+                this.soundSynth.play('heartbeat');
+            }
+        } else {
+            this.heartbeatTimer = 0;
         }
     }
 
@@ -737,14 +842,36 @@ export class Game extends Scene {
             this.hero.onPointerUp();
             this.overlay.showPauseModal(
                 () => this.toggleManualPause(),
-                () => this.scene.restart(),
-                () => this.scene.start('MainMenu'),
+                () => {
+                    this.settleRunOnQuit();
+                    this.scene.restart();
+                },
+                () => {
+                    this.settleRunOnQuit();
+                    this.scene.start('MainMenu');
+                },
                 () => I18nManager.getInstance().toggleLocale()
             );
         } else {
             this.tweens.resumeAll();
             this.overlay.hideModal();
         }
+    }
+
+    /**
+     * Quitting from the pause menu settles the run like a game over (banked gold + best wave), so leaving
+     * early, or leaving endless mode after a victory, never throws away what was earned. A run where
+     * nothing has happened yet pays nothing, so instant restarts can't farm the minimum payout.
+     */
+    private settleRunOnQuit(): void {
+        if (this.isGameOver) return;
+        this.isGameOver = true;
+        if (this.runState.totalGoldEarned === 0 && this.runState.kills === 0) return;
+        MetaSaveManager.getInstance().recordRunResult(
+            Math.max(1, this.waves.currentWave),
+            this.runState.totalGoldEarned,
+            this.alreadyBanked
+        );
     }
 
     private queueLevelUp(source: ChoiceSource): void {
@@ -806,6 +933,7 @@ export class Game extends Scene {
                 banishesLeft: this.runState.banishesLeft,
                 banishCost: this.runState.getBanishCost(),
                 canBanish,
+                inputLockMs: Math.max(0, this.levelUpInputUnlockAt - performance.now()),
             },
             {
                 onPick: (card) => this.applyLevelUpChoice(card),
@@ -883,17 +1011,13 @@ export class Game extends Scene {
                 this.turrets.forEach((tSlot) => tSlot.scaleMaxHp(1.3, 0.2));
                 this.barricades.forEach((b) => b.scaleMaxHp(1.3, 0.2));
                 break;
-            case 'magnetic_aura':
-                this.runState.pickupRadiusMult *= 1.5;
-                this.runState.goldGainMult *= 1.15;
-                break;
             case 'sharpshooter':
-                this.runState.heroDamageMult *= 1.22;
+                this.runState.heroDamageCardMult *= 1.22;
                 this.runState.heroBonusRange += 40;
                 break;
             case 'tower_craft':
                 this.runState.turretFireRateMult *= 1.18;
-                this.runState.turretDamageMult *= 1.15;
+                this.runState.turretDamageCardMult *= 1.15;
                 break;
             case 'swift_stride':
                 this.runState.heroSpeedMult *= 1.2;
@@ -901,7 +1025,7 @@ export class Game extends Scene {
                 this.hero.healFull();
                 break;
             case 'war_chest':
-                this.runState.addGold(65, false);
+                this.runState.addGold(this.runState.getWarChestGold(), false);
                 this.citadel.heal(Math.round(this.citadel.maxHp * 0.15));
                 break;
             case 'skyward_volley':
@@ -915,8 +1039,8 @@ export class Game extends Scene {
                 this.runState.heroShieldIgnore = Math.min(1, this.runState.heroShieldIgnore + 0.5);
                 break;
             case 'royal_arsenal':
-                this.runState.turretDamageMult *= 1.3;
-                this.runState.heroDamageMult *= 1.2;
+                this.runState.turretDamageCardMult *= 1.3;
+                this.runState.heroDamageCardMult *= 1.2;
                 break;
             case 'brittle_frost':
                 this.runState.brittleFrostBonus += 0.2;

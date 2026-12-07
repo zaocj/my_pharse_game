@@ -971,6 +971,15 @@ html, body {
     margin-top: 14px;
 }
 
+/* Level-up cards fade in during the input lock and ignore clicks until it ends */
+.bb-choice-grid.is-entering {
+    pointer-events: none;
+}
+
+.bb-choice-grid.is-entering .bb-choice-card {
+    animation: bbPopUp var(--bb-enter-ms, 400ms) ease-out both;
+}
+
 @keyframes bbPopUp {
     from { opacity: 0; transform: translateY(8px) scale(0.98); }
     to { opacity: 1; transform: translateY(0) scale(1); }

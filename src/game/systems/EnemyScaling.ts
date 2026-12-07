@@ -11,6 +11,15 @@ export interface ScaledEnemyStats {
     xpReward: number;
 }
 
+/**
+ * Endless mode (after the victory wave): HP compounds per extra wave so the player's multiplicative card
+ * stacking can't outgrow the linear base curve forever. 1 up to and including the victory wave.
+ */
+export function endlessHpMult(wave: number): number {
+    const extra = wave - BALANCE.victoryWave;
+    return extra > 0 ? Math.pow(BALANCE.endlessHpGrowth, extra) : 1;
+}
+
 export function scaledEnemyStats(type: EnemyType, wave: number, isElite: boolean, isSummon = false): ScaledEnemyStats {
     const cfg = ENEMY_CONFIGS[type];
     const isBoss = Boolean(cfg.isBoss);
@@ -21,12 +30,13 @@ export function scaledEnemyStats(type: EnemyType, wave: number, isElite: boolean
     // Boss summons drop no gold and half XP, so stalling a Boss to farm its summons doesn't pay
     const summonGoldMult = isSummon ? 0 : 1;
     const summonXpMult = isSummon ? 0.5 : 1;
+    const endlessHp = endlessHpMult(wave);
 
     return {
         // Boss uses a dedicated HP progression formula
         maxHp: isBoss
-            ? Math.max(400, BALANCE.bossBaseHp + (wave - 5) * BALANCE.bossHpPerWave)
-            : Math.round(cfg.maxHp * waveHpScale * (isElite ? 2.3 : 1)),
+            ? Math.round(Math.max(400, BALANCE.bossBaseHp + (wave - 5) * BALANCE.bossHpPerWave) * endlessHp)
+            : Math.round(cfg.maxHp * waveHpScale * (isElite ? 2.3 : 1) * endlessHp),
         damage: Math.round(cfg.damage * waveDmgScale * (elite ? 1.45 : 1)),
         speed: cfg.speed * (elite ? 0.94 : 1),
         radius: Math.round(cfg.radius * (elite ? 1.26 : 1)),

@@ -1,3 +1,4 @@
+import { BALANCE } from '../config/constants';
 import { EnemyType, META_UPGRADES } from '../config/gameData';
 
 export interface MetaSaveData {
@@ -140,7 +141,7 @@ export class MetaSaveManager {
 
     /** Banked-gold reward for a run's totals (before subtracting anything already paid out mid-run). */
     public static runBankReward(waveReached: number, runGoldEarned: number): number {
-        return Math.max(15, Math.floor(runGoldEarned * 0.45) + waveReached * 10);
+        return Math.max(15, Math.floor(runGoldEarned * BALANCE.bankGoldRate) + waveReached * 10);
     }
 
     /**

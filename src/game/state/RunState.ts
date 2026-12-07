@@ -25,7 +25,12 @@ export class RunState {
     // Hero combat modifiers
     public weaponForm: WeaponForm;
     public unlockedWeapons: Set<WeaponForm>;
-    public heroDamageMult: number;
+    /**
+     * Damage is split into an additive bucket (talents & gold purchases) and a multiplicative bucket
+     * (level-up cards), so the final value never depends on the order things were bought or picked.
+     */
+    public heroDamageBonus: number;
+    public heroDamageCardMult: number;
     public heroFireRateMult: number;
     public heroSpeedMult: number;
     public heroBonusRange: number;
@@ -36,7 +41,8 @@ export class RunState {
     public pickupRadiusMult: number;
     public xpGainMult: number;
     public goldGainMult: number;
-    public turretDamageMult: number;
+    public turretDamageBonus: number;
+    public turretDamageCardMult: number;
     public turretFireRateMult: number;
     public structureHpMult: number;
 
@@ -87,7 +93,8 @@ export class RunState {
 
         this.weaponForm = 'longbow';
         this.unlockedWeapons = new Set<WeaponForm>(['longbow']);
-        this.heroDamageMult = 1 + meta.talents.heroMight * 0.12;
+        this.heroDamageBonus = meta.talents.heroMight * 0.12;
+        this.heroDamageCardMult = 1;
         this.heroFireRateMult = 1;
         this.heroSpeedMult = 1;
         this.heroBonusRange = 0;
@@ -97,7 +104,8 @@ export class RunState {
         this.pickupRadiusMult = 1;
         this.xpGainMult = 1 + meta.talents.scholar * 0.06;
         this.goldGainMult = 1;
-        this.turretDamageMult = 1;
+        this.turretDamageBonus = 0;
+        this.turretDamageCardMult = 1;
         this.turretFireRateMult = 1;
         this.structureHpMult = 1 + meta.talents.wallArmor * 0.15;
 
@@ -130,6 +138,16 @@ export class RunState {
 
         this.forgeTurretDamageLevel = 0;
         this.unlockedExtraSlotsCount = 0;
+    }
+
+    /** Hero damage multiplier: (1 + talents + Temper Hero tiers) x product of damage cards. */
+    public get heroDamageMult(): number {
+        return (1 + this.heroDamageBonus) * this.heroDamageCardMult;
+    }
+
+    /** Tower damage multiplier: (1 + Forge tower-damage tiers) x product of damage cards. */
+    public get turretDamageMult(): number {
+        return (1 + this.turretDamageBonus) * this.turretDamageCardMult;
     }
 
     public addGold(rawAmount: number, applyMultiplier = true): number {
@@ -325,6 +343,16 @@ export class RunState {
 
     public getLoneHeroDamageBonusPct(): number {
         return Math.round(this.loneHeroRatio * 180);
+    }
+
+    /** Tax Caravan payout: grows with the wave so the card stays relevant late in the run. */
+    public getWarChestGold(): number {
+        return 40 + 12 * Math.max(1, this.wave);
+    }
+
+    /** Live numbers interpolated into card descriptions (e.g. Tax Caravan's current payout). */
+    public getCardDescParams(): Record<string, number> {
+        return { gold: this.getWarChestGold() };
     }
 
     public getGoldenBastionBonus(): number {

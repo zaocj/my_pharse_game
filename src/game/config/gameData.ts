@@ -239,14 +239,6 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         descKey: 'card.swift_stride.desc',
     },
     {
-        id: 'magnetic_aura',
-        rarity: 'common',
-        maxStacks: 3,
-        titleKey: 'card.magnetic_aura.title',
-        tagKeys: ['card.tag.economy', 'card.tag.goldPickup'],
-        descKey: 'card.magnetic_aura.desc',
-    },
-    {
         id: 'war_chest',
         rarity: 'common',
         maxStacks: 6,
@@ -442,7 +434,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectPerLevel: 25,
         maxLevel: 5,
         baseCost: 50,
-        costStep: 45,
+        costStep: 110,
     },
     {
         id: 'heroMight',
@@ -452,7 +444,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectPerLevel: 12,
         maxLevel: 5,
         baseCost: 60,
-        costStep: 55,
+        costStep: 140,
     },
     {
         id: 'wallArmor',
@@ -462,7 +454,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectPerLevel: 15,
         maxLevel: 5,
         baseCost: 55,
-        costStep: 50,
+        costStep: 125,
     },
     {
         id: 'extraSlot',
@@ -472,7 +464,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectPerLevel: 1,
         maxLevel: 2,
         baseCost: 120,
-        costStep: 120,
+        costStep: 300,
     },
     {
         id: 'heroVitality',
@@ -482,7 +474,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectPerLevel: 15,
         maxLevel: 5,
         baseCost: 50,
-        costStep: 45,
+        costStep: 110,
     },
     {
         id: 'scholar',
@@ -492,7 +484,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectPerLevel: 6,
         maxLevel: 5,
         baseCost: 60,
-        costStep: 50,
+        costStep: 125,
     },
 ];
 

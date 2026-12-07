@@ -39,8 +39,12 @@ export function regularCount(wave: number): number {
     return isBossWave(wave) ? Math.max(4, Math.round(raw * 0.7)) : raw;
 }
 
+/** Elites per wave: capped at `eliteCapBase` through the victory wave, then +1 every 2 endless waves. */
 export function eliteCount(wave: number): number {
-    return wave >= 2 ? Math.min(4, Math.floor(wave / 2)) : 0;
+    if (wave < 2) return 0;
+    const endlessBonus = Math.max(0, Math.floor((wave - BALANCE.victoryWave) / 2));
+    const cap = Math.min(BALANCE.eliteCapEndless, BALANCE.eliteCapBase + endlessBonus);
+    return Math.min(cap, Math.floor(wave / 2));
 }
 
 /** Probability that a wave contains a Paper Kite flock, and its size */

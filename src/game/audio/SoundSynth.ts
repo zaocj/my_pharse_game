@@ -18,7 +18,8 @@ type SoundName =
     | 'gameover'
     | 'block'
     | 'bossHorn'
-    | 'slam';
+    | 'slam'
+    | 'heartbeat';
 
 export class SoundSynth {
     private static instance: SoundSynth | null = null;
@@ -134,6 +135,11 @@ export class SoundSynth {
                 this.tone(ctx, 'sine', 120, 62, 0.28, 0.12, t, pan);
                 this.tone(ctx, 'triangle', 175, 130, 0.32, 0.09, t + 0.08, pan);
                 this.tone(ctx, 'sine', 110, 56, 0.34, 0.11, t + 0.22, pan);
+                break;
+            case 'heartbeat':
+                // Low double thump (lub-dub) for the Citadel low-HP warning
+                this.tone(ctx, 'sine', 78, 48, 0.14, 0.1, t, pan);
+                this.tone(ctx, 'sine', 70, 44, 0.12, 0.07, t + 0.17, pan);
                 break;
             case 'slam':
                 // Heavy paper-cut impact thud

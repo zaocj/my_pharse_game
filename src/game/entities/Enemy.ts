@@ -360,6 +360,15 @@ export class Enemy {
         return false;
     }
 
+    /** Small shove along (dx, dy) from a heavy hit. Bosses don't budge; elites move half as far. */
+    public knockback(dx: number, dy: number): void {
+        if (this.isBoss || !this.alive) return;
+        const k = this.isElite ? 0.5 : 1;
+        this.x = Phaser.Math.Clamp(this.x + dx * k, 10, 1270);
+        this.y = Phaser.Math.Clamp(this.y + dy * k, MAP.playTopY + 16, MAP.playBottomY - 12);
+        this.container.setPosition(this.x, this.y);
+    }
+
     public moveToward(tx: number, ty: number, dt: number): void {
         const dx = tx - this.x;
         const dy = ty - this.y;

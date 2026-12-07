@@ -49,6 +49,14 @@ interface ClusterBomb {
     shape: Phaser.GameObjects.Graphics;
 }
 
+const DAMAGE_NUMBER_POOL = 28;
+const CROSSBOW_KNOCKBACK_PX = 12;
+const DAMAGE_NUMBER_COLORS = {
+    mortar: '#C0563E',
+    crossbow: '#B9852E',
+    shatter: '#4B9AE8',
+} as const;
+
 export class CombatSystem {
     private scene: Phaser.Scene;
     private sound = SoundSynth.getInstance();
@@ -62,6 +70,9 @@ export class CombatSystem {
     public pickups: Pickup[] = [];
     private scorchZones: ScorchZone[] = [];
     private clusterBombs: ClusterBomb[] = [];
+    /** Recycled floating damage numbers, shown only for big hits (mortar, heavy crossbow, glacial shatter) */
+    private damageTexts: Phaser.GameObjects.Text[] = [];
+    private damageTextCursor = 0;
 
     constructor(scene: Phaser.Scene) {
         this.scene = scene;
@@ -419,7 +430,13 @@ export class CombatSystem {
                             wasBlocked = reduction > 0.05;
                         }
 
-                        this.applyDamageToEnemy(e, dmg, runState);
+                        const dealt = this.applyDamageToEnemy(e, dmg, runState);
+
+                        if (p.kind === 'heroBolt') {
+                            this.showDamageNumber(e.x, e.y - e.radius, dealt, DAMAGE_NUMBER_COLORS.crossbow);
+                            const speed = Math.hypot(p.vx, p.vy) || 1;
+                            e.knockback((p.vx / speed) * CROSSBOW_KNOCKBACK_PX, (p.vy / speed) * CROSSBOW_KNOCKBACK_PX);
+                        }
 
                         if (wasBlocked) {
                             if (e.blockFxCooldown <= 0) {
@@ -458,9 +475,48 @@ export class CombatSystem {
         }
     }
 
-    private applyDamageToEnemy(e: Enemy, rawDamage: number, runState: RunState): boolean {
+    /** Applies damage (with Brittle Frost) and returns the amount actually dealt. */
+    private applyDamageToEnemy(e: Enemy, rawDamage: number, runState: RunState): number {
         const brittleMult = e.isSlowed && runState.brittleFrostBonus > 0 ? 1 + runState.brittleFrostBonus : 1;
-        return e.takeDamage(Math.max(1, Math.round(rawDamage * brittleMult)));
+        const dealt = Math.max(1, Math.round(rawDamage * brittleMult));
+        e.takeDamage(dealt);
+        return dealt;
+    }
+
+    /** Small paper-white-outlined number that drifts up and fades. Pooled, so a big blast can't flood the scene. */
+    private showDamageNumber(x: number, y: number, amount: number, color: string): void {
+        let txt = this.damageTexts[this.damageTextCursor];
+        if (!txt) {
+            txt = this.scene.add
+                .text(0, 0, '', {
+                    fontFamily: 'system-ui, -apple-system, sans-serif',
+                    fontSize: '12px',
+                    fontStyle: 'bold',
+                    stroke: PALETTE.bgHex,
+                    strokeThickness: 3,
+                })
+                .setOrigin(0.5)
+                .setDepth(44);
+            this.damageTexts[this.damageTextCursor] = txt;
+        }
+        this.damageTextCursor = (this.damageTextCursor + 1) % DAMAGE_NUMBER_POOL;
+
+        this.scene.tweens.killTweensOf(txt);
+        txt.setText(String(amount))
+            .setColor(color)
+            .setPosition(x + Phaser.Math.Between(-6, 6), y)
+            .setAlpha(1)
+            .setScale(0.85)
+            .setVisible(true);
+        this.scene.tweens.add({
+            targets: txt,
+            y: y - 26,
+            scale: 1,
+            alpha: 0,
+            duration: 620,
+            ease: 'Cubic.easeOut',
+            onComplete: () => txt.setVisible(false),
+        });
     }
 
     private findRicochetTarget(
@@ -520,7 +576,8 @@ export class CombatSystem {
             false,
             true,
             runState,
-            hasThermalShock ? 1.45 : 1
+            hasThermalShock ? 1.45 : 1,
+            DAMAGE_NUMBER_COLORS.mortar
         );
 
         if (hasThermalShock) {
@@ -670,7 +727,8 @@ export class CombatSystem {
         hitsAir: boolean,
         isMortarBlast = false,
         runState?: RunState,
-        slowedBonusMult = 1
+        slowedBonusMult = 1,
+        damageNumberColor?: string
     ): void {
         if (isMortarBlast) {
             this.playMortarBlastVfx(x, y, radius);
@@ -694,10 +752,14 @@ export class CombatSystem {
             const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
             if (d <= radius + e.radius) {
                 const effDmg = e.isSlowed && slowedBonusMult > 1 ? Math.round(damage * slowedBonusMult) : damage;
+                let dealt = effDmg;
                 if (runState) {
-                    this.applyDamageToEnemy(e, effDmg, runState);
+                    dealt = this.applyDamageToEnemy(e, effDmg, runState);
                 } else {
                     e.takeDamage(effDmg);
+                }
+                if (damageNumberColor) {
+                    this.showDamageNumber(e.x, e.y - e.radius, dealt, damageNumberColor);
                 }
                 if (slowFactor < 1 && slowDuration > 0) {
                     e.applySlow(slowFactor, slowDuration);
@@ -1065,7 +1127,20 @@ export class CombatSystem {
                 // Glacial Shatter: slowed enemies burst on death, splashing frost damage & chill
                 if (runState.hasShatterFrost && e.isSlowed) {
                     const shatterDmg = Math.min(180, Math.round(22 + e.maxHp * 0.25));
-                    this.detonateSplash(e.x, e.y, 95, shatterDmg, PALETTE.frostBlue, 0.6, 1.2, true, false, runState);
+                    this.detonateSplash(
+                        e.x,
+                        e.y,
+                        95,
+                        shatterDmg,
+                        PALETTE.frostBlue,
+                        0.6,
+                        1.2,
+                        true,
+                        false,
+                        runState,
+                        1,
+                        DAMAGE_NUMBER_COLORS.shatter
+                    );
                     this.sound.play('frost');
                 }
 
@@ -1123,6 +1198,12 @@ export class CombatSystem {
         this.pickups = [];
         this.scorchZones = [];
         this.clusterBombs = [];
+        for (const txt of this.damageTexts) {
+            this.scene.tweens.killTweensOf(txt);
+            txt.destroy();
+        }
+        this.damageTexts = [];
+        this.damageTextCursor = 0;
         this.trailGfx.clear();
     }
 }

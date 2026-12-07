@@ -492,7 +492,7 @@ export class InteractionSystem {
                 if (runState.isHeroTemperMaxed()) return;
                 if (runState.spendGold(temperCost)) {
                     runState.citadelHeroTemperLevel += 1;
-                    runState.heroDamageMult += 0.18;
+                    runState.heroDamageBonus += 0.18;
                     runState.heroMaxHpBonus += 15;
                     this.sound.play('build');
                 }
@@ -626,7 +626,7 @@ export class InteractionSystem {
                 if (runState.isForgeTowerDmgMaxed()) return;
                 if (runState.spendGold(towerDmgCost)) {
                     runState.forgeTurretDamageLevel += 1;
-                    runState.turretDamageMult += 0.25;
+                    runState.turretDamageBonus += 0.25;
                     this.sound.play('build');
                 }
             },

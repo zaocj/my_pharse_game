@@ -86,12 +86,15 @@ describe('WaveRules: composition', () => {
         expect(q10.some((e) => e.side === 'left') && q10.some((e) => e.side === 'right')).toBe(true);
     });
 
-    it('trims regular units by 30% on Boss waves and caps elites at 4', () => {
+    it('trims regular units by 30% on Boss waves and caps elites at 4 until victory, then raises the cap in endless', () => {
         expect(regularCount(9)).toBe(33);
         expect(regularCount(10)).toBe(Math.round(36 * 0.7));
         expect(eliteCount(1)).toBe(0);
         expect(eliteCount(6)).toBe(3);
-        expect(eliteCount(20)).toBe(4);
+        expect(eliteCount(15)).toBe(4);
+        expect(eliteCount(17)).toBe(5);
+        expect(eliteCount(20)).toBe(6);
+        expect(eliteCount(60)).toBe(10);
     });
 
     it('introduces Shieldbearers only from wave 6 and Kites only from wave 7', () => {

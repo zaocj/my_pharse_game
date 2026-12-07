@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../config/constants';
 import { ENEMY_CONFIGS } from '../../config/gameData';
-import { scaledEnemyStats } from '../EnemyScaling';
+import { endlessHpMult, scaledEnemyStats } from '../EnemyScaling';
 
 describe('EnemyScaling', () => {
     it('scales regular HP +22% per wave and elites x2.3', () => {
@@ -27,5 +27,15 @@ describe('EnemyScaling', () => {
         expect(summon.goldReward).toBe(0);
         expect(summon.xpReward).toBe(Math.round(normal.xpReward * 0.5));
         expect(summon.maxHp).toBe(normal.maxHp);
+    });
+
+    it('compounds HP only after the victory wave (endless mode)', () => {
+        const v = BALANCE.victoryWave;
+        expect(endlessHpMult(v)).toBe(1);
+        expect(endlessHpMult(v + 2)).toBeCloseTo(BALANCE.endlessHpGrowth ** 2);
+        const linear = ENEMY_CONFIGS.infantry.maxHp * (1 + (v + 1) * 0.22);
+        expect(scaledEnemyStats('infantry', v + 2, false).maxHp).toBe(Math.round(linear * BALANCE.endlessHpGrowth ** 2));
+        const bossLinear = BALANCE.bossBaseHp + (v + 5 - 5) * BALANCE.bossHpPerWave;
+        expect(scaledEnemyStats('colossus', v + 5, false).maxHp).toBe(Math.round(bossLinear * BALANCE.endlessHpGrowth ** 5));
     });
 });

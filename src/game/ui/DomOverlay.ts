@@ -45,6 +45,8 @@ export interface LevelUpModalState {
     banishesLeft: number;
     banishCost: number;
     canBanish: boolean;
+    /** Remaining input-lock time (ms): the cards fade in over it and ignore clicks until it ends */
+    inputLockMs: number;
 }
 
 export interface LevelUpModalHandlers {
@@ -622,6 +624,7 @@ export class DomOverlay {
         const slot = document.getElementById('hud-modal-slot');
         if (!slot) return;
 
+        const lockUntil = performance.now() + state.inputLockMs;
         const render = () => {
             const { badge, cards, runState, canReroll, rerollCost, freeRerollsLeft, banishesLeft, banishCost, canBanish } =
                 state;
@@ -636,6 +639,8 @@ export class DomOverlay {
                     ? t('levelup.banishLeft', { count: banishesLeft, nextCost: 20 + runState.paidBanishesUsed * 20 })
                     : t('levelup.banishPaidHint', { cost: banishCost });
 
+            // Only the first render after opening fades in; rerolls/banishes happen after the lock is over
+            const lockMs = Math.max(0, lockUntil - performance.now());
             const totalOwned = runState.getTotalPickedCards();
             const ownedHtml =
                 totalOwned > 0
@@ -665,7 +670,7 @@ export class DomOverlay {
                         <div class="bb-badge bb-badge-mint">${badge}</div>
                         <h2 class="bb-modal-title">${t('levelup.title')}</h2>
                         <p class="bb-modal-sub">${t('levelup.subtitle')}</p>
-                        <div class="bb-choice-grid">
+                        <div class="bb-choice-grid${lockMs > 0 ? ' is-entering' : ''}" style="--bb-enter-ms: ${lockMs}ms">
                             ${cards
                                 .map((c, idx) => {
                                     const curStacks = runState.getCardStacks(c.id);
@@ -688,7 +693,7 @@ export class DomOverlay {
                                         ${c.tagKeys.map((tk) => `<span class="bb-tag-chip">${t(tk)}</span>`).join('')}
                                     </div>
                                     ${pendingEvo ? `<div class="bb-evo-hint">${t('levelup.evolvesHint', { name: t(pendingEvo.titleKey) })}</div>` : ''}
-                                    <div class="bb-choice-desc">${t(c.descKey)}</div>
+                                    <div class="bb-choice-desc">${t(c.descKey, runState.getCardDescParams())}</div>
                                     <div class="bb-choice-footer">
                                         <button type="button" class="bb-banish-btn" data-banish="${idx}" ${canBanish ? '' : 'disabled'}>
                                             ${banishBtnLabel}
@@ -734,6 +739,11 @@ export class DomOverlay {
 
         this.activeModalRerender = render;
         render();
+        if (state.inputLockMs > 0) {
+            window.setTimeout(() => {
+                slot.querySelector('.bb-choice-grid.is-entering')?.classList.remove('is-entering');
+            }, state.inputLockMs);
+        }
     }
 
     public showBuildModal(runState: RunState, heroHp: number, onClose: () => void): void {
@@ -837,7 +847,7 @@ export class DomOverlay {
                                                         <span class="bb-deck-name">${t(card.titleKey)}</span>
                                                         <span class="bb-stack-pill">${stackText}</span>
                                                     </div>
-                                                    <div class="bb-deck-desc">${t(card.descKey)}</div>
+                                                    <div class="bb-deck-desc">${t(card.descKey, runState.getCardDescParams())}</div>
                                                 </div>
                                             `;
                                         })

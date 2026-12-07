@@ -28,6 +28,9 @@ export class BossController {
     private slamCenterX = 0;
     private slamCenterY = 0;
 
+    /** Game-feel hook: brief freeze-frame on heavy impacts (slam landing, Boss death). Set by the scene. */
+    public onHitStop: ((ms: number) => void) | null = null;
+
     constructor(scene: Phaser.Scene) {
         this.scene = scene;
         this.telegraphGfx = scene.add.graphics().setDepth(26);
@@ -162,6 +165,7 @@ export class BossController {
         onSpawnShards(boss.x, boss.y, PALETTE.enemyHeavy, 14);
         onSpawnShards(boss.x, boss.y, PALETTE.goldMustard, 10);
         this.scene.cameras.main.shake(220, 0.004);
+        this.onHitStop?.(90);
         this.sound.play('levelup');
         onBonusLevelUp();
     }
@@ -229,6 +233,7 @@ export class BossController {
         const pan = boss.side === 'left' ? -0.5 : 0.5;
         this.sound.play('slam', pan);
         this.scene.cameras.main.shake(160, 0.003);
+        this.onHitStop?.(60);
         onSpawnShards(cx, cy, PALETTE.enemyCoral, 10);
 
         const impactRing = this.scene.add

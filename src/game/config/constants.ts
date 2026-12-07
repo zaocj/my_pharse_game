@@ -191,6 +191,13 @@ export const BALANCE = {
     /** Clearing this wave wins the run (the player may continue in endless mode) */
     victoryWave: 15,
     victoryBankBonus: 150,
+    /** Share of a run's earned gold that is banked for permanent talents (plus 10 per wave reached) */
+    bankGoldRate: 0.18,
+    /** Endless mode (waves after victoryWave): enemy & Boss HP multiply by this per extra wave */
+    endlessHpGrowth: 1.12,
+    /** Elite cap per wave up to victoryWave; endless adds 1 more every 2 waves, up to the endless cap */
+    eliteCapBase: 4,
+    eliteCapEndless: 10,
     /** Every Nth wave (the Boss wave) closes a chapter and pays a gold bonus */
     chapterWaves: 5,
     chapterGoldBase: 50,

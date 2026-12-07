@@ -226,3 +226,32 @@ describe('RunState roguelite card pool, evolutions, reroll/banish & Lone Hero', 
         expect(rs.getOverdriveSpeedMult()).toBe(1);
     });
 });
+
+describe('RunState damage stacking & Tax Caravan', () => {
+    it('gives the same damage whatever order gold upgrades and cards are taken in', () => {
+        const a = new RunState(makeMeta());
+        a.heroDamageBonus += 0.18;
+        a.heroDamageCardMult *= 1.22;
+        a.turretDamageBonus += 0.25;
+        a.turretDamageCardMult *= 1.3;
+
+        const b = new RunState(makeMeta());
+        b.heroDamageCardMult *= 1.22;
+        b.heroDamageBonus += 0.18;
+        b.turretDamageCardMult *= 1.3;
+        b.turretDamageBonus += 0.25;
+
+        expect(a.heroDamageMult).toBeCloseTo(b.heroDamageMult);
+        expect(a.heroDamageMult).toBeCloseTo(1.18 * 1.22);
+        expect(a.turretDamageMult).toBeCloseTo(b.turretDamageMult);
+        expect(a.turretDamageMult).toBeCloseTo(1.25 * 1.3);
+    });
+
+    it('scales the Tax Caravan payout with the wave', () => {
+        const rs = new RunState(makeMeta());
+        rs.wave = 1;
+        expect(rs.getWarChestGold()).toBe(52);
+        rs.wave = 10;
+        expect(rs.getWarChestGold()).toBe(160);
+    });
+});

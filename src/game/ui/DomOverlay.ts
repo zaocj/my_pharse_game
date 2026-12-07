@@ -1,0 +1,488 @@
+import { LevelUpCard, META_UPGRADES } from '../config/gameData';
+import { I18nManager, t } from '../i18n/I18nManager';
+import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
+import { RunState } from '../state/RunState';
+import { InteractionContext } from '../systems/InteractionSystem';
+import { WaveHudSnapshot } from '../systems/WaveManager';
+
+export interface HudHandlers {
+    onNextWave: () => void;
+    onTogglePause: () => void;
+    onToggleMute: () => boolean;
+    onToggleLocale: () => void;
+}
+
+export interface SettlementStats {
+    waveReached: number;
+    kills: number;
+    goldEarned: number;
+    bankedAdded: number;
+    isNewBest: boolean;
+}
+
+export class DomOverlay {
+    private static instance: DomOverlay | null = null;
+    private root: HTMLElement;
+    private lastContextKey = '';
+    private activeModalRerender: (() => void) | null = null;
+
+    private constructor() {
+        let el = document.getElementById('ui-overlay');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'ui-overlay';
+            document.getElementById('app')?.appendChild(el);
+        }
+        this.root = el;
+    }
+
+    public static getInstance(): DomOverlay {
+        if (!DomOverlay.instance) {
+            DomOverlay.instance = new DomOverlay();
+        }
+        return DomOverlay.instance;
+    }
+
+    public clear(): void {
+        this.root.innerHTML = '';
+        this.lastContextKey = '';
+        this.activeModalRerender = null;
+    }
+
+    public showMainMenu(onPlay: () => void, isMuted: boolean, onToggleMute: () => boolean): void {
+        const metaMgr = MetaSaveManager.getInstance();
+        const i18n = I18nManager.getInstance();
+        this.activeModalRerender = null;
+
+        const render = () => {
+            const meta = metaMgr.getData();
+            this.root.innerHTML = `
+                <div class="bb-modal-backdrop bb-menu-backdrop">
+                    <div class="bb-paper-card bb-menu-card">
+                        <div class="bb-menu-top-row">
+                            <span class="bb-badge bb-badge-sage">${t('menu.badge')}</span>
+                            <div class="bb-top-btn-group">
+                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="lang">${t('lang.toggle')}</button>
+                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="mute">${isMuted ? t('common.soundOff') : t('common.soundOn')}</button>
+                            </div>
+                        </div>
+                        <h1 class="bb-title">${t('menu.title')}</h1>
+                        <p class="bb-subtitle">${t('menu.subtitle')}</p>
+
+                        <div class="bb-stats-row">
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('menu.bestWave')}</span>
+                                <span class="bb-stat-val">${meta.bestWave}</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('menu.bankedGold')}</span>
+                                <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g</span>
+                            </div>
+                        </div>
+
+                        <div class="bb-section-title">${t('menu.talentsHeader')}</div>
+                        <div class="bb-meta-grid">
+                            ${this.renderMetaUpgradeCards(meta, metaMgr)}
+                        </div>
+
+                        <div class="bb-menu-footer">
+                            <div class="bb-controls-hint">
+                                <span><b>${t('menu.hintMoveKey')}</b> ${t('menu.hintMoveDesc')}</span>
+                                <span><b>${t('menu.hintShootKey')}</b> ${t('menu.hintShootDesc')}</span>
+                                <span><b>${t('menu.hintBuildKey')}</b> ${t('menu.hintBuildDesc')}</span>
+                                <span><b>${t('menu.hintPauseKey')}</b> ${t('menu.hintPauseDesc')}</span>
+                            </div>
+                            <button class="bb-btn bb-btn-primary bb-btn-lg" data-action="play">${t('menu.play')}</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            this.root.querySelector('[data-action="play"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onPlay();
+            });
+            this.root.querySelector('[data-action="mute"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                isMuted = onToggleMute();
+                render();
+            });
+            this.root.querySelector('[data-action="lang"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                i18n.toggleLocale();
+                render();
+            });
+            this.bindMetaUpgradeButtons(metaMgr, render);
+        };
+        render();
+    }
+
+    public mountGameHud(handlers: HudHandlers, isMuted: boolean): void {
+        this.lastContextKey = '';
+        this.activeModalRerender = null;
+        this.root.innerHTML = `
+            <div class="bb-hud-top">
+                <div class="bb-hud-group bb-hud-left">
+                    <div class="bb-pill bb-pill-gold">
+                        <span class="bb-dot bb-dot-gold"></span>
+                        <span id="hud-gold">0</span>g
+                    </div>
+                    <div class="bb-pill bb-pill-xp">
+                        <span class="bb-lv-label" id="hud-level">${t('common.lvUpper', { lv: 1 })}</span>
+                        <div class="bb-bar-track bb-xp-track">
+                            <div class="bb-bar-fill bb-xp-fill" id="hud-xp-fill"></div>
+                        </div>
+                    </div>
+                    <div class="bb-pill bb-pill-core">
+                        <span class="bb-core-label" id="hud-core-label">${t('hud.core')}</span>
+                        <span id="hud-core-hp">500</span>
+                    </div>
+                </div>
+
+                <div class="bb-hud-group bb-hud-center">
+                    <div class="bb-wave-card">
+                        <div class="bb-wave-top">
+                            <span class="bb-wave-title" id="hud-wave-title">${t('hud.waveTitle', { wave: 1 })}</span>
+                            <span class="bb-wave-sub" id="hud-wave-sub">...</span>
+                        </div>
+                        <div class="bb-bar-track bb-wave-track">
+                            <div class="bb-bar-fill bb-wave-fill" id="hud-wave-fill"></div>
+                        </div>
+                    </div>
+                    <button class="bb-btn bb-btn-gold bb-next-wave-btn" id="hud-next-wave">${t('hud.nextWaveBtn')}</button>
+                </div>
+
+                <div class="bb-hud-group bb-hud-right">
+                    <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-lang">${t('lang.toggle')}</button>
+                    <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-mute">${isMuted ? t('common.mutedShort') : t('common.soundShort')}</button>
+                    <button class="bb-btn bb-btn-slate bb-btn-sm" id="hud-pause">${t('common.pauseBtn')}</button>
+                </div>
+            </div>
+
+            <div class="bb-context-dock" id="hud-context-dock"></div>
+            <div class="bb-modal-slot" id="hud-modal-slot"></div>
+        `;
+
+        const nextBtn = this.root.querySelector('#hud-next-wave');
+        nextBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handlers.onNextWave();
+        });
+
+        const pauseBtn = this.root.querySelector('#hud-pause');
+        pauseBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handlers.onTogglePause();
+        });
+
+        const muteBtn = this.root.querySelector('#hud-mute');
+        muteBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const nowMuted = handlers.onToggleMute();
+            if (muteBtn) muteBtn.textContent = nowMuted ? t('common.mutedShort') : t('common.soundShort');
+        });
+
+        const langBtn = this.root.querySelector('#hud-lang');
+        langBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handlers.onToggleLocale();
+        });
+    }
+
+    public refreshHudStaticLabels(isMuted: boolean): void {
+        const coreLabel = document.getElementById('hud-core-label');
+        const langBtn = document.getElementById('hud-lang');
+        const muteBtn = document.getElementById('hud-mute');
+        const pauseBtn = document.getElementById('hud-pause');
+
+        if (coreLabel) coreLabel.textContent = t('hud.core');
+        if (langBtn) langBtn.textContent = t('lang.toggle');
+        if (muteBtn) muteBtn.textContent = isMuted ? t('common.mutedShort') : t('common.soundShort');
+        if (pauseBtn) pauseBtn.textContent = t('common.pauseBtn');
+
+        this.lastContextKey = '';
+        if (this.activeModalRerender) {
+            this.activeModalRerender();
+        }
+    }
+
+    public updateGameHud(runState: RunState, citadelHp: number, citadelMaxHp: number, wave: WaveHudSnapshot): void {
+        const goldEl = document.getElementById('hud-gold');
+        const lvEl = document.getElementById('hud-level');
+        const xpFill = document.getElementById('hud-xp-fill');
+        const coreEl = document.getElementById('hud-core-hp');
+        const waveTitle = document.getElementById('hud-wave-title');
+        const waveSub = document.getElementById('hud-wave-sub');
+        const waveFill = document.getElementById('hud-wave-fill');
+        const nextBtn = document.getElementById('hud-next-wave') as HTMLButtonElement | null;
+
+        if (goldEl) goldEl.textContent = String(runState.gold);
+        if (lvEl) lvEl.textContent = t('common.lvUpper', { lv: runState.level });
+        if (xpFill) xpFill.style.width = `${Math.min(100, (runState.xp / runState.xpToNext) * 100)}%`;
+        if (coreEl) coreEl.textContent = `${Math.ceil(citadelHp)}/${citadelMaxHp}`;
+
+        if (wave.isWaveActive) {
+            if (waveTitle) waveTitle.textContent = t('hud.waveTitle', { wave: wave.wave });
+            if (waveSub) waveSub.textContent = t('hud.waveRemaining', { count: wave.remaining });
+            if (waveFill) {
+                waveFill.style.width = `${Math.min(100, (wave.remaining / wave.total) * 100)}%`;
+                waveFill.classList.remove('bb-wave-fill-prep');
+            }
+            if (nextBtn) {
+                nextBtn.style.display = 'none';
+            }
+        } else {
+            const nextNum = runState.wave + 1;
+            if (waveTitle) waveTitle.textContent = t('hud.waveNextTitle', { wave: nextNum });
+            if (waveSub) waveSub.textContent = t('hud.waveStartsIn', { sec: Math.ceil(wave.intermissionTimer) });
+            if (waveFill) {
+                waveFill.style.width = `${Math.min(100, (wave.intermissionTimer / 14) * 100)}%`;
+                waveFill.classList.add('bb-wave-fill-prep');
+            }
+            if (nextBtn) {
+                nextBtn.style.display = 'inline-flex';
+                nextBtn.textContent =
+                    wave.earlyBonusGold > 0
+                        ? t('hud.nextWaveBonusBtn', { bonus: wave.earlyBonusGold })
+                        : t('hud.nextWaveBtn');
+            }
+        }
+    }
+
+    public updateContextPanel(context: InteractionContext | null): void {
+        const dock = document.getElementById('hud-context-dock');
+        if (!dock) return;
+
+        if (!context) {
+            if (this.lastContextKey !== '') {
+                this.lastContextKey = '';
+                dock.innerHTML = '';
+            }
+            return;
+        }
+
+        if (context.key === this.lastContextKey) return;
+        this.lastContextKey = context.key;
+
+        dock.innerHTML = `
+            <div class="bb-context-card">
+                <div class="bb-context-header">
+                    <span class="bb-context-title">${context.title}</span>
+                    <span class="bb-context-sub">${context.subtitle}</span>
+                </div>
+                <div class="bb-context-actions">
+                    ${context.actions
+                        .map(
+                            (a, idx) => `
+                        <button class="bb-action-btn bb-accent-${a.accent} ${a.canAfford && !a.disabledReason ? '' : 'is-disabled'}"
+                                data-idx="${idx}" ${a.canAfford && !a.disabledReason ? '' : 'disabled'}>
+                            <span class="bb-key-cap">${a.hotkey}</span>
+                            <span class="bb-action-label">${a.label}</span>
+                            <span class="bb-action-cost">${a.disabledReason ? a.disabledReason : `${a.cost}g`}</span>
+                        </button>
+                    `
+                        )
+                        .join('')}
+                </div>
+            </div>
+        `;
+
+        dock.querySelectorAll('.bb-action-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = Number((btn as HTMLElement).dataset.idx);
+                const act = context.actions[idx];
+                if (act && act.canAfford && !act.disabledReason) {
+                    act.execute();
+                }
+            });
+        });
+    }
+
+    public showLevelUpModal(level: number, cards: LevelUpCard[], onPick: (card: LevelUpCard) => void): void {
+        const slot = document.getElementById('hud-modal-slot');
+        if (!slot) return;
+
+        const render = () => {
+            slot.innerHTML = `
+                <div class="bb-modal-backdrop">
+                    <div class="bb-paper-card bb-levelup-card">
+                        <div class="bb-badge bb-badge-mint">${t('levelup.badge', { level })}</div>
+                        <h2 class="bb-modal-title">${t('levelup.title')}</h2>
+                        <p class="bb-modal-sub">${t('levelup.subtitle')}</p>
+                        <div class="bb-choice-grid">
+                            ${cards
+                                .map(
+                                    (c, idx) => `
+                                <button class="bb-choice-card bb-choice-${c.accent}" data-choice="${idx}">
+                                    <div class="bb-choice-top">
+                                        <span class="bb-choice-tag">${t(c.tagKey)}</span>
+                                        <span class="bb-key-cap">${idx + 1}</span>
+                                    </div>
+                                    <div class="bb-choice-title">${t(c.titleKey)}</div>
+                                    <div class="bb-choice-desc">${t(c.descKey)}</div>
+                                </button>
+                            `
+                                )
+                                .join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            slot.querySelectorAll('.bb-choice-card').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const idx = Number((btn as HTMLElement).dataset.choice);
+                    if (cards[idx]) onPick(cards[idx]);
+                });
+            });
+        };
+
+        this.activeModalRerender = render;
+        render();
+    }
+
+    public showPauseModal(onResume: () => void, onRestart: () => void, onMainMenu: () => void, onToggleLocale: () => void): void {
+        const slot = document.getElementById('hud-modal-slot');
+        if (!slot) return;
+
+        const render = () => {
+            slot.innerHTML = `
+                <div class="bb-modal-backdrop">
+                    <div class="bb-paper-card bb-pause-card">
+                        <div class="bb-badge bb-badge-slate">${t('pause.badge')}</div>
+                        <h2 class="bb-modal-title">${t('pause.title')}</h2>
+                        <p class="bb-modal-sub">${t('pause.subtitle')}</p>
+                        <div class="bb-pause-actions">
+                            <button class="bb-btn bb-btn-primary" data-action="resume">${t('pause.resume')}</button>
+                            <button class="bb-btn bb-btn-gold" data-action="restart">${t('pause.restart')}</button>
+                            <button class="bb-btn bb-btn-ghost" data-action="lang">${t('lang.toggle')}</button>
+                            <button class="bb-btn bb-btn-ghost" data-action="menu">${t('pause.menu')}</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            slot.querySelector('[data-action="resume"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onResume();
+            });
+            slot.querySelector('[data-action="restart"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onRestart();
+            });
+            slot.querySelector('[data-action="lang"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onToggleLocale();
+            });
+            slot.querySelector('[data-action="menu"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onMainMenu();
+            });
+        };
+
+        this.activeModalRerender = render;
+        render();
+    }
+
+    public showGameOverModal(stats: SettlementStats, onPlayAgain: () => void, onMainMenu: () => void): void {
+        const slot = document.getElementById('hud-modal-slot');
+        if (!slot) return;
+        const metaMgr = MetaSaveManager.getInstance();
+
+        const render = () => {
+            const meta = metaMgr.getData();
+            slot.innerHTML = `
+                <div class="bb-modal-backdrop">
+                    <div class="bb-paper-card bb-gameover-card">
+                        <div class="bb-badge bb-badge-coral">${stats.isNewBest ? t('gameover.newBest') : t('gameover.fallen')}</div>
+                        <h2 class="bb-modal-title">${t('gameover.title')}</h2>
+                        <div class="bb-stats-row">
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('gameover.waveReached')}</span>
+                                <span class="bb-stat-val">${stats.waveReached}</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('gameover.bestWave')}</span>
+                                <span class="bb-stat-val">${meta.bestWave}</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('gameover.defeated')}</span>
+                                <span class="bb-stat-val">${stats.kills}</span>
+                            </div>
+                            <div class="bb-stat-pill">
+                                <span class="bb-stat-label">${t('gameover.bankedGold')}</span>
+                                <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g <small>(+${stats.bankedAdded}g)</small></span>
+                            </div>
+                        </div>
+
+                        <div class="bb-section-title">${t('gameover.upgradeTalents')}</div>
+                        <div class="bb-meta-grid">
+                            ${this.renderMetaUpgradeCards(meta, metaMgr)}
+                        </div>
+
+                        <div class="bb-gameover-footer">
+                            <button class="bb-btn bb-btn-ghost" data-action="menu">${t('gameover.mainMenu')}</button>
+                            <button class="bb-btn bb-btn-primary bb-btn-lg" data-action="again">${t('gameover.playAgain')}</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            slot.querySelector('[data-action="again"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onPlayAgain();
+            });
+            slot.querySelector('[data-action="menu"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onMainMenu();
+            });
+            this.bindMetaUpgradeButtons(metaMgr, render);
+        };
+
+        this.activeModalRerender = render;
+        render();
+    }
+
+    public hideModal(): void {
+        this.activeModalRerender = null;
+        const slot = document.getElementById('hud-modal-slot');
+        if (slot) slot.innerHTML = '';
+    }
+
+    private renderMetaUpgradeCards(meta: MetaSaveData, metaMgr: MetaSaveManager): string {
+        return META_UPGRADES.map((u) => {
+            const lv = meta.talents[u.id];
+            const maxed = lv >= u.maxLevel;
+            const cost = metaMgr.getUpgradeCost(u.id);
+            const canBuy = !maxed && meta.bankedGold >= cost;
+            return `
+                <div class="bb-meta-card">
+                    <div class="bb-meta-head">
+                        <span class="bb-meta-name">${t(u.nameKey)}</span>
+                        <span class="bb-meta-lv">${t('common.lvShort', { lv })}/${u.maxLevel}</span>
+                    </div>
+                    <div class="bb-meta-desc">${t(u.descKey)}</div>
+                    <div class="bb-meta-effect">${t(u.effectKey, { val: lv * u.effectPerLevel })}</div>
+                    <button class="bb-btn bb-btn-sm ${canBuy ? 'bb-btn-gold' : 'bb-btn-ghost'}"
+                            data-meta-buy="${u.id}" ${canBuy ? '' : 'disabled'}>
+                        ${maxed ? t('common.maxed') : t('common.upgradeWithCost', { cost })}
+                    </button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    private bindMetaUpgradeButtons(metaMgr: MetaSaveManager, rerender: () => void): void {
+        this.root.querySelectorAll('[data-meta-buy]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const id = (btn as HTMLElement).dataset.metaBuy as keyof MetaSaveData['talents'];
+                if (metaMgr.purchaseUpgrade(id)) {
+                    rerender();
+                }
+            });
+        });
+    }
+}

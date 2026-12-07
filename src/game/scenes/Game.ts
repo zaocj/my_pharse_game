@@ -1,0 +1,500 @@
+import Phaser, { Scene } from 'phaser';
+import { GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
+import { LEVEL_UP_CARDS, LevelUpCard } from '../config/gameData';
+import { SoundSynth } from '../audio/SoundSynth';
+import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
+import { Hero } from '../entities/Hero';
+import { I18nManager, t } from '../i18n/I18nManager';
+import { MetaSaveManager } from '../state/MetaSaveManager';
+import { RunState } from '../state/RunState';
+import { CombatSystem } from '../systems/CombatSystem';
+import { InteractionSystem } from '../systems/InteractionSystem';
+import { WaveManager } from '../systems/WaveManager';
+import { DomOverlay } from '../ui/DomOverlay';
+
+export class Game extends Scene {
+    private runState!: RunState;
+    private hero!: Hero;
+    private citadel!: CitadelCore;
+    private forge!: ForgePad;
+    private walls: WallSegment[] = [];
+    private turrets: TurretSlot[] = [];
+    private barricades: OutpostBarricade[] = [];
+
+    private combat!: CombatSystem;
+    private waves!: WaveManager;
+    private interaction!: InteractionSystem;
+    private overlay!: DomOverlay;
+    private soundSynth = SoundSynth.getInstance();
+
+    private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+    private wasd!: {
+        W: Phaser.Input.Keyboard.Key;
+        A: Phaser.Input.Keyboard.Key;
+        S: Phaser.Input.Keyboard.Key;
+        D: Phaser.Input.Keyboard.Key;
+    };
+    private aimOverlayGfx!: Phaser.GameObjects.Graphics;
+    private zoneLabels: {
+        safe?: Phaser.GameObjects.Text;
+        wilds?: Phaser.GameObjects.Text;
+        spawn?: Phaser.GameObjects.Text;
+        gate?: Phaser.GameObjects.Text;
+    } = {};
+    private unsubscribeLocale: (() => void) | null = null;
+
+    private isManualPaused = false;
+    private isLevelUpPaused = false;
+    private isGameOver = false;
+    private pendingLevelUps = 0;
+    private currentLevelUpChoices: LevelUpCard[] = [];
+    private hudSyncAccum = 0;
+
+    constructor() {
+        super('Game');
+    }
+
+    init(): void {
+        // Phaser 4 rule: always reset mutable state in init(), never only in constructor
+        this.walls = [];
+        this.turrets = [];
+        this.barricades = [];
+        this.isManualPaused = false;
+        this.isLevelUpPaused = false;
+        this.isGameOver = false;
+        this.pendingLevelUps = 0;
+        this.currentLevelUpChoices = [];
+        this.hudSyncAccum = 0;
+        this.zoneLabels = {};
+        this.unsubscribeLocale = null;
+    }
+
+    create(): void {
+        this.cameras.main.setBackgroundColor(PALETTE.bg);
+        this.drawBattlefieldMap();
+
+        const meta = MetaSaveManager.getInstance().getData();
+        this.runState = new RunState(meta);
+
+        // Build Bastion structures
+        this.citadel = new CitadelCore(this, this.runState.structureHpMult);
+        this.forge = new ForgePad(this);
+
+        // North-South wall line (X = 390) with passable central City Gate (Y = 306..426)
+        this.walls = [
+            new WallSegment(this, 'wall-n1', MAP.wallLineX, 126, 36, 120, false, this.runState.structureHpMult),
+            new WallSegment(this, 'wall-n2', MAP.wallLineX, 246, 36, 120, false, this.runState.structureHpMult),
+            new WallSegment(this, 'city-gate', MAP.wallLineX, 366, 36, 120, true, this.runState.structureHpMult),
+            new WallSegment(this, 'wall-s1', MAP.wallLineX, 491, 36, 130, false, this.runState.structureHpMult),
+            new WallSegment(this, 'wall-s2', MAP.wallLineX, 621, 36, 130, false, this.runState.structureHpMult),
+        ];
+
+        // 6 preset Turret Slots along wall (2 initially unlocked flanking City Gate)
+        this.turrets = MAP.turretSlotPositions.map(
+            (slot) => new TurretSlot(this, slot.id, slot.x, slot.y, slot.initialUnlocked, slot.labelKey)
+        );
+
+        // 2 wild Outpost Barricade Slots
+        this.barricades = MAP.outpostPositions.map(
+            (bp) => new OutpostBarricade(this, bp.id, bp.x, bp.y, bp.labelKey)
+        );
+
+        // Hero spawns just inside the City Gate
+        this.hero = new Hero(this, 308, MAP.gateCenterY);
+
+        // Systems
+        this.combat = new CombatSystem(this);
+        this.waves = new WaveManager(this);
+        this.interaction = new InteractionSystem(this);
+        this.aimOverlayGfx = this.add.graphics().setDepth(33);
+
+        // Input setup (NO Escape pause binding — CrazyGames compliant!)
+        this.setupInputs();
+
+        // Mount crisp HTML/CSS HUD overlay
+        this.overlay = DomOverlay.getInstance();
+        this.overlay.mountGameHud(
+            {
+                onNextWave: () => this.handleEarlyNextWave(),
+                onTogglePause: () => this.toggleManualPause(),
+                onToggleMute: () => this.soundSynth.toggleMute(),
+                onToggleLocale: () => I18nManager.getInstance().toggleLocale(),
+            },
+            this.soundSynth.isMuted()
+        );
+        this.syncHud();
+
+        // Live refresh world text & DOM UI when language toggles mid-run
+        this.unsubscribeLocale = I18nManager.getInstance().subscribe(() => {
+            this.refreshWorldLocale();
+            this.overlay.refreshHudStaticLabels(this.soundSynth.isMuted());
+            this.syncHud();
+        });
+
+        // Clean shutdown to prevent leaked listeners/objects on <1s restart
+        this.events.once('shutdown', () => {
+            this.unsubscribeLocale?.();
+            this.unsubscribeLocale = null;
+            this.tweens.resumeAll();
+            this.combat.destroyAll();
+            this.input.keyboard?.removeAllListeners();
+            this.input.removeAllListeners();
+            this.overlay.clear();
+        });
+    }
+
+    update(_time: number, delta: number): void {
+        if (this.isGameOver || this.isManualPaused || this.isLevelUpPaused) {
+            return;
+        }
+
+        // Strict delta-based frame-rate independence (60Hz / 144Hz / 240Hz identical speed)
+        const dt = Math.min(delta, 50) / 1000;
+
+        this.hero.update(dt, this.runState, this.cursors, this.wasd, this.walls);
+
+        this.waves.update(dt, this.combat.getAliveEnemyCount(), (enemy) => {
+            this.combat.addEnemy(enemy);
+        });
+        this.runState.wave = this.waves.currentWave;
+
+        this.combat.update(
+            dt,
+            this.runState,
+            this.hero,
+            this.citadel,
+            this.walls,
+            this.turrets,
+            this.barricades,
+            {
+                onLevelUp: () => this.queueLevelUp(),
+                onCitadelDestroyed: () => this.triggerGameOver(),
+            }
+        );
+
+        const ctx = this.interaction.update(
+            dt,
+            this.hero,
+            this.runState,
+            this.forge,
+            this.turrets,
+            this.walls,
+            this.barricades
+        );
+        this.overlay.updateContextPanel(ctx);
+
+        this.drawAimIndicator();
+
+        this.hudSyncAccum += dt;
+        if (this.hudSyncAccum >= 0.08) {
+            this.hudSyncAccum = 0;
+            this.syncHud();
+        }
+    }
+
+    private drawBattlefieldMap(): void {
+        const g = this.add.graphics().setDepth(0);
+
+        // Safe zone (X: 0 ~ 360) warm paper tint
+        g.fillStyle(PALETTE.safeZoneBg, 1);
+        g.fillRect(0, 0, MAP.safeZoneMaxX, GAME_HEIGHT);
+
+        // Subtle 40px architectural grid across entire canvas
+        g.lineStyle(1, PALETTE.gridLine, 1);
+        for (let x = 0; x <= GAME_WIDTH; x += 40) {
+            g.lineBetween(x, 0, x, GAME_HEIGHT);
+        }
+        for (let y = 0; y <= GAME_HEIGHT; y += 40) {
+            g.lineBetween(0, y, GAME_WIDTH, y);
+        }
+
+        // Main bastion road leading from Citadel through Central City Gate into wilds
+        g.fillStyle(PALETTE.roadTint, 1);
+        g.fillRoundedRect(MAP.citadelPos.x, MAP.gateCenterY - 34, GAME_WIDTH - MAP.citadelPos.x + 24, 68, 16);
+
+        // Secondary path connecting Citadel to Forge
+        g.lineStyle(18, PALETTE.roadTint, 1);
+        g.lineBetween(MAP.citadelPos.x + 18, MAP.citadelPos.y + 38, MAP.forgePos.x, MAP.forgePos.y);
+
+        // Right-side enemy spawn band (X: 1200+)
+        g.fillStyle(PALETTE.enemyCoral, 0.06);
+        g.fillRect(1200, MAP.playTopY, 80, GAME_HEIGHT - MAP.playTopY);
+        g.lineStyle(1.5, PALETTE.enemyCoral, 0.25);
+        g.lineBetween(1200, MAP.playTopY, 1200, GAME_HEIGHT);
+
+        // Clean zone labels
+        this.zoneLabels.safe = this.add
+            .text(24, GAME_HEIGHT - 24, t('world.safeBastion'), {
+                fontFamily: 'system-ui, -apple-system, sans-serif',
+                fontSize: '10px',
+                fontStyle: 'bold',
+                color: '#8395A7',
+                letterSpacing: 1.5,
+            })
+            .setDepth(2);
+
+        this.zoneLabels.wilds = this.add
+            .text(440, GAME_HEIGHT - 24, t('world.frontierWilds'), {
+                fontFamily: 'system-ui, -apple-system, sans-serif',
+                fontSize: '10px',
+                fontStyle: 'bold',
+                color: '#8395A7',
+                letterSpacing: 1.5,
+            })
+            .setDepth(2);
+
+        this.zoneLabels.spawn = this.add
+            .text(1240, GAME_HEIGHT - 24, t('world.spawn'), {
+                fontFamily: 'system-ui, -apple-system, sans-serif',
+                fontSize: '10px',
+                fontStyle: 'bold',
+                color: PALETTE.enemyCoralHex,
+                letterSpacing: 1.4,
+            })
+            .setOrigin(0.5, 0)
+            .setDepth(2);
+
+        // Gate passable sign
+        this.zoneLabels.gate = this.add
+            .text(MAP.wallLineX, MAP.gateCenterY, t('world.gate'), {
+                fontFamily: 'system-ui, -apple-system, sans-serif',
+                fontSize: '9px',
+                fontStyle: 'bold',
+                color: PALETTE.slateDarkHex,
+                letterSpacing: 1,
+            })
+            .setOrigin(0.5)
+            .setDepth(16);
+    }
+
+    private refreshWorldLocale(): void {
+        this.citadel.refreshLocale();
+        this.forge.refreshLocale();
+        this.zoneLabels.safe?.setText(t('world.safeBastion'));
+        this.zoneLabels.wilds?.setText(t('world.frontierWilds'));
+        this.zoneLabels.spawn?.setText(t('world.spawn'));
+        this.zoneLabels.gate?.setText(t('world.gate'));
+    }
+
+    private setupInputs(): void {
+        const kb = this.input.keyboard!;
+        this.cursors = kb.createCursorKeys();
+        this.wasd = {
+            W: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+            A: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+            S: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+            D: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+        };
+
+        // Pause strictly bound to P (NEVER Escape)
+        kb.on('keydown-P', () => {
+            if (!this.isGameOver && !this.isLevelUpPaused) {
+                this.toggleManualPause();
+            }
+        });
+
+        // Proximity interaction hotkeys: E / Space / 1-4 (also 1-3 pick Level-Up card when paused for level-up)
+        kb.on('keydown-E', () => {
+            if (!this.isPausedOrOver()) {
+                if (this.interaction.triggerHotkey('primary')) this.syncHud();
+            }
+        });
+        kb.on('keydown-SPACE', () => {
+            if (!this.isPausedOrOver()) {
+                if (this.interaction.triggerHotkey('primary')) this.syncHud();
+            }
+        });
+
+        const handleNumberKey = (num: '1' | '2' | '3' | '4') => {
+            if (this.isLevelUpPaused) {
+                const idx = Number(num) - 1;
+                if (this.currentLevelUpChoices[idx]) {
+                    this.applyLevelUpChoice(this.currentLevelUpChoices[idx]);
+                }
+                return;
+            }
+            if (!this.isPausedOrOver()) {
+                if (this.interaction.triggerHotkey(num)) this.syncHud();
+            }
+        };
+
+        kb.on('keydown-ONE', () => handleNumberKey('1'));
+        kb.on('keydown-TWO', () => handleNumberKey('2'));
+        kb.on('keydown-THREE', () => handleNumberKey('3'));
+        kb.on('keydown-FOUR', () => handleNumberKey('4'));
+
+        // Pointer drag-move & manual aim
+        this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+            if (this.isPausedOrOver() || !pointer.leftButtonDown()) return;
+            this.hero.onPointerDown(pointer.worldX, pointer.worldY);
+        });
+        this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+            if (this.isPausedOrOver()) return;
+            this.hero.onPointerMove(pointer.worldX, pointer.worldY, pointer.isDown);
+        });
+        this.input.on('pointerup', () => {
+            this.hero.onPointerUp();
+        });
+    }
+
+    private isPausedOrOver(): boolean {
+        return this.isManualPaused || this.isLevelUpPaused || this.isGameOver;
+    }
+
+    private drawAimIndicator(): void {
+        const g = this.aimOverlayGfx;
+        g.clear();
+        if (this.hero.isDead || !this.hero.manualAimActive) return;
+
+        g.lineStyle(1.5, PALETTE.heroSage, 0.32);
+        g.lineBetween(this.hero.x, this.hero.y, this.hero.manualAimPoint.x, this.hero.manualAimPoint.y);
+        g.lineStyle(2, PALETTE.heroSage, 0.72);
+        g.strokeCircle(this.hero.manualAimPoint.x, this.hero.manualAimPoint.y, 9);
+        g.fillStyle(PALETTE.heroSage, 0.85);
+        g.fillCircle(this.hero.manualAimPoint.x, this.hero.manualAimPoint.y, 2.5);
+    }
+
+    private handleEarlyNextWave(): void {
+        if (this.isPausedOrOver()) return;
+        const bonus = this.waves.triggerNextWaveEarly();
+        if (bonus > 0) {
+            this.runState.addGold(bonus, false);
+            this.soundSynth.play('coin');
+        }
+        this.runState.wave = this.waves.currentWave;
+        this.syncHud();
+    }
+
+    private toggleManualPause(): void {
+        if (this.isGameOver || this.isLevelUpPaused) return;
+        this.isManualPaused = !this.isManualPaused;
+        if (this.isManualPaused) {
+            this.tweens.pauseAll();
+            this.hero.onPointerUp();
+            this.overlay.showPauseModal(
+                () => this.toggleManualPause(),
+                () => this.scene.restart(),
+                () => this.scene.start('MainMenu'),
+                () => I18nManager.getInstance().toggleLocale()
+            );
+        } else {
+            this.tweens.resumeAll();
+            this.overlay.hideModal();
+        }
+    }
+
+    private queueLevelUp(): void {
+        this.pendingLevelUps += 1;
+        if (!this.isLevelUpPaused && !this.isGameOver) {
+            this.openLevelUpModal();
+        }
+    }
+
+    private openLevelUpModal(): void {
+        this.isLevelUpPaused = true;
+        this.tweens.pauseAll();
+        this.hero.onPointerUp();
+
+        // Pick 3 distinct cards from LEVEL_UP_CARDS
+        const pool = [...LEVEL_UP_CARDS];
+        Phaser.Utils.Array.Shuffle(pool);
+        this.currentLevelUpChoices = pool.slice(0, 3);
+
+        this.syncHud();
+        this.overlay.showLevelUpModal(this.runState.level, this.currentLevelUpChoices, (card) => {
+            this.applyLevelUpChoice(card);
+        });
+    }
+
+    private applyLevelUpChoice(card: LevelUpCard): void {
+        switch (card.id) {
+            case 'rapid_fire':
+                this.runState.heroFireRateMult *= 1.25;
+                break;
+            case 'piercing_arrows':
+                this.runState.heroPierce += 1;
+                break;
+            case 'masonry_mastery':
+                this.runState.structureHpMult *= 1.3;
+                this.citadel.scaleMaxHp(1.3, 0.2);
+                this.walls.forEach((w) => w.scaleMaxHp(1.3, 0.2));
+                this.turrets.forEach((t) => t.scaleMaxHp(1.3, 0.2));
+                this.barricades.forEach((b) => b.scaleMaxHp(1.3, 0.2));
+                break;
+            case 'magnetic_aura':
+                this.runState.pickupRadiusMult *= 1.5;
+                this.runState.goldGainMult *= 1.15;
+                break;
+            case 'sharpshooter':
+                this.runState.heroDamageMult *= 1.22;
+                this.runState.heroBonusRange += 40;
+                break;
+            case 'tower_craft':
+                this.runState.turretFireRateMult *= 1.18;
+                this.runState.turretDamageMult *= 1.15;
+                break;
+            case 'swift_stride':
+                this.runState.heroSpeedMult *= 1.2;
+                this.runState.heroMaxHpBonus += 30;
+                this.hero.healFull();
+                break;
+            case 'war_chest':
+                this.runState.addGold(65, false);
+                this.citadel.heal(Math.round(this.citadel.maxHp * 0.15));
+                break;
+        }
+
+        this.soundSynth.play('build');
+        this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
+
+        if (this.pendingLevelUps > 0) {
+            this.openLevelUpModal();
+            return;
+        }
+
+        this.isLevelUpPaused = false;
+        this.currentLevelUpChoices = [];
+        this.overlay.hideModal();
+        this.tweens.resumeAll();
+        this.syncHud();
+    }
+
+    private triggerGameOver(): void {
+        if (this.isGameOver) return;
+        this.isGameOver = true;
+        this.isManualPaused = false;
+        this.isLevelUpPaused = false;
+        this.tweens.pauseAll();
+        this.hero.onPointerUp();
+        this.soundSynth.play('gameover');
+
+        const waveReached = Math.max(1, this.waves.currentWave);
+        const result = MetaSaveManager.getInstance().recordRunResult(waveReached, this.runState.totalGoldEarned);
+
+        this.overlay.updateContextPanel(null);
+        this.overlay.showGameOverModal(
+            {
+                waveReached,
+                kills: this.runState.kills,
+                goldEarned: this.runState.totalGoldEarned,
+                bankedAdded: result.bankedAdded,
+                isNewBest: result.isNewBest,
+            },
+            () => {
+                this.scene.restart();
+            },
+            () => {
+                this.scene.start('MainMenu');
+            }
+        );
+    }
+
+    private syncHud(): void {
+        this.overlay.updateGameHud(
+            this.runState,
+            this.citadel.hp,
+            this.citadel.maxHp,
+            this.waves.getSnapshot(this.combat.getAliveEnemyCount())
+        );
+    }
+}

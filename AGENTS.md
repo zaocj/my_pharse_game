@@ -1,0 +1,58 @@
+# AGENTS.md — *Bastion & Beyond* Architecture & Conventions
+
+This document defines the modular architecture, responsibilities, and engineering conventions for **Bastion & Beyond** (Vite + TypeScript + Phaser 4.2.1). Keep responsibilities strictly separated across modules—do not mix rendering, simulation state, audio synthesis, and DOM overlays into a single class.
+
+---
+
+## 1. Phaser 4.2.1 Rules
+- **Renderer**: `Phaser.AUTO` (WebGL primary). Never use removed v3 APIs (`Pipeline`, `preFX`/`postFX`, `BitmapMask`, `Geom.Point`, `setTintFill`, `Math.PI2`).
+- **Math & Geometry**: Always use `Phaser.Math.Vector2` (never `Geom.Point`) and `Phaser.Math.TAU` (`2 * Math.PI`).
+- **Tinting**: Use `sprite.setTint(color).setTintMode(Phaser.TintModes.FILL)` if solid tint fill is needed.
+- **Particles**: `this.add.particles()` returns a `ParticleEmitter` directly (no `ParticleEmitterManager`).
+- **Shape Sizing**: Never mutate `.width`/`.height` on `Phaser.GameObjects.Rectangle` for HP bars (does not rebuild geometry)—use `setScale(ratio, 1)` or `setSize(w, h)`.
+- **Scene Lifecycle**: Reset all mutable scene state in `init()` (never only in `constructor()`). Unsubscribe all DOM, keyboard, and event listeners in `this.events.once('shutdown', ...)` so restarts finish in < 1 second with zero memory leaks.
+- **Framerate Independence**: All movement, cooldowns, timers, and projectile steps must derive from `dt = Math.min(delta, 50) / 1000` inside `update(time, delta)`.
+
+## 2. Visual & Platform Standards
+- **Palette (Morandi Paper-Cut — *Mini Motorways* style)**:
+  - Canvas background: `#F5F2EB`, grid lines: `#E8E3D9` (1px, 40px spacing).
+  - Architecture / Walls / Gate: `#2F3542` with `#57606F` accents.
+  - Enemies / Alerts / HP bars: `#E17055` (heavy armor `#C0563E`).
+  - Hero & Archer Turrets: `#00B894`; Frost Tower: `#74B9FF`; Mortar accents: `#57606F` / `#D9825B`.
+  - Gold: `#FDCB6E`; XP Gems: `#55EFC4`.
+  - Paper-cut depth: Offset shadow `(x: +3, y: +5, alpha: 0.14)` in `#2F3542`. No neon glow, no strong Bloom, no full-screen flashing.
+- **Zero External Assets**: All textures are procedurally generated via `TextureFactory` and all SFX via `SoundSynth` (Web Audio API).
+- **CrazyGames Compliance**:
+  - **NEVER bind `Escape` to pause.** Bind `P` and the top-right `PAUSE` UI button.
+  - Relative asset paths only (`./`), default English UI (`en`) with optional live `zh` switcher via `I18nManager`, `1280 x 720` with `Phaser.Scale.FIT` + `Phaser.Scale.CENTER_BOTH`.
+- **Internationalization (`src/game/i18n/`)**:
+  - Zero-dependency `I18nManager` (`en` default + `zh` Simplified Chinese). Every new user-facing string must be added to both `en.ts` and `zh.ts` (`Record<TranslationKey, string>` enforces key parity at compile time) and rendered through `t(key, params?)`.
+  - Any scene subscribing to `I18nManager.getInstance().subscribe(...)` must invoke the returned unsubscribe callback in `this.events.once('shutdown', ...)`.
+
+## 3. Directory & Class Responsibilities
+
+| Path | Class / Module | Responsibility |
+| --- | --- | --- |
+| `src/game/main.ts` | `StartGame` | Phaser 4 `GameConfig` (`1280x720`, `FIT`, `CENTER_BOTH`) and scene registry. |
+| `src/game/config/constants.ts` | `PALETTE`, `MAP`, `BALANCE` | Static visual palette, single-screen zone coordinates, and tuning constants. |
+| `src/game/config/gameData.ts` | `TURRET_CONFIGS`, `ENEMY_CONFIGS`, `LEVEL_UP_CARDS`, `FORGE_ITEMS`, `META_UPGRADES` | Data-driven definitions for towers, enemies, Roguelite upgrades, Forge unlocks, and permanent meta talents. |
+| `src/game/state/MetaSaveManager.ts` | `MetaSaveManager` | Reads/writes `localStorage` (`bestWave`, `bankedGold`, permanent talent levels, mute flag, `locale`). |
+| `src/game/state/RunState.ts` | `RunState` | Per-run mutable statistics (gold, XP, level, wave, active weapon form, multipliers, kill count). Pure data/logic—no Phaser display objects. |
+| `src/game/i18n/I18nManager.ts` | `I18nManager`, `t` | Zero-dependency locale state (`en`/`zh`), parameter interpolation `{key}`, persistence via `MetaSaveManager`, and live change subscriptions. |
+| `src/game/i18n/en.ts`, `zh.ts` | `en`, `zh`, `TranslationKey` | Strongly typed English (master) and Simplified Chinese translation dictionaries. |
+| `src/game/audio/SoundSynth.ts` | `SoundSynth` | Web Audio API procedural paper/wood sound synthesizer with mute control. |
+| `src/game/graphics/TextureFactory.ts` | `TextureFactory` | Generates reusable procedural rounded-geometry textures once during `Preloader`. |
+| `src/game/entities/Hero.ts` | `Hero` | Player avatar rendering, delta-based WASD/Arrow + pointer drag movement, dual auto/manual aiming, HP & 5s respawn logic. |
+| `src/game/entities/DefenseStructures.ts` | `CitadelCore`, `ForgePad`, `WallSegment`, `TurretSlot`, `OutpostBarricade` | All stationary defensive & economic structures, paper-cut tiered visuals, HP bars, and repair/build/upgrade state transitions. |
+| `src/game/entities/Enemy.ts` | `Enemy` | Enemy unit visual container, HP/slow state, and AI pathing/attacking (blocked by walls/gate/barricades, attacks Citadel once breached). |
+| `src/game/entities/Projectile.ts` | `Projectile` | Player, turret, and enemy projectiles with subtle trail lines, piercing, frost AoE, and mortar splash. |
+| `src/game/entities/Pickup.ts` | `Pickup` | Gold coin and XP gem drops with paper shadows and magnetic attraction toward the Hero. |
+| `src/game/systems/WaveManager.ts` | `WaveManager` | Wave generation, right-edge spawning, inter-wave countdown, and early `NEXT WAVE` bonus trigger. |
+| `src/game/systems/CombatSystem.ts` | `CombatSystem` | Coordinates hero/turret firing, projectile updates, hit detection, paper-shard death bursts, and pickup collection. |
+| `src/game/systems/InteractionSystem.ts` | `InteractionSystem` | Proximity detection around Hero, world-space focus ring, and building contextual action options for UI & hotkeys. |
+| `src/game/ui/DomOverlay.ts` | `DomOverlay` | Manages crisp HTML/CSS overlays (Main Menu, Top HUD, Proximity Action Card, 3-Choice Level-Up Modal, Pause Modal, Game Over Settlement). |
+| `src/game/scenes/Boot.ts` | `Boot` | Minimal boot handoff to `Preloader`. |
+| `src/game/scenes/Preloader.ts` | `Preloader` | Generates procedural textures via `TextureFactory`, then starts `MainMenu`. |
+| `src/game/scenes/MainMenu.ts` | `MainMenu` | Renders calm Morandi paper battlefield preview and hosts the Title + Permanent Upgrades DOM overlay. |
+| `src/game/scenes/Game.ts` | `Game` | Orchestrates entities, systems, input, pause state, and clean `init()` / `shutdown` lifecycle. |
+| `src/game/scenes/GameOver.ts` | `GameOver` | Retained scene stub for template compatibility (settlement & instant replay are handled seamlessly). |

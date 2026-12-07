@@ -482,6 +482,32 @@ html, body {
 .bb-badge-gold { background: rgba(253, 203, 110, 0.35); color: #8A5D0A; }
 .bb-badge-slate { background: rgba(47, 53, 66, 0.12); color: var(--slate-dark); }
 
+.bb-title-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 4px 0 6px;
+}
+
+.bb-title-row .bb-title {
+    margin: 0;
+}
+
+.bb-logo-mark {
+    flex: 0 0 auto;
+}
+
+.bb-cat-badge {
+    flex: 0 0 auto;
+    display: block;
+}
+
+.bb-evo-hint .bb-cat-badge {
+    display: inline-block;
+    vertical-align: -4px;
+    margin-right: 6px;
+}
+
 .bb-title {
     margin: 4px 0 6px;
     font-size: 36px;

@@ -1,3 +1,4 @@
+import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
 import {
     CARD_EVOLUTIONS,
     CardEvolutionDef,
@@ -119,7 +120,10 @@ export class DomOverlay {
                                 <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="mute">${isMuted ? t('common.soundOff') : t('common.soundOn')}</button>
                             </div>
                         </div>
-                        <h1 class="bb-title">${t('menu.title')}</h1>
+                        <div class="bb-title-row">
+                            ${logoMarkSvg(56)}
+                            <h1 class="bb-title">${t('menu.title')}</h1>
+                        </div>
                         <p class="bb-subtitle">${t('menu.subtitle')}</p>
 
                         <div class="bb-stats-row">
@@ -734,6 +738,7 @@ export class DomOverlay {
                                 <div class="bb-choice-card bb-rarity-${c.rarity}" role="button" tabindex="0" data-choice="${idx}">
                                     <div class="bb-choice-top">
                                         <div class="bb-choice-top-left">
+                                            ${badgeSvg(badgeIdForTag(c.tagKeys[0]))}
                                             <span class="bb-rarity-pill bb-rarity-pill-${c.rarity}">${t(`card.rarity.${c.rarity}`)}</span>
                                             <span class="bb-stack-pill">${stackLabel}</span>
                                         </div>
@@ -743,7 +748,7 @@ export class DomOverlay {
                                     <div class="bb-choice-tags">
                                         ${c.tagKeys.map((tk) => `<span class="bb-tag-chip">${t(tk)}</span>`).join('')}
                                     </div>
-                                    ${pendingEvo ? `<div class="bb-evo-hint">${t('levelup.evolvesHint', { name: t(pendingEvo.titleKey) })}</div>` : ''}
+                                    ${pendingEvo ? `<div class="bb-evo-hint">${badgeSvg('evolution', 18)}${t('levelup.evolvesHint', { name: t(pendingEvo.titleKey) })}</div>` : ''}
                                     <div class="bb-choice-desc">${t(c.descKey, runState.getCardDescParams())}</div>
                                     <div class="bb-choice-footer">
                                         <button type="button" class="bb-banish-btn" data-banish="${idx}" ${canBanish ? '' : 'disabled'}>

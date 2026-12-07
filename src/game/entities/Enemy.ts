@@ -150,7 +150,7 @@ export class Enemy {
         if (this.type === 'kite') {
             // Airborne paper kite: softer offset shadow underneath + diamond body + thin tail string
             const sOx = PALETTE.shadowOffsetX + 2;
-            const sOy = PALETTE.shadowOffsetY + 5;
+            const sOy = PALETTE.shadowOffsetY + 9; // airborne: shadow sits further below than ground units
             g.fillStyle(PALETTE.shadowColor, 0.11);
             g.fillPoints(
                 [
@@ -243,6 +243,10 @@ export class Enemy {
             );
         } else if (this.type === 'siege') {
             g.fillRoundedRect(-r + PALETTE.shadowOffsetX, -r * 0.85 + PALETTE.shadowOffsetY, r * 2, r * 1.7, 6);
+        } else if (this.type === 'sapper') {
+            g.fillPoints(Enemy.hexPoints(r, PALETTE.shadowOffsetX, PALETTE.shadowOffsetY), true);
+        } else if (this.type === 'spear' || this.type === 'drummer') {
+            g.fillCircle(PALETTE.shadowOffsetX, PALETTE.shadowOffsetY, r);
         } else {
             g.fillRoundedRect(-r + PALETTE.shadowOffsetX, -r + PALETTE.shadowOffsetY, r * 2, r * 2, 7);
         }
@@ -253,6 +257,10 @@ export class Enemy {
             g.fillRoundedRect(-r, -r, r * 2, r * 2, 7);
             g.fillStyle(PALETTE.paperWhite, 0.35);
             g.fillRoundedRect(-r + 4, -r + 4, r * 2 - 8, r * 2 - 8, 4);
+            // Short sword held on the facing side
+            g.fillStyle(PALETTE.slateDark, 1);
+            g.fillRoundedRect(face > 0 ? r - 2 : -r - 8, -r * 0.55, 10, 3.4, 1.4);
+            g.fillRect(face > 0 ? r - 3 : -r + 1, -r * 0.55 - 2.5, 2, 8.4);
         } else if (this.type === 'scout') {
             g.fillTriangle(face * r, 0, -face * r, -r * 0.8, -face * r, r * 0.8);
             g.fillStyle(PALETTE.paperWhite, 0.5);
@@ -265,9 +273,16 @@ export class Enemy {
             g.fillStyle(PALETTE.slateDark, 1);
             const ramX = face < 0 ? -r - 5 : r - 3;
             g.fillRoundedRect(ramX, -6, 8, 12, 3);
+            // Two cart wheels along the bottom edge
+            g.fillStyle(PALETTE.slateDark, 1);
+            g.fillCircle(-r * 0.5, r * 0.85, 4.6);
+            g.fillCircle(r * 0.5, r * 0.85, 4.6);
+            g.fillStyle(PALETTE.paperWhite, 0.85);
+            g.fillCircle(-r * 0.5, r * 0.85, 1.6);
+            g.fillCircle(r * 0.5, r * 0.85, 1.6);
         } else if (this.type === 'sapper') {
-            // Clay sapper: rounded body + slate pickaxe held toward the wall
-            g.fillRoundedRect(-r, -r, r * 2, r * 2, 9);
+            // Clay sapper: hexagon body + slate pickaxe held toward the wall
+            g.fillPoints(Enemy.hexPoints(r, 0, 0), true);
             g.fillStyle(PALETTE.paperWhite, 0.4);
             g.fillCircle(-face * 3, -2, 3.2);
             g.lineStyle(2.6, PALETTE.slateDark, 1);
@@ -323,12 +338,25 @@ export class Enemy {
                 g.strokePath();
             }
         } else {
-            // Spear thrower pointing inward
-            g.fillRoundedRect(-r, -r, r * 2, r * 2, 8);
+            // Spear thrower: round body with a long spear across it, tip pointing inward
+            g.fillCircle(0, 0, r);
+            g.fillStyle(PALETTE.paperWhite, 0.35);
+            g.fillCircle(-face * 3, 3, r * 0.42);
             g.fillStyle(PALETTE.slateDark, 1);
-            const spearX = face < 0 ? -r - 6 : r - 10;
-            g.fillRoundedRect(spearX, -1.8, 16, 3.6, 1.5);
+            g.fillRoundedRect(-r - 4, -1.6, r * 2 + 8, 3.2, 1.4);
+            const tipX = face * (r + 4);
+            g.fillTriangle(tipX, -4.5, tipX, 4.5, tipX + face * 9, 0);
         }
+    }
+
+    /** Flat-sided hexagon (points left/right) used for the sapper silhouette and its shadow. */
+    private static hexPoints(r: number, ox: number, oy: number): Phaser.Math.Vector2[] {
+        const pts: Phaser.Math.Vector2[] = [];
+        for (let i = 0; i < 6; i++) {
+            const a = (Math.PI / 3) * i;
+            pts.push(new Phaser.Math.Vector2(ox + Math.cos(a) * r * 1.05, oy + Math.sin(a) * r * 0.95));
+        }
+        return pts;
     }
 
     /** Flying Boss: wide layered kite hull with paper sails and a gold core. */

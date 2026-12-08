@@ -64,6 +64,20 @@ describe('RunLog', () => {
         expect(log.data.cards[0].offered).toHaveLength(3);
     });
 
+    it('credits between-wave gold and level-up cards to the wave that just ended', () => {
+        const log = new RunLog({ heat: 0, startWave: 1, talents: {} }, new MemoryStorage() as unknown as Storage);
+        log.beginWave(snap({ wave: 1 }));
+        log.endWave(snap({ wave: 1, goldEarned: 50 }));
+        log.recordCard(1, 'rapid_fire', 'common', 'level', ['rapid_fire']);
+        log.beginWave(snap({ wave: 2, goldEarned: 80 }));
+        log.endWave(snap({ wave: 2, goldEarned: 120 }));
+        log.finish('quit', snap({ wave: 2, goldEarned: 125 }));
+        expect(log.data.waves[0].goldEarnedAfter).toBe(30);
+        expect(log.data.waves[0].cardsPicked).toEqual(['rapid_fire']);
+        expect(log.data.waves[1].goldEarned).toBe(40);
+        expect(log.data.waves[1].goldEarnedAfter).toBe(5);
+    });
+
     it('closes the open wave and saves on finish, keeping the stored list capped', () => {
         const storage = new MemoryStorage() as unknown as Storage;
         for (let i = 0; i < 35; i++) {

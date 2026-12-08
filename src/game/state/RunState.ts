@@ -194,6 +194,11 @@ export class RunState {
         return gained;
     }
 
+    /** Gold handed back (dismantle refund): spendable again, but not income, so it doesn't count toward banking. */
+    public refundGold(amount: number): void {
+        this.gold += Math.max(0, Math.round(amount));
+    }
+
     public spendGold(cost: number): boolean {
         if (this.gold < cost) return false;
         this.gold -= cost;

@@ -355,7 +355,7 @@ export class InteractionSystem {
             execute: this.confirmGate(dismantleFocus, 'dismantle-turret', () => {
                 const gained = slot.dismantle();
                 if (gained > 0) {
-                    runState.addGold(gained, false);
+                    runState.refundGold(gained);
                 }
                 this.sound.play('coin');
             }),

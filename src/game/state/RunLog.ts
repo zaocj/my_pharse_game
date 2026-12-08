@@ -41,10 +41,13 @@ export interface WaveLog {
     goldStart: number;
     goldEnd: number;
     goldEarned: number;
+    /** Gold earned after the wave ended and before the next began (leftover pickups, chapter bonus, early-call bonus) */
+    goldEarnedAfter?: number;
     kills: number;
     heroDeaths: number;
     levelEnd: number;
     turretsEnd: string[];
+    /** Cards picked during the wave, plus level-ups resolved right after it */
     cardsPicked: string[];
 }
 
@@ -91,6 +94,8 @@ export class RunLog {
 
     public readonly data: RunLogData;
     private open: OpenWave | null = null;
+    /** Last finished wave, which collects what happens between waves */
+    private lastClosed: { log: WaveLog; goldEarnedAtEnd: number } | null = null;
     private heroWasDead = false;
     private storage: Storage | null;
 
@@ -129,8 +134,16 @@ export class RunLog {
         this.heroWasDead = heroDead;
     }
 
+    /** Credits between-wave gold to the wave that just ended. */
+    private settleBetween(s: RunSnapshot): void {
+        if (!this.lastClosed) return;
+        this.lastClosed.log.goldEarnedAfter = s.goldEarned - this.lastClosed.goldEarnedAtEnd;
+    }
+
     beginWave(s: RunSnapshot): void {
         if (this.open) this.endWave(s);
+        this.settleBetween(s);
+        this.lastClosed = null;
         this.open = { start: s, startSec: this.data.totalSec, citadelHpMin: s.citadelHp, heroDeaths: 0, cards: [] };
     }
 
@@ -138,7 +151,7 @@ export class RunLog {
         const o = this.open;
         if (!o) return;
         this.open = null;
-        this.data.waves.push({
+        const log: WaveLog = {
             wave: o.start.wave,
             startSec: round1(o.startSec),
             durationSec: round1(this.data.totalSec - o.startSec),
@@ -157,12 +170,15 @@ export class RunLog {
             levelEnd: s.level,
             turretsEnd: [...s.turrets],
             cardsPicked: [...o.cards],
-        });
+        };
+        this.data.waves.push(log);
+        this.lastClosed = { log, goldEarnedAtEnd: s.goldEarned };
     }
 
     recordCard(wave: number, id: string, rarity: string, source: string, offered: string[]): void {
         this.data.cards.push({ wave, sec: round1(this.data.totalSec), id, rarity, source, offered: [...offered] });
         if (this.open) this.open.cards.push(id);
+        else if (this.lastClosed) this.lastClosed.log.cardsPicked.push(id);
     }
 
     recordVictory(): void {
@@ -172,6 +188,7 @@ export class RunLog {
 
     finish(result: RunResult, s: RunSnapshot): void {
         if (this.open) this.endWave(s);
+        this.settleBetween(s);
         this.data.result = result;
         this.data.endedAt = new Date().toISOString();
         this.data.totalSec = round1(this.data.totalSec);

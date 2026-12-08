@@ -219,3 +219,16 @@ describe('hero unlocks in the save', () => {
         expect(m.getData().heroBestWave.vanguard).toBe(12);
     });
 });
+
+describe('Forge Fortify', () => {
+    it('has no cap, grows in price and multiplies tower damage', () => {
+        const rs = new RunState(meta(), 'ranger');
+        const base = rs.turretDamageMult;
+        const c0 = rs.getFortifyCost();
+        rs.fortifyLevel = 3;
+        expect(rs.getFortifyCost()).toBeGreaterThan(c0);
+        expect(rs.turretDamageMult).toBeCloseTo(base * 1.06 ** 3);
+        rs.fortifyLevel = 30;
+        expect(Number.isFinite(rs.getFortifyCost())).toBe(true);
+    });
+});

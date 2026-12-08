@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../config/constants';
 import { ENEMY_CONFIGS } from '../../config/gameData';
-import { endlessHpMult, scaledEnemyStats } from '../EnemyScaling';
+import { endlessHpMult, lateRewardMult, scaledEnemyStats } from '../EnemyScaling';
 
 describe('EnemyScaling', () => {
     it('scales regular HP +22% per wave and elites x2.3', () => {
@@ -15,17 +15,22 @@ describe('EnemyScaling', () => {
         expect(scaledEnemyStats('colossus', 10, false).maxHp).toBe(BALANCE.bossBaseHp + 5 * BALANCE.bossHpPerWave);
     });
 
-    it('grows gold drops by 3% per wave', () => {
+    it('grows gold drops per wave, then tapers kill gold & XP late', () => {
         const g1 = scaledEnemyStats('siege', 1, false).goldReward;
+        const g7 = scaledEnemyStats('siege', 7, false).goldReward;
+        expect(g7).toBe(Math.round(g1 * (1 + 6 * BALANCE.goldRewardPerWave)));
+        expect(lateRewardMult(BALANCE.lateRewardStartWave - 1)).toBe(1);
+        expect(lateRewardMult(BALANCE.lateRewardStartWave)).toBeCloseTo(1 - BALANCE.lateRewardTaper);
+        expect(lateRewardMult(40)).toBe(BALANCE.lateRewardFloor);
         const g11 = scaledEnemyStats('siege', 11, false).goldReward;
-        expect(g11).toBe(Math.round(g1 * (1 + 10 * BALANCE.goldRewardPerWave)));
+        expect(g11).toBe(Math.round(g1 * (1 + 10 * BALANCE.goldRewardPerWave) * lateRewardMult(11)));
     });
 
     it('gives Boss summons no gold and half XP', () => {
         const normal = scaledEnemyStats('infantry', 10, false);
         const summon = scaledEnemyStats('infantry', 10, false, true);
         expect(summon.goldReward).toBe(0);
-        expect(summon.xpReward).toBe(Math.round(normal.xpReward * 0.5));
+        expect(Math.abs(summon.xpReward - normal.xpReward * 0.5)).toBeLessThanOrEqual(1);
         expect(summon.maxHp).toBe(normal.maxHp);
     });
 

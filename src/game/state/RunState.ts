@@ -119,6 +119,8 @@ export class RunState {
 
     // Forge purchases
     public forgeTurretDamageLevel: number;
+    /** Forge Fortify purchases this run (no cap) */
+    public fortifyLevel = 0;
     public unlockedExtraSlotsCount: number;
 
     constructor(meta: MetaSaveData, heroId: HeroId = meta.heroSelected ?? 'ranger') {
@@ -187,9 +189,14 @@ export class RunState {
         return (1 + this.heroDamageBonus) * this.heroDamageCardMult;
     }
 
-    /** Tower damage multiplier: (1 + Forge tower-damage tiers) x product of damage cards. */
+    /** Tower damage multiplier: (1 + Forge tower-damage tiers) x product of damage cards x Fortify tiers. */
     public get turretDamageMult(): number {
-        return (1 + this.turretDamageBonus) * this.turretDamageCardMult;
+        return (1 + this.turretDamageBonus) * this.turretDamageCardMult * Math.pow(BALANCE.fortifyDamageMult, this.fortifyLevel);
+    }
+
+    /** Forge "Fortify": repeatable, price grows x1.25 per purchase (rounded to 5g). */
+    public getFortifyCost(): number {
+        return Math.round((BALANCE.fortifyBaseCost * Math.pow(BALANCE.fortifyCostGrowth, this.fortifyLevel)) / 5) * 5;
     }
 
     public addGold(rawAmount: number, applyMultiplier = true): number {

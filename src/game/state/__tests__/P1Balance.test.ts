@@ -37,19 +37,20 @@ function mulberry32(seed: number): () => number {
 }
 
 describe('P1: linear XP curve', () => {
-    it('needs 70 XP for Lv.2 and 40 more per level after that', () => {
+    it('needs 70 XP for Lv.2 and xpPerLevel more per level after that', () => {
+        const step = BALANCE.xpPerLevel;
         expect(RunState.xpRequiredForLevel(1)).toBe(70);
-        expect(RunState.xpRequiredForLevel(2)).toBe(110);
-        expect(RunState.xpRequiredForLevel(10)).toBe(70 + 40 * 9);
+        expect(RunState.xpRequiredForLevel(2)).toBe(70 + step);
+        expect(RunState.xpRequiredForLevel(10)).toBe(70 + step * 9);
     });
 
     it('grants several levels from one big XP gain instead of only one', () => {
         const rs = new RunState(makeMeta());
-        const gained = rs.addXp(70 + 110 + 5);
+        const gained = rs.addXp(70 + (70 + BALANCE.xpPerLevel) + 5);
         expect(gained).toBe(2);
         expect(rs.level).toBe(3);
         expect(rs.xp).toBe(5);
-        expect(rs.xpToNext).toBe(150);
+        expect(rs.xpToNext).toBe(70 + 2 * BALANCE.xpPerLevel);
     });
 
     it('applies the War College talent to XP gains', () => {

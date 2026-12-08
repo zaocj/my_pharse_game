@@ -117,6 +117,7 @@ export const en = {
     'interact.heavyCrossbow': 'Heavy Crossbow',
     'interact.heavyCrossbowEquipped': 'Heavy Crossbow (Equipped)',
     'interact.towerDmg': 'All Towers +25% DMG (T{tier})',
+    'interact.fortify': 'Fortify +6% DMG · +5% HP (#{tier})',
     'interact.citadelTitle': 'Citadel Command Core',
     'interact.citadelSub': 'Core {hp}/{maxHp} • Spend gold on blessings, hero power & overdrive',
     'interact.buyBlessing': 'Buy Blessing (3-Choice)',

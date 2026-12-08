@@ -148,7 +148,7 @@ export class InteractionSystem {
             );
         } else {
             this.drawFocusRing(forge.x, forge.y, 44 * pulse, PALETTE.goldMustard);
-            this.activeContext = this.buildForgeContext(runState);
+            this.activeContext = this.buildForgeContext(runState, citadel, walls, turrets, barricades);
         }
 
         return this.activeContext;
@@ -578,7 +578,13 @@ export class InteractionSystem {
         };
     }
 
-    private buildForgeContext(runState: RunState): InteractionContext {
+    private buildForgeContext(
+        runState: RunState,
+        citadel: CitadelCore,
+        walls: WallSegment[],
+        turrets: TurretSlot[],
+        barricades: OutpostBarricade[]
+    ): InteractionContext {
         const loc = I18nManager.getInstance().getLocale();
         const actions: InteractionAction[] = [];
 
@@ -622,6 +628,30 @@ export class InteractionSystem {
                     runState.turretDamageBonus += 0.25;
                     this.sound.play('build');
                 }
+            },
+        });
+
+        // Fortify: the always-available gold sink once everything else is bought (no cap, price grows)
+        const fortifyCost = runState.getFortifyCost();
+        actions.push({
+            id: 'forge-fortify',
+            label: t('interact.fortify', { tier: runState.fortifyLevel + 1 }),
+            cost: fortifyCost,
+            hotkey: '4',
+            accent: 'gold',
+            canAfford: runState.gold >= fortifyCost,
+            execute: () => {
+                if (!runState.spendGold(fortifyCost)) return;
+                runState.fortifyLevel += 1;
+                const k = BALANCE.fortifyHpMult;
+                // The added HP comes in full (heal fraction = the share of max HP that was added)
+                const heal = 1 - 1 / k;
+                runState.structureHpMult *= k;
+                citadel.scaleMaxHp(k, heal);
+                walls.forEach((w) => w.scaleMaxHp(k, heal));
+                turrets.forEach((tSlot) => tSlot.scaleMaxHp(k, heal));
+                barricades.forEach((b) => b.scaleMaxHp(k, heal));
+                this.sound.play('build');
             },
         });
 

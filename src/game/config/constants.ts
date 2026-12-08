@@ -172,7 +172,7 @@ export const BALANCE = {
     /** XP needed for Lv.1 -> Lv.2. Each further level needs `xpPerLevel` more (linear, not exponential,
      *  so early levels don't come every few seconds and late waves still grant roughly one level each). */
     baseXpToLevel: 70,
-    xpPerLevel: 40,
+    xpPerLevel: 46,
 
     waveIntermissionSeconds: 14,
     waveWarningPostStartSeconds: 3.0,
@@ -185,8 +185,17 @@ export const BALANCE = {
     globalUpgradeCostGrowth: 1.6,
     temperHeroBaseCost: 80,
     forgeTowerDmgBaseCost: 75,
-    /** Enemy gold drops grow +3% per wave so the economy keeps pace with enemy HP */
-    goldRewardPerWave: 0.03,
+    /** Enemy gold drops grow +2% per wave (was 3%: late runs banked 2000-3000 unspent gold) */
+    goldRewardPerWave: 0.02,
+    /** From this wave on, kill gold & XP taper by `lateRewardTaper` per wave, down to `lateRewardFloor` */
+    lateRewardStartWave: 8,
+    lateRewardTaper: 0.035,
+    lateRewardFloor: 0.7,
+    /** Forge "Fortify" (repeatable gold sink): towers +6% damage, structures +5% max HP per tier */
+    fortifyBaseCost: 180,
+    fortifyCostGrowth: 1.25,
+    fortifyDamageMult: 1.06,
+    fortifyHpMult: 1.05,
 
     /** Clearing this wave wins the run (the player may continue in endless mode) */
     victoryWave: 15,

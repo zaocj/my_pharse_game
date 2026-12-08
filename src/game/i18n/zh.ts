@@ -119,6 +119,7 @@ export const zh: Record<TranslationKey, string> = {
     'interact.heavyCrossbow': '重型穿甲连弩',
     'interact.heavyCrossbowEquipped': '重型穿甲连弩（已装备）',
     'interact.towerDmg': '全炮塔伤害 +25% (T{tier})',
+    'interact.fortify': '城防强化 塔伤+6% 生命+5% ({tier})',
     'interact.citadelTitle': '主堡核心指挥台',
     'interact.citadelSub': '主堡 {hp}/{maxHp} • 消耗金币购买祝福、淬炼英雄或全城超载',
     'interact.buyBlessing': '购买城邦祝福 (3 选 1)',

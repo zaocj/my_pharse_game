@@ -21,6 +21,13 @@ export function endlessHpMult(wave: number): number {
     return extra > 0 ? Math.pow(BALANCE.endlessHpGrowth, extra) : 1;
 }
 
+/** Late-wave reward taper for kill gold & XP: 1 before `lateRewardStartWave`, then down to the floor. */
+export function lateRewardMult(wave: number): number {
+    const over = wave - BALANCE.lateRewardStartWave + 1;
+    if (over <= 0) return 1;
+    return Math.max(BALANCE.lateRewardFloor, 1 - BALANCE.lateRewardTaper * over);
+}
+
 export function scaledEnemyStats(
     type: EnemyType,
     wave: number,
@@ -34,6 +41,7 @@ export function scaledEnemyStats(
     const waveHpScale = 1 + (wave - 1) * 0.22;
     const waveDmgScale = 1 + (wave - 1) * 0.1;
     const waveGoldScale = 1 + Math.max(0, wave - 1) * BALANCE.goldRewardPerWave;
+    const lateMult = lateRewardMult(wave);
     // Boss summons drop no gold and half XP, so stalling a Boss to farm its summons doesn't pay
     const summonGoldMult = isSummon ? 0 : 1;
     const summonXpMult = isSummon ? 0.5 : 1;
@@ -54,7 +62,7 @@ export function scaledEnemyStats(
         damage: Math.round(cfg.damage * waveDmgScale * (elite ? 1.45 : 1) * mods.enemyDmgMult),
         speed: cfg.speed * (elite ? 0.94 : 1),
         radius: Math.round(cfg.radius * (elite ? 1.26 : 1)),
-        goldReward: Math.round(cfg.goldReward * (elite ? 2.4 : 1) * waveGoldScale * summonGoldMult),
-        xpReward: Math.round(cfg.xpReward * (elite ? 2.3 : 1) * summonXpMult),
+        goldReward: Math.round(cfg.goldReward * (elite ? 2.4 : 1) * waveGoldScale * summonGoldMult * lateMult),
+        xpReward: Math.round(cfg.xpReward * (elite ? 2.3 : 1) * summonXpMult * lateMult),
     };
 }

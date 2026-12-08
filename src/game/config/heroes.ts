@@ -10,7 +10,7 @@ export type HeroId = 'ranger' | 'vanguard' | 'engineer';
 export type AttackStyle = 'ranged' | 'melee';
 
 /** Active skill on Q / the skill button */
-export type SkillId = 'arrowRain' | 'shieldCharge' | 'deploySentry';
+export type SkillId = 'arrowRain' | 'lastStand' | 'deploySentry';
 
 export interface SkillDef {
     id: SkillId;
@@ -22,9 +22,20 @@ export interface SkillDef {
 
 export const SKILL_DEFS: Record<SkillId, SkillDef> = {
     arrowRain: { id: 'arrowRain', nameKey: 'skill.arrowRain.name', descKey: 'skill.arrowRain.desc', cooldown: 11 },
-    shieldCharge: { id: 'shieldCharge', nameKey: 'skill.shieldCharge.name', descKey: 'skill.shieldCharge.desc', cooldown: 8 },
+    lastStand: { id: 'lastStand', nameKey: 'skill.lastStand.name', descKey: 'skill.lastStand.desc', cooldown: 20 },
     deploySentry: { id: 'deploySentry', nameKey: 'skill.deploySentry.name', descKey: 'skill.deploySentry.desc', cooldown: 16 },
 };
+
+/** Last Stand (Vanguard skill) tuning */
+export const LAST_STAND = {
+    duration: 3,
+    /** +1 s per Unbroken card */
+    durationPerCard: 1,
+    damageMult: 1.5,
+    attackSpeedMult: 1.4,
+    /** Extra lifesteal per Unbroken card while active */
+    lifestealPerCard: 0.1,
+} as const;
 
 export interface HeroDef {
     id: HeroId;
@@ -82,7 +93,7 @@ export const HERO_DEFS: Record<HeroId, HeroDef> = {
         baseLifesteal: 0.05,
         baseDamageReduction: 0.12,
         weapons: ['sword', 'twinblades', 'greataxe'],
-        skill: 'shieldCharge',
+        skill: 'lastStand',
         buildCostMult: 1,
         repairCostMult: 1,
     },

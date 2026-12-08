@@ -24,11 +24,6 @@ const RAIN_RADIUS = 105;
 const RAIN_DAMAGE_MULT = 2.6;
 const RAIN_DELAY = 0.45;
 const RAIN_SEARCH_RANGE = 480;
-/** Shield Charge tuning */
-const CHARGE_DISTANCE = 190;
-const CHARGE_DURATION = 0.2;
-const CHARGE_DAMAGE_MULT = 2;
-const CHARGE_KNOCKBACK = 40;
 /** Sentry tuning */
 const SENTRY_SHOT_SPEED = 620;
 
@@ -96,7 +91,7 @@ class Sentry {
 
 /**
  * Each hero's active skill (Q or the HUD button): cooldown, targeting, and the effects that play out
- * over time (Arrow Rain telegraph, Shield Charge dash hits, Engineer sentries).
+ * over time (Arrow Rain telegraph, Last Stand aura, Engineer sentries).
  */
 export class HeroSkillSystem {
     private scene: Phaser.Scene;
@@ -105,10 +100,8 @@ export class HeroSkillSystem {
     private cooldown = 0;
     private rains: PendingRain[] = [];
     private sentries: Sentry[] = [];
-    private chargeHits = new Set<Enemy>();
-    private charging = false;
-    private chargeAngle = 0;
-    private chargeDamage = 0;
+    /** Last Stand aura around the hero while the skill runs */
+    private standGfx: Phaser.GameObjects.Graphics | null = null;
 
     constructor(scene: Phaser.Scene, combat: CombatSystem) {
         this.scene = scene;
@@ -137,8 +130,8 @@ export class HeroSkillSystem {
             case 'arrowRain':
                 ok = this.castArrowRain(hero, runState);
                 break;
-            case 'shieldCharge':
-                ok = this.castShieldCharge(hero, runState);
+            case 'lastStand':
+                ok = this.castLastStand(hero, runState);
                 break;
             case 'deploySentry':
                 ok = this.castSentry(hero, runState);
@@ -152,7 +145,7 @@ export class HeroSkillSystem {
     public update(dt: number, hero: Hero, runState: RunState): void {
         this.cooldown = Math.max(0, this.cooldown - dt);
         this.updateRains(dt, runState);
-        this.updateCharge(hero, runState);
+        this.updateLastStand(dt, hero, runState);
         this.updateSentries(dt, runState);
     }
 
@@ -247,50 +240,42 @@ export class HeroSkillSystem {
         }
     }
 
-    // ---------------------------------------------------------------- Shield Charge
+    // ---------------------------------------------------------------- Last Stand
 
-    private castShieldCharge(hero: Hero, runState: RunState): boolean {
-        const angle = hero.manualAimActive
-            ? Phaser.Math.Angle.Between(hero.x, hero.y, hero.manualAimPoint.x, hero.manualAimPoint.y)
-            : hero.aimAngle;
-        const distance = CHARGE_DISTANCE + 40 * runState.juggernautStacks;
-        hero.startDash(angle, distance, CHARGE_DURATION);
-        this.charging = true;
-        this.chargeAngle = angle;
-        this.chargeHits.clear();
-        this.chargeDamage = Math.round(runState.getHeroDamage() * CHARGE_DAMAGE_MULT);
+    private castLastStand(hero: Hero, runState: RunState): boolean {
+        runState.lastStandTimer = runState.getLastStandDuration();
+        hero.deathless = true;
+        if (!this.standGfx) this.standGfx = this.scene.add.graphics().setDepth(34);
         this.sound.play('slam');
         shakeCamera(this.scene, 90, 0.002);
+        this.combat.spawnShards(hero.x, hero.y, PALETTE.enemyCoral, 6);
         return true;
     }
 
-    private updateCharge(hero: Hero, runState: RunState): void {
-        if (!this.charging) return;
-        if (!hero.isDashing || hero.isDead) {
-            this.charging = false;
-            return;
+    private updateLastStand(dt: number, hero: Hero, runState: RunState): void {
+        if (runState.lastStandTimer <= 0) return;
+        runState.lastStandTimer = Math.max(0, runState.lastStandTimer - dt);
+        const active = runState.lastStandTimer > 0;
+        hero.deathless = active;
+        const g = this.standGfx;
+        if (!g) return;
+        g.clear();
+        if (!active) return;
+        // Steady red-gold ring with slowly turning notches; fades over the last half second (no flashing)
+        const fade = Math.min(1, runState.lastStandTimer / 0.5);
+        const r = hero.radius + 12;
+        const spin = runState.lastStandTimer * 1.6;
+        g.fillStyle(PALETTE.enemyCoral, 0.1 * fade);
+        g.fillCircle(hero.x, hero.y, r + 4);
+        g.lineStyle(3, PALETTE.enemyCoral, 0.75 * fade);
+        g.strokeCircle(hero.x, hero.y, r);
+        g.fillStyle(0xf2c14e, 0.95 * fade);
+        for (let k = 0; k < 6; k++) {
+            const a = spin + (k * Math.PI) / 3;
+            const x = hero.x + Math.cos(a) * r;
+            const y = hero.y + Math.sin(a) * r;
+            g.fillTriangle(x + Math.cos(a) * 6, y + Math.sin(a) * 6, x - Math.sin(a) * 3, y + Math.cos(a) * 3, x + Math.sin(a) * 3, y - Math.cos(a) * 3);
         }
-        const ux = Math.cos(this.chargeAngle);
-        const uy = Math.sin(this.chargeAngle);
-        let dealt = 0;
-        let hits = 0;
-        for (const e of this.combat.enemies) {
-            if (!e.alive || this.chargeHits.has(e)) continue;
-            if (Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) > hero.radius + e.radius + 12) continue;
-            this.chargeHits.add(e);
-            hits += 1;
-            dealt += this.combat.dealSkillDamage(e, this.chargeDamage, runState);
-            if (!e.isBoss) e.knockback(ux * CHARGE_KNOCKBACK, uy * CHARGE_KNOCKBACK);
-            this.combat.spawnShards(e.x, e.y, e.color, 3);
-        }
-        if (hits > 0) {
-            this.sound.play('hit');
-            let heal = dealt * runState.getHeroLifesteal();
-            heal += hits * hero.maxHp * 0.06 * runState.juggernautStacks;
-            hero.heal(heal);
-        }
-        // a few paper chips trail the dash
-        this.combat.spawnShards(hero.x - ux * 14, hero.y - uy * 14, PALETTE.heroSage, 1);
     }
 
     // ---------------------------------------------------------------- Sentries
@@ -362,6 +347,7 @@ export class HeroSkillSystem {
         this.rains = [];
         for (const s of this.sentries) s.destroyNow();
         this.sentries = [];
-        this.charging = false;
+        this.standGfx?.destroy();
+        this.standGfx = null;
     }
 }

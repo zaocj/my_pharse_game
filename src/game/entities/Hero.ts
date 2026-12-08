@@ -26,10 +26,8 @@ export class Hero {
     public invulnTimer = 0;
     /** Called with the damage actually taken (after armor), for thorns-style reactions */
     public onHurt: ((amount: number) => void) | null = null;
-    /** Shield Charge dash: forced movement for a moment */
-    private dashTimer = 0;
-    private dashVx = 0;
-    private dashVy = 0;
+    /** Last Stand: damage can't take the hero below 1 HP while set (managed by HeroSkillSystem) */
+    public deathless = false;
     /** Extra rotation on top of aimAngle while a melee swing plays */
     private swingOffset = 0;
     private swingTween: Phaser.Tweens.Tween | null = null;
@@ -46,6 +44,8 @@ export class Hero {
     private respawnText: Phaser.GameObjects.Text;
     private lastWeaponForm: WeaponForm;
     private faceDir = 1;
+    /** Horizontal walking direction this frame (-1/1), 0 when not walking sideways: walking wins over aim for facing */
+    private moveFace = 0;
 
     // Input state
     private moveVec = new Phaser.Math.Vector2();
@@ -109,7 +109,7 @@ export class Hero {
 
     /** Mirror the body (eyes + cape) to face the aim direction; only touches scale when the side flips. */
     private applyFacing(force = false): void {
-        const face = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
+        const face = this.moveFace !== 0 ? this.moveFace : Math.cos(this.aimAngle) >= 0 ? 1 : -1;
         if (!force && face === this.faceDir) return;
         this.faceDir = face;
         const k = this.radius / HERO_DESIGN_RADIUS;
@@ -193,15 +193,8 @@ export class Hero {
         }
 
         this.fireCooldown = Math.max(0, this.fireCooldown - dt);
-
-        if (this.dashTimer > 0) {
-            const step = Math.min(dt, this.dashTimer);
-            this.dashTimer -= step;
-            this.tryMove(this.dashVx * step, this.dashVy * step, walls);
-            this.container.setPosition(this.x, this.y);
-            this.weaponGfx.setRotation(this.aimAngle + this.swingOffset);
-            return;
-        }
+        // A wall rebuilt on top of the hero would trap them: step out to the nearest free side
+        this.unstickFromWalls(walls);
 
         // Compute movement vector
         let mx = 0;
@@ -212,6 +205,7 @@ export class Hero {
         if (cursors.down.isDown || wasd.S.isDown) my += 1;
 
         const speed = runState.getHeroSpeed();
+        this.moveFace = mx;
         if (mx !== 0 || my !== 0) {
             this.moveVec.set(mx, my).normalize();
             this.tryMove(this.moveVec.x * speed * dt, this.moveVec.y * speed * dt, walls);
@@ -220,6 +214,7 @@ export class Hero {
             const dy = this.manualAimPoint.y - this.y;
             const dist = Math.hypot(dx, dy);
             if (dist > 14) {
+                if (Math.abs(dx) > 6) this.moveFace = dx > 0 ? 1 : -1;
                 const step = Math.min(dist, speed * dt);
                 this.tryMove((dx / dist) * step, (dy / dist) * step, walls);
             }
@@ -245,6 +240,40 @@ export class Hero {
         }
         if (!this.collidesWithSolidWall(this.x, nextY, walls)) {
             this.y = nextY;
+        }
+    }
+
+    private unstickFromWalls(walls: WallSegment[]): void {
+        if (!this.collidesWithSolidWall(this.x, this.y, walls)) return;
+        const r = this.radius - 2;
+        for (const w of walls) {
+            if (w.isGate || !w.isIntact) continue;
+            const left = w.x - w.width / 2 - r;
+            const right = w.x + w.width / 2 + r;
+            const top = w.top - r + 4;
+            const bottom = w.bottom + r - 4;
+            if (this.x > left && this.x < right && this.y > top && this.y < bottom) {
+                // Candidate exits, nearest first; take the first one that isn't inside another wall
+                const exits: Array<[number, number]> = [
+                    [left - 1, this.y],
+                    [right + 1, this.y],
+                    [this.x, top - 1],
+                    [this.x, bottom + 1],
+                ];
+                // Prefer the inner (Citadel) side: a step outward costs as much as 24 px of extra distance
+                const cost = ([ex, ey]: [number, number]) =>
+                    Math.hypot(ex - this.x, ey - this.y) + (Math.abs(ex - GAME_WIDTH / 2) > Math.abs(this.x - GAME_WIDTH / 2) ? 24 : 0);
+                exits.sort((a, b) => cost(a) - cost(b));
+                for (const [ex, ey] of exits) {
+                    if (ey < MAP.playTopY + 18 || ey > GAME_HEIGHT - 28) continue;
+                    if (!this.collidesWithSolidWall(ex, ey, walls)) {
+                        this.x = ex;
+                        this.y = ey;
+                        this.container.setPosition(this.x, this.y);
+                        return;
+                    }
+                }
+            }
         }
     }
 
@@ -302,19 +331,6 @@ export class Hero {
         });
     }
 
-    public get isDashing(): boolean {
-        return this.dashTimer > 0;
-    }
-
-    /** Dash `distance` px along `angle` over `duration` s, untouchable while it lasts */
-    public startDash(angle: number, distance: number, duration: number): void {
-        this.dashTimer = duration;
-        this.dashVx = (Math.cos(angle) * distance) / duration;
-        this.dashVy = (Math.sin(angle) * distance) / duration;
-        this.invulnTimer = Math.max(this.invulnTimer, duration + 0.12);
-        this.setAimAngle(angle);
-    }
-
     public heal(amount: number): void {
         if (this.isDead || amount <= 0 || this.hp >= this.maxHp) return;
         this.hp = Math.min(this.maxHp, this.hp + amount);
@@ -338,6 +354,13 @@ export class Hero {
     public takeDamage(rawAmount: number): number {
         if (this.isDead || this.invulnTimer > 0) return 0;
         const amount = Math.max(1, Math.round(rawAmount * this.damageTakenMult));
+        if (this.hp - amount <= 0 && this.deathless) {
+            // Last Stand: hits still land, but the hero holds at 1 HP (Undying Oath stays unspent)
+            this.hp = 1;
+            this.refreshHpBar();
+            this.onHurt?.(amount);
+            return amount;
+        }
         if (this.hp - amount <= 0 && this.cheatDeathReady) {
             // Undying Oath: survive at 40% and shrug off hits for a moment
             this.cheatDeathReady = false;
@@ -392,7 +415,6 @@ export class Hero {
     private respawn(): void {
         this.isDead = false;
         this.invulnTimer = 0;
-        this.dashTimer = 0;
         this.respawnTimer = 0;
         this.hp = this.maxHp;
         this.bodyGfx.setAlpha(1);

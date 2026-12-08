@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cardsForHero, LEVEL_UP_CARDS } from '../../config/gameData';
-import { HERO_DEFS, HERO_ORDER, SKILL_DEFS, WEAPON_STATS } from '../../config/heroes';
+import { HERO_DEFS, HERO_ORDER, LAST_STAND, SKILL_DEFS, WEAPON_STATS } from '../../config/heroes';
 import { MetaSaveData, MetaSaveManager } from '../MetaSaveManager';
 import { RunState } from '../RunState';
 
@@ -104,6 +104,43 @@ describe('skills and the Engineer', () => {
         expect(rs.getSkillCooldown()).toBe(SKILL_DEFS.arrowRain.cooldown);
         rs.skillCooldownMult *= 0.85;
         expect(rs.getSkillCooldown()).toBeCloseTo(SKILL_DEFS.arrowRain.cooldown * 0.85);
+    });
+
+    it('Last Stand boosts Vanguard damage and attack speed only while active', () => {
+        const rs = new RunState(meta(), 'vanguard');
+        expect(rs.skill.id).toBe('lastStand');
+        const dmg = rs.getHeroDamage();
+        const interval = rs.getHeroFireInterval();
+        expect(rs.getLastStandDuration()).toBe(LAST_STAND.duration);
+        rs.lastStandTimer = rs.getLastStandDuration();
+        expect(rs.getHeroDamage()).toBe(Math.round(dmg * LAST_STAND.damageMult));
+        expect(rs.getHeroFireInterval()).toBeCloseTo(interval / LAST_STAND.attackSpeedMult);
+        rs.juggernautStacks = 1;
+        expect(rs.getLastStandDuration()).toBe(LAST_STAND.duration + LAST_STAND.durationPerCard);
+        rs.lastStandTimer = 0;
+        expect(rs.getHeroDamage()).toBe(dmg);
+    });
+
+    it('keeps shared tower cards showing up for heroes with many exclusive cards', () => {
+        const towerTags = ['card.tag.mortarTower', 'card.tag.archerTower', 'card.tag.frostTower', 'card.tag.allTowers', 'card.tag.archerAndHero'];
+        let seed = 11;
+        const rng = () => {
+            seed = (seed * 16807) % 2147483647;
+            return seed / 2147483647;
+        };
+        const share = (hero: 'ranger' | 'vanguard') => {
+            const rs = new RunState(meta(), hero);
+            let tower = 0;
+            let total = 0;
+            for (let i = 0; i < 3000; i++) {
+                for (const c of rs.drawLevelUpChoices(3, new Set(), new Set(), rng)) {
+                    total += 1;
+                    if (towerTags.includes(c.tagKeys[0])) tower += 1;
+                }
+            }
+            return tower / total;
+        };
+        expect(share('vanguard')).toBeGreaterThan(share('ranger') * 0.85);
     });
 
     it('discounts Engineer building but never below the dismantle refund', () => {

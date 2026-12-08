@@ -269,6 +269,8 @@ export class InteractionSystem {
                         label: t(cfg.nameKey),
                         cost: buildCost,
                         hotkey: String(idx + 1),
+                        // Building is 1/2/3 only: E right after unlocking a slot must not drop an Archer tower in it
+                        skipPrimaryHotkey: true,
                         accent: accents[type],
                         canAfford: runState.gold >= buildCost,
                         execute: () => {
@@ -292,7 +294,8 @@ export class InteractionSystem {
                 id: 'upgrade-turret',
                 label: t('interact.upgradeTower', { lv: slot.level + 1 }),
                 cost: upCost,
-                hotkey: 'E',
+                hotkey: '1',
+                skipPrimaryHotkey: true,
                 accent: 'sage',
                 canAfford: runState.gold >= upCost,
                 execute: () => {
@@ -308,7 +311,8 @@ export class InteractionSystem {
                 id: 'overclock-turret',
                 label: t('interact.overclockTower', { oc: slot.overclockLevel + 1 }),
                 cost: ocCost,
-                hotkey: 'E',
+                hotkey: '1',
+                skipPrimaryHotkey: true,
                 accent: 'gold',
                 canAfford: runState.gold >= ocCost,
                 execute: () => {
@@ -327,6 +331,7 @@ export class InteractionSystem {
                 label: t('interact.repairTower'),
                 cost: repairCost,
                 hotkey: '2',
+                skipPrimaryHotkey: true,
                 accent: 'gold',
                 canAfford: runState.gold >= repairCost,
                 execute: () => {

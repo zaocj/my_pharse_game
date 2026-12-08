@@ -11,8 +11,11 @@ import {
     WeaponForm,
     evolutionsForHero,
 } from '../config/gameData';
-import { HERO_DEFS, HeroDef, HeroId, SKILL_DEFS, SkillDef, WEAPON_STATS } from '../config/heroes';
+import { HERO_DEFS, HeroDef, HeroId, LAST_STAND, SKILL_DEFS, SkillDef, WEAPON_STATS } from '../config/heroes';
 import { MetaSaveData } from './MetaSaveManager';
+
+/** In-tier draw weight of hero-exclusive cards (shared cards weigh 1). */
+export const HERO_CARD_WEIGHT = 0.45;
 
 export class RunState {
     public gold: number;
@@ -62,8 +65,10 @@ export class RunState {
     public skillCooldownMult = 1;
     /** Storm of Arrows stacks (Ranger skill card) */
     public arrowRainStacks = 0;
-    /** Juggernaut stacks (Vanguard skill card) */
+    /** Unbroken stacks (Vanguard skill card, id kept as 'juggernaut' for saves/logs) */
     public juggernautStacks = 0;
+    /** Seconds of Last Stand left (Vanguard skill) */
+    public lastStandTimer = 0;
     public buildCostCardMult = 1;
     public repairCostCardMult = 1;
     public sentryDurationBonus = 0;
@@ -343,7 +348,8 @@ export class RunState {
             // Step 2: pick a card inside that tier; tower affinity & evolution completion only reweight within the tier
             const tierCards = pool.filter((c) => c.rarity === tier);
             const cardWeights = tierCards.map((c) => {
-                let w = 1;
+                // Hero-exclusive cards are many (Vanguard has 10); damp them so shared tower cards still show up as often as for the Ranger
+                let w = c.heroes ? HERO_CARD_WEIGHT : 1;
                 if (c.towerAffinity && builtTurretTypes.has(c.towerAffinity)) w *= 1.25;
                 if (this.getPendingEvolutionForCard(c.id)) w *= 1.45;
                 return w;
@@ -498,14 +504,24 @@ export class RunState {
         const base = WEAPON_STATS[this.weaponForm].interval;
         const loneRateMult = 1 + this.loneHeroRatio * 1.1;
         const tranceMult = 1 + this.tranceStacks * 0.06;
-        return Math.max(0.08, base / (this.heroFireRateMult * loneRateMult * this.getOverdriveSpeedMult() * tranceMult));
+        const standMult = this.lastStandActive ? LAST_STAND.attackSpeedMult : 1;
+        return Math.max(0.08, base / (this.heroFireRateMult * loneRateMult * this.getOverdriveSpeedMult() * tranceMult * standMult));
     }
 
     public getHeroDamage(): number {
         const base = this.heroDef.baseDamage * WEAPON_STATS[this.weaponForm].damageMult;
         const loneDmgMult = 1 + this.loneHeroRatio * 1.8;
         const goldDmgMult = 1 + this.getGoldenBastionBonus();
-        return Math.round(base * this.heroDamageMult * loneDmgMult * goldDmgMult);
+        const standMult = this.lastStandActive ? LAST_STAND.damageMult : 1;
+        return Math.round(base * this.heroDamageMult * loneDmgMult * goldDmgMult * standMult);
+    }
+
+    public get lastStandActive(): boolean {
+        return this.lastStandTimer > 0;
+    }
+
+    public getLastStandDuration(): number {
+        return LAST_STAND.duration + LAST_STAND.durationPerCard * this.juggernautStacks;
     }
 
     /** Blood Rage: up to +80% damage as HP runs out */
@@ -531,7 +547,8 @@ export class RunState {
     }
 
     public getHeroLifesteal(): number {
-        return (this.heroDef.baseLifesteal + this.heroLifestealBonus) * (WEAPON_STATS[this.weaponForm].lifestealMult ?? 1);
+        const stand = this.lastStandActive ? LAST_STAND.lifestealPerCard * this.juggernautStacks : 0;
+        return (this.heroDef.baseLifesteal + this.heroLifestealBonus + stand) * (WEAPON_STATS[this.weaponForm].lifestealMult ?? 1);
     }
 
     /** Multiplier on damage the hero takes (armor), never below 0.4 */

@@ -6,6 +6,12 @@ export interface MetaSaveData {
     bestWave: number;
     bankedGold: number;
     muted: boolean;
+    /** 0..1 */
+    musicVolume: number;
+    /** 0..1 */
+    sfxVolume: number;
+    /** Turns off camera shake and hit-stop freezes */
+    reduceShake: boolean;
     locale: 'en' | 'zh';
     seenEnemies: EnemyType[];
     /** Number of runs that reached the victory wave */
@@ -32,6 +38,9 @@ const DEFAULT_SAVE: MetaSaveData = {
     bestWave: 0,
     bankedGold: 0,
     muted: false,
+    musicVolume: 0.7,
+    sfxVolume: 0.8,
+    reduceShake: false,
     locale: 'en',
     seenEnemies: [],
     victories: 0,
@@ -46,6 +55,11 @@ const DEFAULT_SAVE: MetaSaveData = {
         scholar: 0,
     },
 };
+
+function clampVolume(raw: unknown, fallback: number): number {
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+    return Math.max(0, Math.min(1, raw));
+}
 
 function clampTalent(id: TalentId, raw: unknown): number {
     const max = META_UPGRADES.find((u) => u.id === id)?.maxLevel ?? 0;
@@ -86,6 +100,9 @@ export class MetaSaveManager {
                 bestWave: typeof parsed.bestWave === 'number' ? Math.max(0, Math.floor(parsed.bestWave)) : 0,
                 bankedGold: typeof parsed.bankedGold === 'number' ? Math.max(0, Math.floor(parsed.bankedGold)) : 0,
                 muted: Boolean(parsed.muted),
+                musicVolume: clampVolume(parsed.musicVolume, DEFAULT_SAVE.musicVolume),
+                sfxVolume: clampVolume(parsed.sfxVolume, DEFAULT_SAVE.sfxVolume),
+                reduceShake: Boolean(parsed.reduceShake),
                 locale: parsed.locale === 'zh' ? 'zh' : 'en',
                 seenEnemies: Array.isArray(parsed.seenEnemies)
                     ? parsed.seenEnemies.filter((v): v is EnemyType => typeof v === 'string')
@@ -120,6 +137,9 @@ export class MetaSaveManager {
             bestWave: this.data.bestWave,
             bankedGold: this.data.bankedGold,
             muted: this.data.muted,
+            musicVolume: this.data.musicVolume,
+            sfxVolume: this.data.sfxVolume,
+            reduceShake: this.data.reduceShake,
             locale: this.data.locale,
             seenEnemies: [...this.data.seenEnemies],
             victories: this.data.victories,
@@ -156,6 +176,34 @@ export class MetaSaveManager {
 
     public setMuted(muted: boolean): void {
         this.data.muted = muted;
+        this.persist();
+    }
+
+    public getMusicVolume(): number {
+        return this.data.musicVolume;
+    }
+
+    public getSfxVolume(): number {
+        return this.data.sfxVolume;
+    }
+
+    public isReduceShake(): boolean {
+        return this.data.reduceShake;
+    }
+
+    /** Volume setters apply at once; pass persist=false while a slider is being dragged */
+    public setMusicVolume(v: number, persist = true): void {
+        this.data.musicVolume = clampVolume(v, this.data.musicVolume);
+        if (persist) this.persist();
+    }
+
+    public setSfxVolume(v: number, persist = true): void {
+        this.data.sfxVolume = clampVolume(v, this.data.sfxVolume);
+        if (persist) this.persist();
+    }
+
+    public setReduceShake(on: boolean): void {
+        this.data.reduceShake = on;
         this.persist();
     }
 

@@ -1,4 +1,5 @@
 import Phaser, { Scene } from 'phaser';
+import { hitStopAllowed, shakeCamera } from '../systems/ScreenShake';
 import { seededRandom } from '../graphics/PaperArt';
 import { RunLog, RunSnapshot } from '../state/RunLog';
 import { drawBush, drawFlower, drawPebble, drawTuft } from '../graphics/StructureArt';
@@ -380,6 +381,7 @@ export class Game extends Scene {
     }
 
     private requestHitStop(ms: number): void {
+        if (!hitStopAllowed()) return;
         this.hitStopMs = Math.max(this.hitStopMs, ms);
     }
 
@@ -409,7 +411,7 @@ export class Game extends Scene {
             const w = this.walls[i];
             if (this.wallWasIntact[i] && !w.isIntact) {
                 this.requestHitStop(FEEL.wallBreachHitStopMs);
-                this.cameras.main.shake(140, 0.003);
+                shakeCamera(this, 140, 0.003);
                 this.soundSynth.play('slam', w.side === 'left' ? -0.5 : 0.5);
             }
             this.wallWasIntact[i] = w.isIntact;
@@ -420,7 +422,7 @@ export class Game extends Scene {
         if (this.citadel.hp < this.lastCitadelHp && this.citadelHitStopCooldown <= 0) {
             this.citadelHitStopCooldown = FEEL.citadelHitStopCooldown;
             this.requestHitStop(FEEL.citadelHitStopMs);
-            this.cameras.main.shake(90, 0.0018);
+            shakeCamera(this, 90, 0.0018);
         }
         this.lastCitadelHp = this.citadel.hp;
 

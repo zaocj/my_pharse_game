@@ -1,4 +1,5 @@
 import { barEvents, midiToFreq, MusicMood, NoteEvent, secondsPerStep, STEPS_PER_BAR } from './MusicScore';
+import { MetaSaveManager } from '../state/MetaSaveManager';
 import { SoundSynth } from './SoundSynth';
 
 export type MusicTarget = MusicMood | 'off';
@@ -41,6 +42,7 @@ export class MusicEngine {
     private ducked = false;
     private hidden = false;
     private muted: boolean;
+    private volume = MetaSaveManager.getInstance().getMusicVolume();
 
     private constructor() {
         const synth = SoundSynth.getInstance();
@@ -82,8 +84,15 @@ export class MusicEngine {
         if (this.ctx && this.master) this.rampMaster(this.ctx.currentTime, 0.4);
     }
 
+    /** Player volume 0..1 from the settings panel */
+    public setVolume(v: number): void {
+        this.volume = Math.max(0, Math.min(1, v));
+        if (this.ctx && this.master) this.rampMaster(this.ctx.currentTime, 0.05);
+        this.refresh();
+    }
+
     private wanted(): MusicMood | null {
-        if (this.muted || this.hidden || this.target === 'off') return null;
+        if (this.muted || this.hidden || this.volume <= 0.001 || this.target === 'off') return null;
         return this.target;
     }
 
@@ -137,7 +146,7 @@ export class MusicEngine {
 
     private rampMaster(now: number, seconds: number): void {
         if (!this.master) return;
-        const v = MUSIC_VOLUME * (this.ducked ? DUCKED_FACTOR : 1);
+        const v = MUSIC_VOLUME * this.volume * (this.ducked ? DUCKED_FACTOR : 1);
         this.master.gain.cancelScheduledValues(now);
         this.master.gain.setValueAtTime(this.master.gain.value, now);
         this.master.gain.linearRampToValueAtTime(v, now + seconds);

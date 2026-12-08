@@ -27,9 +27,18 @@ export class SoundSynth {
     private muted: boolean;
     private lastPlayed: Map<SoundName, number> = new Map();
     private muteListeners: Array<(muted: boolean) => void> = [];
+    private sfxBus: GainNode | null = null;
+    private sfxVolume: number;
 
     private constructor() {
         this.muted = MetaSaveManager.getInstance().isMuted();
+        this.sfxVolume = MetaSaveManager.getInstance().getSfxVolume();
+    }
+
+    /** 0..1, applied live to every effect */
+    public setSfxVolume(v: number): void {
+        this.sfxVolume = Math.max(0, Math.min(1, v));
+        if (this.ctx && this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.02);
     }
 
     public static getInstance(): SoundSynth {
@@ -65,6 +74,9 @@ export class SoundSynth {
             const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
             if (!AudioCtx) return null;
             this.ctx = new AudioCtx();
+            this.sfxBus = this.ctx.createGain();
+            this.sfxBus.gain.value = this.sfxVolume;
+            this.sfxBus.connect(this.ctx.destination);
         }
         if (this.ctx.state === 'suspended') {
             this.ctx.resume().catch(() => {});
@@ -79,6 +91,7 @@ export class SoundSynth {
         if (nowMs - prev < minGap) return;
         this.lastPlayed.set(name, nowMs);
 
+        if (this.sfxVolume <= 0.001) return;
         const ctx = this.ensureContext();
         if (!ctx) return;
 
@@ -185,9 +198,9 @@ export class SoundSynth {
             const panner = ctx.createStereoPanner();
             panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), startTime);
             gain.connect(panner);
-            panner.connect(ctx.destination);
+            panner.connect(this.sfxBus ?? ctx.destination);
         } else {
-            gain.connect(ctx.destination);
+            gain.connect(this.sfxBus ?? ctx.destination);
         }
         osc.start(startTime);
         osc.stop(startTime + duration + 0.01);

@@ -1,4 +1,5 @@
 import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
+import { openSettingsPanel } from './SettingsPanel';
 import { CARD_ART, HUD_ICONS } from './v2Art';
 import { downloadRunLogs, isRunLogExportEnabled } from '../state/RunLog';
 
@@ -143,6 +144,7 @@ export class DomOverlay {
                             <span class="bb-badge bb-badge-sage">${t('menu.badge')}</span>
                             <div class="bb-top-btn-group">
                                 <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="lang">${t('lang.toggle')}</button>
+                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="settings">${t('settings.open')}</button>
                                 <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="mute">${isMuted ? t('common.soundOff') : t('common.soundOn')}</button>
                             </div>
                         </div>
@@ -196,6 +198,10 @@ export class DomOverlay {
                 e.stopPropagation();
                 i18n.toggleLocale();
                 render();
+            });
+            this.root.querySelector('[data-action="settings"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openSettingsPanel(this.root);
             });
             this.root.querySelectorAll('[data-heat]').forEach((btn) => {
                 btn.addEventListener('click', (e) => {
@@ -990,6 +996,7 @@ export class DomOverlay {
                         <div class="bb-pause-actions">
                             <button class="bb-btn bb-btn-primary" data-action="resume">${t('pause.resume')}</button>
                             <button class="bb-btn bb-btn-gold" data-action="restart">${t('pause.restart')}</button>
+                            <button class="bb-btn bb-btn-ghost" data-action="settings">${t('settings.open')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="lang">${t('lang.toggle')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="menu">${t('pause.menu')}</button>
                             ${runLogExportButton()}
@@ -1009,6 +1016,10 @@ export class DomOverlay {
             slot.querySelector('[data-action="lang"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 onToggleLocale();
+            });
+            slot.querySelector('[data-action="settings"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openSettingsPanel(slot);
             });
             slot.querySelector('[data-action="menu"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();

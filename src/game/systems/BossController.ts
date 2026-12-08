@@ -1,3 +1,4 @@
+import { shakeCamera } from './ScreenShake';
 import Phaser from 'phaser';
 import { BALANCE, FRONTS, PALETTE } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
@@ -202,7 +203,7 @@ export class BossController {
         // Large paper shard scatter + subtle camera shake + guaranteed bonus level-up choice
         onSpawnShards(boss.x, boss.y, PALETTE.enemyHeavy, 14);
         onSpawnShards(boss.x, boss.y, PALETTE.goldMustard, 10);
-        this.scene.cameras.main.shake(220, 0.004);
+        shakeCamera(this.scene, 220, 0.004);
         this.onHitStop?.(90);
         this.sound.play('levelup');
         onBonusLevelUp();
@@ -261,7 +262,7 @@ export class BossController {
             target.takeDamage(Math.round(boss.damage * BALANCE.bossBombardDamageMult));
             onSpawnShards(target.x, target.y, PALETTE.mortarClay, 10);
             this.sound.play('mortarHit', boss.side === 'left' ? -0.5 : 0.5);
-            this.scene.cameras.main.shake(120, 0.0025);
+            shakeCamera(this.scene, 120, 0.0025);
             this.onHitStop?.(45);
         }
         this.telegraphGfx.clear();
@@ -334,7 +335,7 @@ export class BossController {
 
         const pan = boss.side === 'left' ? -0.5 : 0.5;
         this.sound.play('slam', pan);
-        this.scene.cameras.main.shake(160, 0.003);
+        shakeCamera(this.scene, 160, 0.003);
         this.onHitStop?.(60);
         onSpawnShards(cx, cy, PALETTE.enemyCoral, 10);
 

@@ -259,6 +259,15 @@ export const zh: Record<TranslationKey, string> = {
     'pause.resume': '继续游戏 (P)',
     'pause.restart': '结算并重新开始',
     'pause.menu': '结算并返回主菜单',
+    'settings.open': '设置',
+    'settings.badge': '设置',
+    'settings.title': '游戏设置',
+    'settings.music': '音乐',
+    'settings.sfx': '音效',
+    'settings.reduceShake': '减少屏幕震动',
+    'settings.reduceShakeHint': '关闭镜头震动和命中时的短暂定格。',
+    'settings.mutedNote': '当前已静音，可以用声音按钮重新打开。',
+    'settings.done': '完成',
     'runlog.export': '导出本局日志',
 
     // Build Overview Modal

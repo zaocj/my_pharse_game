@@ -257,6 +257,15 @@ export const en = {
     'pause.resume': 'RESUME (P)',
     'pause.restart': 'BANK & RESTART',
     'pause.menu': 'BANK & MAIN MENU',
+    'settings.open': 'SETTINGS',
+    'settings.badge': 'SETTINGS',
+    'settings.title': 'Settings',
+    'settings.music': 'Music',
+    'settings.sfx': 'Sound effects',
+    'settings.reduceShake': 'Reduce screen shake',
+    'settings.reduceShakeHint': 'No camera shake or impact freeze frames.',
+    'settings.mutedNote': 'Sound is muted right now. Turn it back on with the sound button.',
+    'settings.done': 'DONE',
     'runlog.export': 'EXPORT RUN LOG',
 
     // Build Overview Modal

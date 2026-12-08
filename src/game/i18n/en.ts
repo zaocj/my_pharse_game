@@ -257,6 +257,7 @@ export const en = {
     'pause.resume': 'RESUME (P)',
     'pause.restart': 'BANK & RESTART',
     'pause.menu': 'BANK & MAIN MENU',
+    'runlog.export': 'EXPORT RUN LOG',
 
     // Build Overview Modal
     'build.badge': 'DECK & STATS',

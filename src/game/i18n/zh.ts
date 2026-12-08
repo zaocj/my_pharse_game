@@ -259,6 +259,7 @@ export const zh: Record<TranslationKey, string> = {
     'pause.resume': '继续游戏 (P)',
     'pause.restart': '结算并重新开始',
     'pause.menu': '结算并返回主菜单',
+    'runlog.export': '导出本局日志',
 
     // Build Overview Modal
     'build.badge': '卡组与属性',

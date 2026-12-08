@@ -1140,3 +1140,14 @@ html, body {
     height: 100%;
     display: block;
 }
+
+/* collected coin / gem reaches its HUD pill */
+@keyframes bb-pill-pulse {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+}
+
+.bb-pill-pulse {
+    animation: bb-pill-pulse 0.22s ease-out;
+}

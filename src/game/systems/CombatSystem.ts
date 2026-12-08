@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { FeedbackFx } from './FeedbackFx';
 import { distanceToSegment, leadAimPoint } from './Aiming';
 import { FRONTS, PALETTE, Side } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
@@ -69,6 +70,7 @@ export class CombatSystem {
     /** One emitter per shard shape: an emitter's texture applies to all of its live particles, so switching
      *  the texture of a shared emitter would reshape shards that are already flying. */
     private shardEmitters: Phaser.GameObjects.Particles.ParticleEmitter[];
+    private fx: FeedbackFx;
 
     public enemies: Enemy[] = [];
     public projectiles: Projectile[] = [];
@@ -82,6 +84,7 @@ export class CombatSystem {
     constructor(scene: Phaser.Scene) {
         this.scene = scene;
         this.trailGfx = scene.add.graphics().setDepth(36);
+        this.fx = new FeedbackFx(scene);
         this.shardEmitters = ['shard-square', 'shard-tri'].map((texture) =>
             scene.add
                 .particles(0, 0, texture, {
@@ -440,6 +443,8 @@ export class CombatSystem {
                         }
 
                         const dealt = this.applyDamageToEnemy(e, dmg, runState);
+                        // paper chips fly off on every direct hit (pooled particles, cheap)
+                        if (dealt > 0 && e.alive) this.spawnShards(p.x, p.y, e.color, 2);
 
                         if (p.kind === 'heroBolt') {
                             this.showDamageNumber(e.x, e.y - e.radius, dealt, DAMAGE_NUMBER_COLORS.crossbow);
@@ -1121,6 +1126,7 @@ export class CombatSystem {
     }
 
     private creditPickup(p: Pickup, runState: RunState, callbacks: CombatCallbacks): void {
+        this.fx.flyToHud(p.kind, p.x, p.y);
         if (p.kind === 'gold') {
             runState.addGold(p.value, true);
             this.sound.play('coin');
@@ -1150,6 +1156,7 @@ export class CombatSystem {
             const e = this.enemies[i];
             if (!e.alive) {
                 runState.kills += 1;
+                this.fx.tear(e);
                 if (e.isBoss) {
                     // Boss drops a shower of gold & XP pickups + triggers Boss death celebration & bonus upgrade
                     const coinPieces = 6;

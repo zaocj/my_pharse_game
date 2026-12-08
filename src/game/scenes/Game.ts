@@ -1,5 +1,6 @@
 import Phaser, { Scene } from 'phaser';
 import { seededRandom } from '../graphics/PaperArt';
+import { RunLog, RunSnapshot } from '../state/RunLog';
 import { drawBush, drawFlower, drawPebble, drawTuft } from '../graphics/StructureArt';
 import { ALL_FRONTS, BALANCE, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
 import { DISCOVERY_ENEMY_TIPS, LevelUpCard, META_EXTRA_SLOT_ORDER, TurretType } from '../config/gameData';
@@ -22,6 +23,9 @@ const LEVEL_UP_INPUT_LOCK_MS = 400;
 
 /** Game-feel tuning: freeze-frames on heavy impacts and the Citadel low-HP warning */
 const FEEL = {
+    /** Boss kill: world speed x0.3 for 0.9s of real time */
+    bossSlowMoMs: 900,
+    bossSlowMoTimeScale: 0.3,
     wallBreachHitStopMs: 60,
     citadelHitStopMs: 35,
     /** Seconds between Citadel hit-stops, so a crowd hitting the core doesn't stutter the game */
@@ -92,6 +96,7 @@ export class Game extends Scene {
     /** Banked gold already paid out at the victory screen, so a later game over doesn't bank it twice */
     private alreadyBanked = 0;
     private wasWaveActive = false;
+    private runLog!: RunLog;
     private pendingChoices: PendingChoice[] = [];
     private lastAnnouncedLevel = 1;
     private levelUpInputUnlockAt = 0;
@@ -100,6 +105,7 @@ export class Game extends Scene {
 
     // Game feel: hit-stop, wall breach & Citadel low-HP feedback
     private hitStopMs = 0;
+    private slowMoMs = 0;
     private citadelHitStopCooldown = 0;
     private lastCitadelHp = 0;
     private wallWasIntact: boolean[] = [];
@@ -134,6 +140,7 @@ export class Game extends Scene {
         this.currentLevelUpChoices = [];
         this.hudSyncAccum = 0;
         this.hitStopMs = 0;
+        this.slowMoMs = 0;
         this.citadelHitStopCooldown = 0;
         this.lastCitadelHp = 0;
         this.wallWasIntact = [];
@@ -214,6 +221,7 @@ export class Game extends Scene {
         this.combat = new CombatSystem(this);
         this.bossController = new BossController(this);
         this.waves = new WaveManager(this, devStartWave, this.heat);
+        this.runLog = new RunLog({ heat: this.heat, startWave: devStartWave, talents: { ...meta.talents } });
         this.interaction = new InteractionSystem(this);
         this.aimOverlayGfx = this.add.graphics().setDepth(33);
         this.bossController.onHitStop = (ms) => this.requestHitStop(ms);
@@ -278,7 +286,12 @@ export class Game extends Scene {
         }
 
         // Strict delta-based frame-rate independence (60Hz / 144Hz / 240Hz identical speed)
-        const dt = Math.min(delta, 50) / 1000;
+        let dt = Math.min(delta, 50) / 1000;
+        // Boss-kill slow motion: the world runs at a fraction of speed for a moment (tweens keep real time)
+        if (this.slowMoMs > 0) {
+            this.slowMoMs -= delta;
+            dt *= FEEL.bossSlowMoTimeScale;
+        }
 
         this.runState.tickTimers(dt);
         this.updateLoneHeroState();
@@ -288,6 +301,10 @@ export class Game extends Scene {
             this.handleEnemySpawned(enemy);
         });
         this.runState.wave = this.waves.currentWave;
+        this.runLog.tick(dt, this.citadel.hp, this.hero.isDead);
+        if (!this.wasWaveActive && this.waves.isWaveActive) {
+            this.runLog.beginWave(this.makeRunSnapshot());
+        }
         if (this.wasWaveActive && !this.waves.isWaveActive) {
             this.handleWaveCleared(this.waves.currentWave);
         }
@@ -315,6 +332,7 @@ export class Game extends Scene {
                 onLevelUp: () => this.queueLevelUp('level'),
                 onCitadelDestroyed: () => this.triggerGameOver(),
                 onBossKilled: (boss) => {
+                    this.slowMoMs = FEEL.bossSlowMoMs;
                     this.bossController.handleBossDefeated(
                         boss,
                         (x, y, color, count) => this.combat.spawnShards(x, y, color, count),
@@ -791,6 +809,7 @@ export class Game extends Scene {
     }
 
     private handleWaveCleared(wave: number): void {
+        this.runLog.endWave(this.makeRunSnapshot());
         // Every coin & gem left on the map flies to the hero
         this.combat.vacuumAllPickups();
 
@@ -811,6 +830,7 @@ export class Game extends Scene {
     }
 
     private triggerVictory(): void {
+        this.runLog.recordVictory();
         this.isVictoryPaused = true;
         this.tweens.pauseAll();
         this.hero.onPointerUp();
@@ -921,6 +941,7 @@ export class Game extends Scene {
     private settleRunOnQuit(): void {
         if (this.isGameOver) return;
         this.isGameOver = true;
+        this.runLog.finish(this.victoryReached ? 'victory' : 'quit', this.makeRunSnapshot());
         if (this.runState.totalGoldEarned === 0 && this.runState.kills === 0) return;
         MetaSaveManager.getInstance().recordRunResult(
             Math.max(1, this.waves.currentWave),
@@ -1053,6 +1074,13 @@ export class Game extends Scene {
 
     private applyLevelUpChoice(card: LevelUpCard): void {
         if (!this.isLevelUpPaused || this.isLevelUpInputLocked()) return;
+        this.runLog.recordCard(
+            this.waves.currentWave,
+            card.id,
+            card.rarity,
+            this.pendingChoices[0]?.source ?? 'level',
+            this.currentLevelUpChoices.map((c) => c.id)
+        );
         switch (card.id) {
             case 'rapid_fire':
                 this.runState.heroFireRateMult *= 1.25;
@@ -1149,6 +1177,7 @@ export class Game extends Scene {
     private triggerGameOver(): void {
         if (this.isGameOver) return;
         this.isGameOver = true;
+        this.runLog.finish('defeat', this.makeRunSnapshot());
         this.isManualPaused = false;
         this.isBuildModalOpen = false;
         this.isLevelUpPaused = false;
@@ -1181,6 +1210,37 @@ export class Game extends Scene {
                 this.scene.start('MainMenu');
             }
         );
+    }
+
+    /** Balance-log snapshot of the run right now. */
+    private makeRunSnapshot(): RunSnapshot {
+        let wallHp = 0;
+        let wallMax = 0;
+        let intact = 0;
+        for (const w of this.walls) {
+            wallHp += Math.max(0, w.hp);
+            wallMax += w.maxHp;
+            if (w.isIntact) intact += 1;
+        }
+        const turrets: string[] = [];
+        for (const tSlot of this.turrets) {
+            if (!tSlot.turretType) continue;
+            turrets.push(`${tSlot.turretType}${tSlot.level}${tSlot.overclockLevel > 0 ? `+${tSlot.overclockLevel}` : ''}`);
+        }
+        return {
+            wave: this.waves.currentWave,
+            gold: this.runState.gold,
+            goldEarned: this.runState.totalGoldEarned,
+            kills: this.runState.kills,
+            level: this.runState.level,
+            citadelHp: Math.round(this.citadel.hp),
+            citadelMaxHp: this.citadel.maxHp,
+            wallsIntact: intact,
+            wallsTotal: this.walls.length,
+            wallHpRatio: wallMax > 0 ? wallHp / wallMax : 0,
+            turrets,
+            cardsTotal: this.runState.getTotalPickedCards(),
+        };
     }
 
     private syncHud(): void {

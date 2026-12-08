@@ -435,8 +435,6 @@ function eliteRing(g: G, r: number): void {
 
 /** Draws an enemy into body + shadow graphics at design size, facing right. */
 export function drawEnemyArt(g: G, sh: G, type: EnemyType, o: EnemyArtOptions): void {
-    g.clear();
-    sh.clear();
     switch (type) {
         case 'infantry':
             infantry(g, sh);
@@ -479,7 +477,6 @@ export function drawEnemyArt(g: G, sh: G, type: EnemyType, o: EnemyArtOptions): 
 
 /** Frost crystals around the feet, shown while slowed (design-size, same scale as the body). */
 export function drawChillArt(g: G, r: number): void {
-    g.clear();
     for (const a of [-2.4, -0.9, 0.6, 2.0]) {
         const x = Math.cos(a) * r;
         const y = Math.sin(a) * r * 0.9 + 6;
@@ -502,6 +499,78 @@ export function drawChillArt(g: G, r: number): void {
             ],
             C.frost[0]
         );
+    }
+}
+
+/** Textures are baked at this multiple of design size so they stay crisp when scaled up (elites, Bosses). */
+export const ENEMY_TEXTURE_RES = 2;
+
+/** Half the side of the square texture box, in design units (covers weapons, trails, elite crown, halos). */
+function halfExtent(type: EnemyType): number {
+    const r = DESIGN_RADIUS[type];
+    return Math.ceil(Math.max(2.9 * r, r + 28));
+}
+
+export interface EnemyTextureSet {
+    body: string;
+    shadow: string;
+    chill: string;
+}
+
+export interface EnemyVariant {
+    elite: boolean;
+    enraged: boolean;
+    shieldBroken: boolean;
+}
+
+function bake(scene: Phaser.Scene, key: string, type: EnemyType, draw: (g: G) => void): void {
+    if (scene.textures.exists(key)) return;
+    const h = halfExtent(type);
+    const size = Math.ceil(h * 2 * ENEMY_TEXTURE_RES);
+    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+    g.translateCanvas(h * ENEMY_TEXTURE_RES, h * ENEMY_TEXTURE_RES);
+    g.scaleCanvas(ENEMY_TEXTURE_RES, ENEMY_TEXTURE_RES);
+    draw(g);
+    g.generateTexture(key, size, size);
+    g.destroy();
+}
+
+/**
+ * Bakes (once per type + look) and returns the texture keys for an enemy.
+ * Every enemy of the same type and state shares one texture, so a full screen of enemies
+ * costs one image draw each instead of re-running dozens of vector commands per frame.
+ */
+export function ensureEnemyTextures(scene: Phaser.Scene, type: EnemyType, v: EnemyVariant): EnemyTextureSet {
+    const tag = `${v.elite ? 1 : 0}${v.enraged ? 1 : 0}${v.shieldBroken ? 1 : 0}`;
+    const body = `bb-enemy-${type}-${tag}`;
+    const shadow = `bb-enemy-${type}-shadow`;
+    const chill = `bb-enemy-${type}-chill`;
+    const opts: EnemyArtOptions = { elite: v.elite, enraged: v.enraged, shieldBroken: v.shieldBroken, auraRadius: 0, scale: 1 };
+    if (!scene.textures.exists(body) || !scene.textures.exists(shadow)) {
+        // body and shadow come from one drawing pass; bake both from the same commands
+        const sink = scene.make.graphics({ x: 0, y: 0 }, false);
+        bake(scene, body, type, (g) => drawEnemyArt(g, sink, type, opts));
+        sink.destroy();
+        bake(scene, shadow, type, (sh) => {
+            const sinkBody = scene.make.graphics({ x: 0, y: 0 }, false);
+            drawEnemyArt(sinkBody, sh, type, opts);
+            sinkBody.destroy();
+        });
+    }
+    bake(scene, chill, type, (g) => drawChillArt(g, DESIGN_RADIUS[type] + 6));
+    return { body, shadow, chill };
+}
+
+/** War Drummer reach: very faint disc + dashed edge, in world px (kept faint so several drummers don't paint the field). */
+export function drawAuraRing(g: G, radius: number): void {
+    circle(g, 0, 0, radius, C.coral[1], 0.035);
+    const dashes = Math.max(12, Math.round(radius / 5));
+    g.lineStyle(1.4, C.coral[1], 0.32);
+    for (let i = 0; i < dashes; i++) {
+        const a0 = (i / dashes) * Math.PI * 2;
+        g.beginPath();
+        g.arc(0, 0, radius, a0, a0 + (Math.PI * 2) / dashes / 2.2, false);
+        g.strokePath();
     }
 }
 

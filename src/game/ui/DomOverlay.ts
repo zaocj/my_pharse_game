@@ -1,11 +1,24 @@
 import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
 import { CARD_ART, HUD_ICONS } from './v2Art';
+import { downloadRunLogs, isRunLogExportEnabled } from '../state/RunLog';
 
 /** Replace a button's text while keeping its icon. */
 function setBtnLabel(btn: Element, text: string): void {
     const label = btn.querySelector('.bb-btn-label');
     if (label) label.textContent = text;
     else btn.textContent = text;
+}
+
+/** Dev / ?log builds only: a button that downloads the stored run logs as JSON. */
+function runLogExportButton(): string {
+    return isRunLogExportEnabled() ? `<button class="bb-btn bb-btn-ghost" data-action="export-log">${t('runlog.export')}</button>` : '';
+}
+
+function bindRunLogExport(slot: HTMLElement): void {
+    slot.querySelector('[data-action="export-log"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        downloadRunLogs();
+    });
 }
 
 function cardArtHtml(badgeId: string): string {
@@ -979,6 +992,7 @@ export class DomOverlay {
                             <button class="bb-btn bb-btn-gold" data-action="restart">${t('pause.restart')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="lang">${t('lang.toggle')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="menu">${t('pause.menu')}</button>
+                            ${runLogExportButton()}
                         </div>
                     </div>
                 </div>
@@ -1000,6 +1014,7 @@ export class DomOverlay {
                 e.stopPropagation();
                 onMainMenu();
             });
+            bindRunLogExport(slot);
         };
 
         this.activeModalRerender = render;
@@ -1078,6 +1093,7 @@ export class DomOverlay {
                         </div>
 
                         <div class="bb-gameover-footer">
+                            ${runLogExportButton()}
                             <button class="bb-btn bb-btn-ghost" data-action="menu">${t('gameover.mainMenu')}</button>
                             <button class="bb-btn ${isVictory ? 'bb-btn-ghost' : 'bb-btn-primary bb-btn-lg'}" data-action="again">${t('gameover.playAgain')}</button>
                             ${
@@ -1090,6 +1106,7 @@ export class DomOverlay {
                 </div>
             `;
 
+            bindRunLogExport(slot);
             slot.querySelector('[data-action="again"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 onPlayAgain();

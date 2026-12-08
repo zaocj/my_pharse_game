@@ -3,7 +3,7 @@ import { BALANCE, FRONTS, MAP, PALETTE, Side } from '../config/constants';
 import { ENEMY_CONFIGS, EnemyType } from '../config/gameData';
 import { TranslationKey } from '../i18n/I18nManager';
 import { scaledEnemyStats } from '../systems/EnemyScaling';
-import { DESIGN_RADIUS, drawChillArt, drawEnemyArt } from '../graphics/EnemyArt';
+import { DESIGN_RADIUS, drawAuraRing, ENEMY_TEXTURE_RES, ensureEnemyTextures } from '../graphics/EnemyArt';
 
 export class Enemy {
     public readonly type: EnemyType;
@@ -58,9 +58,13 @@ export class Enemy {
 
     public container: Phaser.GameObjects.Container;
     private scene: Phaser.Scene;
-    private bodyGfx: Phaser.GameObjects.Graphics;
-    private chillGfx: Phaser.GameObjects.Graphics;
-    private groundGfx: Phaser.GameObjects.Graphics;
+    private bodyImg: Phaser.GameObjects.Image;
+    private chillImg: Phaser.GameObjects.Image;
+    private shadowImg: Phaser.GameObjects.Image;
+    /** Only War Drummers: faint dashed reach circle, drawn once in world px */
+    private auraGfx: Phaser.GameObjects.Graphics | null = null;
+    /** Texture key of the current body look (used by the paper-tear death effect) */
+    public bodyTextureKey = '';
     private flashOverlay: Phaser.GameObjects.Arc;
     private hpBg: Phaser.GameObjects.Rectangle;
     private hpFill: Phaser.GameObjects.Rectangle;
@@ -114,10 +118,14 @@ export class Enemy {
 
         const depth = this.isFlying ? 37 : this.isBoss ? 33 : isElite ? 31 : 28;
         this.container = scene.add.container(x, y).setDepth(depth);
-        this.bodyGfx = scene.add.graphics();
-        this.groundGfx = scene.add.graphics();
-        this.chillGfx = scene.add.graphics().setVisible(false);
-        drawChillArt(this.chillGfx, DESIGN_RADIUS[type] + 6);
+        const tex = ensureEnemyTextures(scene, type, { elite: isElite, enraged: false, shieldBroken: false });
+        this.bodyImg = scene.add.image(0, 0, tex.body);
+        this.shadowImg = scene.add.image(0, 0, tex.shadow);
+        this.chillImg = scene.add.image(0, 0, tex.chill).setVisible(false);
+        if (this.auraRadius > 0) {
+            this.auraGfx = scene.add.graphics();
+            drawAuraRing(this.auraGfx, this.auraRadius);
+        }
         this.flashOverlay = scene.add.circle(0, 0, this.radius + 1, 0xffffff, 0);
 
         const barW = Math.max(24, this.radius * 2.1);
@@ -127,7 +135,7 @@ export class Enemy {
             .setOrigin(0, 0.5)
             .setVisible(false);
 
-        this.container.add([this.groundGfx, this.bodyGfx, this.chillGfx, this.flashOverlay, this.hpBg, this.hpFill]);
+        this.container.add([...(this.auraGfx ? [this.auraGfx] : []), this.shadowImg, this.bodyImg, this.chillImg, this.flashOverlay, this.hpBg, this.hpFill]);
         this.drawShape();
     }
 
@@ -145,18 +153,23 @@ export class Enemy {
 
     private drawShape(): void {
         const face = this.getFaceDir();
-        const scale = this.radius / DESIGN_RADIUS[this.type];
-        drawEnemyArt(this.bodyGfx, this.groundGfx, this.type, {
+        const tex = ensureEnemyTextures(this.scene, this.type, {
             elite: this.isElite,
             enraged: this.enraged,
             shieldBroken: this.shieldBroken,
-            auraRadius: this.auraRadius,
-            scale,
         });
-        // Art is drawn facing right at design size: scale to the real radius and mirror for left-facing units
-        this.bodyGfx.setScale(face * scale, scale);
-        this.groundGfx.setScale(face * scale, scale);
-        this.chillGfx.setScale(scale);
+        this.bodyTextureKey = tex.body;
+        this.bodyImg.setTexture(tex.body);
+        // Textures are baked facing right at design size x ENEMY_TEXTURE_RES: scale to the real radius, mirror for left-facing units
+        const k = this.radius / DESIGN_RADIUS[this.type] / ENEMY_TEXTURE_RES;
+        this.bodyImg.setScale(face * k, k);
+        this.shadowImg.setScale(face * k, k);
+        this.chillImg.setScale(k);
+    }
+
+    /** Current on-screen scale of the body image (sign = facing). */
+    public getBodyScale(): { x: number; y: number } {
+        return { x: this.bodyImg.scaleX, y: this.bodyImg.scaleY };
     }
 
     public get isSlowed(): boolean {
@@ -175,7 +188,7 @@ export class Enemy {
         const effectiveFactor = Math.max(this.slowFloor, factor);
         this.slowFactor = Math.min(this.slowFactor, effectiveFactor);
         this.slowTimer = Math.max(this.slowTimer, duration);
-        this.chillGfx.setVisible(true);
+        this.chillImg.setVisible(true);
     }
 
     public updateTimers(dt: number): void {
@@ -200,11 +213,11 @@ export class Enemy {
             if (this.slowTimer <= 0) {
                 this.slowTimer = 0;
                 this.slowFactor = 1;
-                this.chillGfx.setVisible(false);
+                this.chillImg.setVisible(false);
             }
         }
         if (this.isFlying) {
-            this.bodyGfx.y = Math.sin(this.flyAge * 5.2 + this.flyPhase) * 3;
+            this.bodyImg.y = Math.sin(this.flyAge * 5.2 + this.flyPhase) * 3;
         }
     }
 

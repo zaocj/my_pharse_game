@@ -1,4 +1,5 @@
 import { Scene } from 'phaser';
+import { applyCameraScale } from '../systems/RenderScale';
 import { PALETTE } from '../config/constants';
 
 export class GameOver extends Scene {
@@ -7,6 +8,7 @@ export class GameOver extends Scene {
     }
 
     create(): void {
+        applyCameraScale(this);
         this.cameras.main.setBackgroundColor(PALETTE.bg);
         this.scene.start('MainMenu');
     }

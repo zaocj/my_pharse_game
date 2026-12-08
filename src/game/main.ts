@@ -5,6 +5,9 @@ import { Game as MainGame } from './scenes/Game';
 import { GameOver } from './scenes/GameOver';
 import { MainMenu } from './scenes/MainMenu';
 import { Preloader } from './scenes/Preloader';
+import { patchTextResolution, RENDER_SCALE } from './systems/RenderScale';
+
+patchTextResolution();
 
 const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
@@ -15,8 +18,9 @@ const config: Phaser.Types.Core.GameConfig = {
     scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
-        width: GAME_WIDTH,
-        height: GAME_HEIGHT,
+        // Real pixels = layout size x RENDER_SCALE; scenes zoom their camera to match (see RenderScale.ts)
+        width: GAME_WIDTH * RENDER_SCALE,
+        height: GAME_HEIGHT * RENDER_SCALE,
     },
     scene: [Boot, Preloader, MainMenu, MainGame, GameOver],
 };

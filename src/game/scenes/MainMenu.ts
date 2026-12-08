@@ -1,4 +1,5 @@
 import { Scene } from 'phaser';
+import { applyCameraScale } from '../systems/RenderScale';
 import { ALL_FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
 import { MusicEngine } from '../audio/MusicEngine';
@@ -10,6 +11,7 @@ export class MainMenu extends Scene {
     }
 
     create(): void {
+        applyCameraScale(this);
         this.cameras.main.setBackgroundColor(PALETTE.bg);
         this.drawPaperBackdrop();
 

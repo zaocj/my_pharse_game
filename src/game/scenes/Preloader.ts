@@ -1,4 +1,5 @@
 import { Scene } from 'phaser';
+import { applyCameraScale } from '../systems/RenderScale';
 import { GAME_HEIGHT, GAME_WIDTH, PALETTE } from '../config/constants';
 import { TextureFactory } from '../graphics/TextureFactory';
 import { t } from '../i18n/I18nManager';
@@ -9,6 +10,7 @@ export class Preloader extends Scene {
     }
 
     create(): void {
+        applyCameraScale(this);
         this.cameras.main.setBackgroundColor(PALETTE.bg);
         this.add
             .text(GAME_WIDTH / 2, GAME_HEIGHT / 2, t('app.loading'), {

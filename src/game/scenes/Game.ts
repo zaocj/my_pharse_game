@@ -1,4 +1,5 @@
 import Phaser, { Scene } from 'phaser';
+import { applyCameraScale } from '../systems/RenderScale';
 import { hitStopAllowed, shakeCamera } from '../systems/ScreenShake';
 import { seededRandom } from '../graphics/PaperArt';
 import { RunLog, RunSnapshot } from '../state/RunLog';
@@ -160,6 +161,7 @@ export class Game extends Scene {
     }
 
     create(): void {
+        applyCameraScale(this);
         this.cameras.main.setBackgroundColor(PALETTE.bg);
         this.drawBattlefieldMap();
 

@@ -1,4 +1,5 @@
 import { Scene } from 'phaser';
+import { applyCameraScale } from '../systems/RenderScale';
 
 export class Boot extends Scene {
     constructor() {
@@ -6,6 +7,7 @@ export class Boot extends Scene {
     }
 
     create(): void {
+        applyCameraScale(this);
         this.scene.start('Preloader');
     }
 }

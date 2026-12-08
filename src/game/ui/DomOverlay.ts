@@ -226,6 +226,16 @@ export class DomOverlay {
                     render();
                 });
             });
+            // Clicking anywhere on an owned hero's card selects it (locked heroes still need the unlock button)
+            this.root.querySelectorAll<HTMLElement>('[data-pick-hero]').forEach((card) => {
+                card.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = card.dataset.pickHero;
+                    if (!isHeroId(id) || !metaMgr.isHeroUnlocked(id) || metaMgr.getSelectedHero() === id) return;
+                    metaMgr.selectHero(id);
+                    render();
+                });
+            });
             this.root.querySelectorAll('[data-heat]').forEach((btn) => {
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -255,7 +265,7 @@ export class DomOverlay {
                     canBuy ? t('hero.unlock', { cost: def.unlockCost }) : t('hero.locked', { cost: def.unlockCost })
                 }</button>`;
             return `
-                <div class="bb-hero-card ${selected ? 'is-selected' : ''} ${owned ? '' : 'is-locked'}">
+                <div class="bb-hero-card ${selected ? 'is-selected' : ''} ${owned ? 'is-owned' : 'is-locked'}" ${owned ? `data-pick-hero="${id}"` : ''}>
                     <div class="bb-hero-head">
                         <div class="bb-hero-portrait">${HERO_ART[id] ?? ''}</div>
                         <div>

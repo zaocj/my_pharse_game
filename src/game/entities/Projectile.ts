@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { PALETTE } from '../config/constants';
 import { Enemy } from './Enemy';
 
-export type ProjectileKind = 'heroArrow' | 'heroBolt' | 'archerArrow' | 'frostOrb' | 'mortarShell' | 'enemySpear';
+export type ProjectileKind = 'heroArrow' | 'heroBolt' | 'heroWave' | 'archerArrow' | 'frostOrb' | 'mortarShell' | 'enemySpear';
 
 export interface ProjectileConfig {
     kind: ProjectileKind;
@@ -101,6 +101,22 @@ export class Projectile {
             g.fillCircle(0, 0, this.radius);
             g.fillStyle(PALETTE.mortarClay, 1);
             g.fillCircle(-1, -1, this.radius * 0.55);
+        } else if (this.kind === 'heroWave') {
+            // Sword wave: a paper-white crescent facing its flight direction
+            g.setRotation(angle);
+            const r = this.radius;
+            g.fillStyle(PALETTE.heroSageDark, 0.55);
+            g.beginPath();
+            g.arc(-4, 2, r + 2, -1.15, 1.15, false);
+            g.arc(-10, 2, r - 2, 1.0, -1.0, true);
+            g.closePath();
+            g.fillPath();
+            g.fillStyle(this.color, 0.95);
+            g.beginPath();
+            g.arc(-4, 0, r + 2, -1.15, 1.15, false);
+            g.arc(-10, 0, r - 2, 1.0, -1.0, true);
+            g.closePath();
+            g.fillPath();
         } else if (this.kind === 'frostOrb') {
             g.fillStyle(PALETTE.frostBlue, 1);
             g.fillCircle(0, 0, this.radius);

@@ -41,6 +41,10 @@ const BADGES: Record<string, BadgeDef> = {
         color: '#57606F',
         glyph: `<path d="M13 27 V15 H27 V27 M13 20 H27 M20 15 V27" ${STROKE}/>`,
     },
+    melee: {
+        color: '#007F65',
+        glyph: `<path d="M13 27 L25 15 M22 13 L27 13 L27 18 M15 21 L19 25" ${STROKE}/>`,
+    },
     evolution: {
         color: '#C0563E',
         glyph: `<path d="M20 11 C23 15 26 17 26 22 A6 6 0 0 1 14 22 C14 18 17 16 20 11 Z" ${STROKE}/>`,
@@ -50,6 +54,7 @@ const BADGES: Record<string, BadgeDef> = {
 /** Card category (first tag key) -> badge id. */
 const TAG_TO_BADGE: Partial<Record<TranslationKey, keyof typeof BADGES>> = {
     'card.tag.hero': 'hero',
+    'card.tag.melee': 'melee',
     'card.tag.allTowers': 'allTowers',
     'card.tag.archerTower': 'archer',
     'card.tag.archerAndHero': 'archer',

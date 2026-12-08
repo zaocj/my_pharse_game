@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../config/constants';
-import { CARD_EVOLUTIONS, LEVEL_UP_CARDS } from '../../config/gameData';
+import { evolutionsForHero, LEVEL_UP_CARDS } from '../../config/gameData';
 import { MetaSaveData } from '../MetaSaveManager';
 import { RunState } from '../RunState';
 
@@ -17,6 +17,9 @@ function makeMeta(): MetaSaveData {
         victories: 0,
         heatUnlocked: 0,
         heatSelected: 0,
+        heroesUnlocked: ['ranger'],
+        heroSelected: 'ranger',
+        heroBestWave: {},
         talents: {
             startingGold: 0,
             heroMight: 0,
@@ -46,10 +49,10 @@ describe('RunState roguelite card pool, evolutions, reroll/banish & Lone Hero', 
         expect(rs.isCardEligible(piercer)).toBe(false);
     });
 
-    it('unlocks all 3 dual-card evolutions and hints partner cards beforehand', () => {
+    it("unlocks every Ranger dual-card evolution and hints partner cards beforehand", () => {
         const rs = new RunState(makeMeta());
 
-        for (const evo of CARD_EVOLUTIONS) {
+        for (const evo of evolutionsForHero('ranger')) {
             const [first, second] = evo.requires;
             expect(rs.getPendingEvolutionForCard(first)).toBeNull();
             expect(rs.getPendingEvolutionForCard(second)).toBeNull();

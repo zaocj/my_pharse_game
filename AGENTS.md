@@ -36,6 +36,7 @@ This document defines the modular architecture, responsibilities, and engineerin
 | `src/game/main.ts` | `StartGame` | Phaser 4 `GameConfig` (`1280x720`, `FIT`, `CENTER_BOTH`) and scene registry. |
 | `src/game/config/constants.ts` | `PALETTE`, `MAP`, `FRONTS`, `ALL_FRONTS`, `BALANCE`, `Side`, `FrontDef` | Static visual palette, centered two-sided layout coordinates, per-front (`left`/`right`) definitions, and tuning constants. |
 | `src/game/config/gameData.ts` | `TURRET_CONFIGS`, `ENEMY_CONFIGS`, `LEVEL_UP_CARDS`, `FORGE_ITEMS`, `META_UPGRADES` | Data-driven definitions for towers, enemies, Roguelite upgrades, Forge unlocks, and permanent meta talents. |
+| `src/game/config/heroes.ts` | `HERO_DEFS`, `HERO_ORDER`, `WEAPON_STATS`, `HeroId` | Playable heroes as data (unlock cost, ranged/melee style, base HP/damage/armor/lifesteal, weapon list) and per-weapon stats. Hero-exclusive cards/evolutions are tagged with `heroes` in `gameData.ts`; `RunState` filters by `heroId`. |
 | `src/game/state/MetaSaveManager.ts` | `MetaSaveManager` | Reads/writes `localStorage` (`bestWave`, `bankedGold`, permanent talent levels, mute flag, `locale`, `seenEnemies`). |
 | `src/game/state/RunState.ts` | `RunState` | Per-run mutable statistics (gold, XP, level, wave, active weapon form, multipliers, counter-card bonuses, kill count). Pure data/logic—no Phaser display objects. |
 | `src/game/i18n/I18nManager.ts` | `I18nManager`, `t` | Zero-dependency locale state (`en`/`zh`), parameter interpolation `{key}`, persistence via `MetaSaveManager`, and live change subscriptions. |

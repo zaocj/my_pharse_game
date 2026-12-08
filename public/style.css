@@ -1257,3 +1257,162 @@ html, body {
     outline: 2px solid var(--frost);
     outline-offset: 2px;
 }
+
+/* Main menu: stats column + hero picker */
+.bb-menu-mid {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.bb-menu-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.bb-menu-stats .bb-stat-pill {
+    flex: 1;
+    justify-content: center;
+}
+
+.bb-hero-picker {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.bb-hero-card {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    background: var(--paper-bg);
+    border: 1.5px solid var(--paper-grid);
+    border-radius: 14px;
+    padding: 8px 10px 8px 4px;
+}
+
+.bb-hero-card.is-selected {
+    border-color: var(--sage);
+    box-shadow: inset 0 0 0 1px var(--sage);
+}
+
+.bb-hero-card.is-locked .bb-hero-portrait {
+    filter: grayscale(0.85);
+    opacity: 0.6;
+}
+
+.bb-hero-portrait {
+    flex: 0 0 76px;
+    display: flex;
+    align-items: center;
+}
+
+.bb-hero-portrait svg {
+    width: 76px;
+    height: auto;
+    display: block;
+}
+
+.bb-hero-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.bb-hero-name {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--slate-dark);
+}
+
+.bb-hero-role {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--slate-mid);
+    background: var(--paper-grid);
+    border-radius: 6px;
+    padding: 1px 6px;
+    margin-left: 4px;
+    vertical-align: 2px;
+}
+
+.bb-hero-desc {
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--slate-mid);
+    flex: 1;
+}
+
+.bb-hero-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.bb-hero-best {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--slate-mid);
+}
+
+.bb-hero-state {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--sage-dark);
+    letter-spacing: 0.06em;
+}
+
+.bb-hero-foot .bb-btn[disabled] {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* Main menu compaction so the hero row fits at 720px tall */
+.bb-menu-card {
+    padding: 16px 24px 18px;
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+}
+
+.bb-menu-card .bb-menu-top-row {
+    margin-bottom: 2px;
+}
+
+.bb-menu-card .bb-title-row {
+    margin: 0 0 2px;
+}
+
+.bb-menu-card .bb-subtitle {
+    margin-bottom: 10px;
+}
+
+.bb-menu-card .bb-meta-grid {
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.bb-menu-card .bb-meta-card {
+    padding: 9px 12px;
+    gap: 4px;
+}
+
+.bb-menu-card .bb-section-title {
+    margin-bottom: 6px;
+}
+
+.bb-hero-desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.bb-hero-foot .bb-btn {
+    white-space: nowrap;
+}

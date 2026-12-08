@@ -1,6 +1,7 @@
 import { BALANCE } from '../config/constants';
 import { EnemyType, META_UPGRADES } from '../config/gameData';
 import { clampHeat, MAX_HEAT } from '../systems/HeatLevels';
+import { HERO_DEFS, HeroId, isHeroId } from '../config/heroes';
 
 export interface MetaSaveData {
     bestWave: number;
@@ -20,6 +21,12 @@ export interface MetaSaveData {
     heatUnlocked: number;
     /** Beacon Level chosen for the next run (always <= heatUnlocked) */
     heatSelected: number;
+    /** Heroes bought with banked gold (the Ranger is always included) */
+    heroesUnlocked: HeroId[];
+    /** Hero for the next run (always unlocked) */
+    heroSelected: HeroId;
+    /** Best wave reached with each hero */
+    heroBestWave: Partial<Record<HeroId, number>>;
     talents: {
         startingGold: number;
         heroMight: number;
@@ -46,6 +53,9 @@ const DEFAULT_SAVE: MetaSaveData = {
     victories: 0,
     heatUnlocked: 0,
     heatSelected: 0,
+    heroesUnlocked: ['ranger'],
+    heroSelected: 'ranger',
+    heroBestWave: {},
     talents: {
         startingGold: 0,
         heroMight: 0,
@@ -96,6 +106,18 @@ export class MetaSaveManager {
                 heatUnlocked,
                 typeof parsed.heatSelected === 'number' ? clampHeat(parsed.heatSelected) : 0
             );
+            const heroesUnlocked: HeroId[] = ['ranger'];
+            if (Array.isArray(parsed.heroesUnlocked)) {
+                for (const h of parsed.heroesUnlocked) if (isHeroId(h) && !heroesUnlocked.includes(h)) heroesUnlocked.push(h);
+            }
+            const heroSelected: HeroId =
+                isHeroId(parsed.heroSelected) && heroesUnlocked.includes(parsed.heroSelected) ? parsed.heroSelected : 'ranger';
+            const heroBestWave: Partial<Record<HeroId, number>> = {};
+            if (parsed.heroBestWave && typeof parsed.heroBestWave === 'object') {
+                for (const [k, v] of Object.entries(parsed.heroBestWave)) {
+                    if (isHeroId(k) && typeof v === 'number' && Number.isFinite(v)) heroBestWave[k] = Math.max(0, Math.floor(v));
+                }
+            }
             return {
                 bestWave: typeof parsed.bestWave === 'number' ? Math.max(0, Math.floor(parsed.bestWave)) : 0,
                 bankedGold: typeof parsed.bankedGold === 'number' ? Math.max(0, Math.floor(parsed.bankedGold)) : 0,
@@ -110,6 +132,9 @@ export class MetaSaveManager {
                 victories,
                 heatUnlocked,
                 heatSelected,
+                heroesUnlocked,
+                heroSelected,
+                heroBestWave,
                 talents: {
                     startingGold: clampTalent('startingGold', parsed.talents?.startingGold),
                     heroMight: clampTalent('heroMight', parsed.talents?.heroMight),
@@ -145,6 +170,9 @@ export class MetaSaveManager {
             victories: this.data.victories,
             heatUnlocked: this.data.heatUnlocked,
             heatSelected: this.data.heatSelected,
+            heroesUnlocked: [...this.data.heroesUnlocked],
+            heroSelected: this.data.heroSelected,
+            heroBestWave: { ...this.data.heroBestWave },
             talents: { ...this.data.talents },
         };
     }
@@ -253,6 +281,41 @@ export class MetaSaveManager {
         }
         this.persist();
         return unlocked;
+    }
+
+    // ---------- Heroes ----------
+
+    public isHeroUnlocked(id: HeroId): boolean {
+        return this.data.heroesUnlocked.includes(id);
+    }
+
+    public getSelectedHero(): HeroId {
+        return this.data.heroSelected;
+    }
+
+    /** Spends banked gold on a hero. Returns false if already owned or too poor. */
+    public unlockHero(id: HeroId): boolean {
+        if (this.isHeroUnlocked(id)) return false;
+        const cost = HERO_DEFS[id].unlockCost;
+        if (this.data.bankedGold < cost) return false;
+        this.data.bankedGold -= cost;
+        this.data.heroesUnlocked.push(id);
+        this.data.heroSelected = id;
+        this.persist();
+        return true;
+    }
+
+    public selectHero(id: HeroId): boolean {
+        if (!this.isHeroUnlocked(id)) return false;
+        this.data.heroSelected = id;
+        this.persist();
+        return true;
+    }
+
+    public recordHeroWave(id: HeroId, wave: number): void {
+        if (wave <= (this.data.heroBestWave[id] ?? 0)) return;
+        this.data.heroBestWave[id] = wave;
+        this.persist();
     }
 
     public getUpgradeCost(id: TalentId): number {

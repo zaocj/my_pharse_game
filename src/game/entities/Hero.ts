@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { drawHeroBody, drawHeroWeapon, HERO_DESIGN_RADIUS } from '../graphics/StructureArt';
 import { BALANCE, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
 import { WeaponForm } from '../config/gameData';
+import { HERO_DEFS, HeroId } from '../config/heroes';
 import { t } from '../i18n/I18nManager';
 import { RunState } from '../state/RunState';
 import { isInSafeZone } from '../systems/FrontGeometry';
@@ -17,6 +18,17 @@ export class Hero {
     public fireCooldown = 0;
     public isDead = false;
     public respawnTimer = 0;
+    public readonly heroId: HeroId;
+    /** Armor: incoming damage is multiplied by this (kept in sync with RunState each frame) */
+    public damageTakenMult = 1;
+    /** Undying Oath: survive one killing blow (re-armed each wave) */
+    public cheatDeathReady = false;
+    public invulnTimer = 0;
+    /** Called with the damage actually taken (after armor), for thorns-style reactions */
+    public onHurt: ((amount: number) => void) | null = null;
+    /** Extra rotation on top of aimAngle while a melee swing plays */
+    private swingOffset = 0;
+    private swingTween: Phaser.Tweens.Tween | null = null;
 
     public container: Phaser.GameObjects.Container;
     private scene: Phaser.Scene;
@@ -28,7 +40,7 @@ export class Hero {
     private hpFill: Phaser.GameObjects.Rectangle;
     private respawnGfx: Phaser.GameObjects.Graphics;
     private respawnText: Phaser.GameObjects.Text;
-    private lastWeaponForm: WeaponForm = 'longbow';
+    private lastWeaponForm: WeaponForm;
     private faceDir = 1;
 
     // Input state
@@ -38,11 +50,13 @@ export class Hero {
     public manualAimActive = false;
     public manualAimPoint = new Phaser.Math.Vector2();
 
-    constructor(scene: Phaser.Scene, x: number, y: number) {
+    constructor(scene: Phaser.Scene, x: number, y: number, heroId: HeroId = 'ranger') {
         this.scene = scene;
         this.x = x;
         this.y = y;
-        this.maxHp = BALANCE.heroBaseMaxHp;
+        this.heroId = heroId;
+        this.lastWeaponForm = HERO_DEFS[heroId].weapons[0];
+        this.maxHp = HERO_DEFS[heroId].baseMaxHp;
         this.hp = this.maxHp;
 
         this.container = scene.add.container(x, y).setDepth(35);
@@ -80,12 +94,12 @@ export class Hero {
         ]);
 
         this.drawBody();
-        this.drawWeapon('longbow');
+        this.drawWeapon(this.lastWeaponForm);
         this.refreshHpBar();
     }
 
     private drawBody(): void {
-        drawHeroBody(this.bodyGfx);
+        drawHeroBody(this.bodyGfx, this.heroId);
         this.applyFacing(true);
     }
 
@@ -134,6 +148,11 @@ export class Hero {
     ): void {
         if (this.lastWeaponForm !== runState.weaponForm) {
             this.drawWeapon(runState.weaponForm);
+        }
+        this.damageTakenMult = runState.getHeroDamageTakenMult();
+        if (this.invulnTimer > 0) {
+            this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+            this.bodyGfx.setAlpha(this.invulnTimer > 0 ? 0.55 + 0.25 * Math.cos(this.invulnTimer * 9) : 1);
         }
 
         const expectedMaxHp = runState.getHeroMaxHp();
@@ -194,7 +213,7 @@ export class Hero {
         }
 
         this.container.setPosition(this.x, this.y);
-        this.weaponGfx.setRotation(this.aimAngle);
+        this.weaponGfx.setRotation(this.aimAngle + this.swingOffset);
         this.applyFacing();
     }
 
@@ -233,8 +252,47 @@ export class Hero {
 
     public setAimAngle(angle: number): void {
         this.aimAngle = angle;
-        this.weaponGfx.setRotation(angle);
+        this.weaponGfx.setRotation(angle + this.swingOffset);
         this.applyFacing();
+    }
+
+    /** Melee swing: the weapon sweeps across `arc` radians, alternating direction each swing */
+    private swingSide = 1;
+    public playSwing(arc: number, durationMs: number): void {
+        this.swingTween?.stop();
+        const half = Math.min(arc, Math.PI * 1.6) / 2;
+        this.swingSide = -this.swingSide;
+        const from = -half * this.swingSide;
+        this.swingOffset = from;
+        const state = { v: from };
+        this.swingTween = this.scene.tweens.add({
+            targets: state,
+            v: -from,
+            duration: durationMs,
+            ease: 'Cubic.easeOut',
+            onUpdate: () => {
+                this.swingOffset = state.v;
+                this.weaponGfx.setRotation(this.aimAngle + this.swingOffset);
+            },
+            onComplete: () => {
+                // settle back to pointing at the target
+                this.scene.tweens.add({
+                    targets: state,
+                    v: 0,
+                    duration: 120,
+                    onUpdate: () => {
+                        this.swingOffset = state.v;
+                        this.weaponGfx.setRotation(this.aimAngle + this.swingOffset);
+                    },
+                });
+            },
+        });
+    }
+
+    public heal(amount: number): void {
+        if (this.isDead || amount <= 0 || this.hp >= this.maxHp) return;
+        this.hp = Math.min(this.maxHp, this.hp + amount);
+        this.refreshHpBar();
     }
 
     public playShootRecoil(): void {
@@ -250,8 +308,19 @@ export class Hero {
         });
     }
 
-    public takeDamage(amount: number): void {
-        if (this.isDead) return;
+    /** Returns the damage actually taken after armor (0 while invulnerable or dead). */
+    public takeDamage(rawAmount: number): number {
+        if (this.isDead || this.invulnTimer > 0) return 0;
+        const amount = Math.max(1, Math.round(rawAmount * this.damageTakenMult));
+        if (this.hp - amount <= 0 && this.cheatDeathReady) {
+            // Undying Oath: survive at 40% and shrug off hits for a moment
+            this.cheatDeathReady = false;
+            this.hp = Math.max(1, Math.round(this.maxHp * 0.4));
+            this.invulnTimer = 1.5;
+            this.refreshHpBar();
+            this.onHurt?.(amount);
+            return amount;
+        }
         this.hp = Math.max(0, this.hp - amount);
         this.refreshHpBar();
         // Restart (not stack) the squash feedback so rapid hits can't leave the hero stretched
@@ -268,9 +337,11 @@ export class Hero {
             yoyo: true,
         });
 
+        this.onHurt?.(amount);
         if (this.hp <= 0) {
             this.enterRespawn();
         }
+        return amount;
     }
 
     public healFull(): void {

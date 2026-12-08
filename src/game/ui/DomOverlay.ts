@@ -1,6 +1,7 @@
 import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
 import { openSettingsPanel } from './SettingsPanel';
-import { CARD_ART, HUD_ICONS } from './v2Art';
+import { CARD_ART, HERO_ART, HUD_ICONS } from './v2Art';
+import { HERO_DEFS, HERO_ORDER, isHeroId } from '../config/heroes';
 import { downloadRunLogs, isRunLogExportEnabled } from '../state/RunLog';
 
 /** Replace a button's text while keeping its icon. */
@@ -34,6 +35,7 @@ import {
     EnemyType,
     LEVEL_UP_CARDS,
     LevelUpCard,
+    evolutionsForHero,
     META_UPGRADES,
 } from '../config/gameData';
 import { BALANCE } from '../config/constants';
@@ -154,15 +156,18 @@ export class DomOverlay {
                         </div>
                         <p class="bb-subtitle">${t('menu.subtitle')}</p>
 
-                        <div class="bb-stats-row">
-                            <div class="bb-stat-pill">
-                                <span class="bb-stat-label">${t('menu.bestWave')}</span>
-                                <span class="bb-stat-val">${meta.bestWave}</span>
+                        <div class="bb-menu-mid">
+                            <div class="bb-menu-stats">
+                                <div class="bb-stat-pill">
+                                    <span class="bb-stat-label">${t('menu.bestWave')}</span>
+                                    <span class="bb-stat-val">${meta.bestWave}</span>
+                                </div>
+                                <div class="bb-stat-pill">
+                                    <span class="bb-stat-label">${t('menu.bankedGold')}</span>
+                                    <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g</span>
+                                </div>
                             </div>
-                            <div class="bb-stat-pill">
-                                <span class="bb-stat-label">${t('menu.bankedGold')}</span>
-                                <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g</span>
-                            </div>
+                            ${this.renderHeroPicker(meta)}
                         </div>
 
                         ${this.renderHeatPicker(meta)}
@@ -203,6 +208,16 @@ export class DomOverlay {
                 e.stopPropagation();
                 openSettingsPanel(this.root);
             });
+            this.root.querySelectorAll<HTMLElement>('[data-hero]').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = btn.dataset.hero;
+                    if (!isHeroId(id)) return;
+                    if (metaMgr.isHeroUnlocked(id)) metaMgr.selectHero(id);
+                    else if (!metaMgr.unlockHero(id)) return;
+                    render();
+                });
+            });
             this.root.querySelectorAll('[data-heat]').forEach((btn) => {
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -213,6 +228,39 @@ export class DomOverlay {
             this.bindMetaUpgradeButtons(metaMgr, render);
         };
         render();
+    }
+
+    /** Hero cards on the main menu: pick an unlocked hero, or buy one with banked gold. */
+    private renderHeroPicker(meta: MetaSaveData): string {
+        const cards = HERO_ORDER.map((id) => {
+            const def = HERO_DEFS[id];
+            const owned = meta.heroesUnlocked.includes(id);
+            const selected = owned && meta.heroSelected === id;
+            const canBuy = !owned && meta.bankedGold >= def.unlockCost;
+            // Runs from before heroes existed were all Ranger runs
+            const best = meta.heroBestWave[id] ?? (id === 'ranger' ? meta.bestWave : 0);
+            let button: string;
+            if (selected) button = `<span class="bb-hero-state">${t('hero.selected')}</span>`;
+            else if (owned) button = `<button class="bb-btn bb-btn-ghost bb-btn-sm" data-hero="${id}">${t('hero.select')}</button>`;
+            else
+                button = `<button class="bb-btn bb-btn-gold bb-btn-sm" data-hero="${id}" ${canBuy ? '' : 'disabled'}>${
+                    canBuy ? t('hero.unlock', { cost: def.unlockCost }) : t('hero.locked', { cost: def.unlockCost })
+                }</button>`;
+            return `
+                <div class="bb-hero-card ${selected ? 'is-selected' : ''} ${owned ? '' : 'is-locked'}">
+                    <div class="bb-hero-portrait">${HERO_ART[id] ?? ''}</div>
+                    <div class="bb-hero-info">
+                        <div class="bb-hero-name">${t(def.nameKey)} <span class="bb-hero-role">${t(def.roleKey)}</span></div>
+                        <div class="bb-hero-desc">${t(def.descKey)}</div>
+                        <div class="bb-hero-foot">
+                            <span class="bb-hero-best">${owned ? t('hero.bestWave', { wave: best }) : t('hero.exclusiveCards')}</span>
+                            ${button}
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        return `<div class="bb-hero-picker">${cards.join('')}</div>`;
     }
 
     /** Beacon Level selector on the main menu (only once level 1 is unlocked). */
@@ -897,7 +945,7 @@ export class DomOverlay {
 
                         <div class="bb-section-title">${t('build.evolutionsHeader')}</div>
                         <div class="bb-evo-grid">
-                            ${CARD_EVOLUTIONS.map((evo) => {
+                            ${evolutionsForHero(runState.heroId).map((evo) => {
                                 const unlocked = runState.hasEvolution(evo.id);
                                 const [idA, idB] = evo.requires;
                                 const cardA = LEVEL_UP_CARDS.find((c) => c.id === idA);

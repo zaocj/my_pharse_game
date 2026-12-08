@@ -1,5 +1,6 @@
 import { PALETTE } from './constants';
 import { TranslationKey } from '../i18n/I18nManager';
+import type { HeroId } from './heroes';
 
 export type TurretType = 'archer' | 'frost' | 'mortar';
 export type EnemyType =
@@ -17,7 +18,7 @@ export type EnemyType =
 
 /** Boss types in wave order: wave 5 Colossus, wave 10 Mothership, wave 15 Siege Tower, then the cycle repeats in endless. */
 export const BOSS_ROTATION: EnemyType[] = ['colossus', 'mothership', 'siegeTower'];
-export type WeaponForm = 'longbow' | 'triple' | 'crossbow';
+export type WeaponForm = 'longbow' | 'triple' | 'crossbow' | 'sword' | 'twinblades' | 'greataxe';
 
 export interface TurretLevelStat {
     damage: number;
@@ -310,6 +311,8 @@ export interface LevelUpCard {
     descKey: TranslationKey;
     /** Optional tower affinity for slight smart-draw weighting when built */
     towerAffinity?: TurretType;
+    /** Only offered to these heroes (omitted = every hero) */
+    heroes?: HeroId[];
 }
 
 export const LEVEL_UP_CARDS: LevelUpCard[] = [
@@ -341,6 +344,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         id: 'sharpshooter',
         rarity: 'rare',
         maxStacks: 4,
+        heroes: ['ranger'],
         titleKey: 'card.sharpshooter.title',
         tagKeys: ['card.tag.hero', 'card.tag.damageUp'],
         descKey: 'card.sharpshooter.desc',
@@ -436,6 +440,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         id: 'piercing_arrows',
         rarity: 'legendary',
         maxStacks: 3,
+        heroes: ['ranger'],
         titleKey: 'card.piercing_arrows.title',
         tagKeys: ['card.tag.hero', 'card.tag.pierce'],
         descKey: 'card.piercing_arrows.desc',
@@ -473,15 +478,107 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         tagKeys: ['card.tag.economy', 'card.tag.goldPower'],
         descKey: 'card.golden_bastion.desc',
     },
+
+    // ---- Vanguard (melee) exclusives ----
+    {
+        id: 'blood_thirst',
+        rarity: 'common',
+        maxStacks: 4,
+        heroes: ['vanguard'],
+        titleKey: 'card.blood_thirst.title',
+        tagKeys: ['card.tag.melee', 'card.tag.lifesteal'],
+        descKey: 'card.blood_thirst.desc',
+    },
+    {
+        id: 'iron_hide',
+        rarity: 'common',
+        maxStacks: 5,
+        heroes: ['vanguard'],
+        titleKey: 'card.iron_hide.title',
+        tagKeys: ['card.tag.melee', 'card.tag.maxHp'],
+        descKey: 'card.iron_hide.desc',
+    },
+    {
+        id: 'heavy_swing',
+        rarity: 'rare',
+        maxStacks: 4,
+        heroes: ['vanguard'],
+        titleKey: 'card.heavy_swing.title',
+        tagKeys: ['card.tag.melee', 'card.tag.damageUp'],
+        descKey: 'card.heavy_swing.desc',
+    },
+    {
+        id: 'whirlwind',
+        rarity: 'rare',
+        maxStacks: 2,
+        heroes: ['vanguard'],
+        titleKey: 'card.whirlwind.title',
+        tagKeys: ['card.tag.melee', 'card.tag.wideSwing'],
+        descKey: 'card.whirlwind.desc',
+    },
+    {
+        id: 'thorn_mail',
+        rarity: 'rare',
+        maxStacks: 3,
+        heroes: ['vanguard'],
+        titleKey: 'card.thorn_mail.title',
+        tagKeys: ['card.tag.melee', 'card.tag.thorns'],
+        descKey: 'card.thorn_mail.desc',
+    },
+    {
+        id: 'cleave_wave',
+        rarity: 'epic',
+        maxStacks: 1,
+        heroes: ['vanguard'],
+        titleKey: 'card.cleave_wave.title',
+        tagKeys: ['card.tag.melee', 'card.tag.slashWave'],
+        descKey: 'card.cleave_wave.desc',
+    },
+    {
+        id: 'battle_trance',
+        rarity: 'epic',
+        maxStacks: 1,
+        heroes: ['vanguard'],
+        titleKey: 'card.battle_trance.title',
+        tagKeys: ['card.tag.melee', 'card.tag.attackSpeed'],
+        descKey: 'card.battle_trance.desc',
+    },
+    {
+        id: 'undying_oath',
+        rarity: 'legendary',
+        maxStacks: 1,
+        heroes: ['vanguard'],
+        titleKey: 'card.undying_oath.title',
+        tagKeys: ['card.tag.melee', 'card.tag.cheatDeath'],
+        descKey: 'card.undying_oath.desc',
+    },
+    {
+        id: 'blood_rage',
+        rarity: 'legendary',
+        maxStacks: 1,
+        heroes: ['vanguard'],
+        titleKey: 'card.blood_rage.title',
+        tagKeys: ['card.tag.melee', 'card.tag.lowHpPower'],
+        descKey: 'card.blood_rage.desc',
+    },
 ];
 
-export type EvolutionId = 'thermal_shock' | 'shield_shatter' | 'sky_net';
+export type EvolutionId =
+    | 'thermal_shock'
+    | 'shield_shatter'
+    | 'sky_net'
+    | 'storm_quiver'
+    | 'crimson_tempest'
+    | 'bulwark_of_thorns'
+    | 'executioner';
 
 export interface CardEvolutionDef {
     id: EvolutionId;
     requires: [string, string];
     titleKey: TranslationKey;
     descKey: TranslationKey;
+    /** Hero-specific evolution (omitted = shared tower evolution) */
+    heroes?: HeroId[];
 }
 
 export const CARD_EVOLUTIONS: CardEvolutionDef[] = [
@@ -494,6 +591,7 @@ export const CARD_EVOLUTIONS: CardEvolutionDef[] = [
     {
         id: 'shield_shatter',
         requires: ['piercing_arrows', 'armor_piercer'],
+        heroes: ['ranger'],
         titleKey: 'evo.shield_shatter.title',
         descKey: 'evo.shield_shatter.desc',
     },
@@ -503,7 +601,44 @@ export const CARD_EVOLUTIONS: CardEvolutionDef[] = [
         titleKey: 'evo.sky_net.title',
         descKey: 'evo.sky_net.desc',
     },
+    {
+        id: 'storm_quiver',
+        requires: ['rapid_fire', 'sharpshooter'],
+        heroes: ['ranger'],
+        titleKey: 'evo.storm_quiver.title',
+        descKey: 'evo.storm_quiver.desc',
+    },
+    {
+        id: 'crimson_tempest',
+        requires: ['whirlwind', 'blood_thirst'],
+        heroes: ['vanguard'],
+        titleKey: 'evo.crimson_tempest.title',
+        descKey: 'evo.crimson_tempest.desc',
+    },
+    {
+        id: 'bulwark_of_thorns',
+        requires: ['thorn_mail', 'iron_hide'],
+        heroes: ['vanguard'],
+        titleKey: 'evo.bulwark_of_thorns.title',
+        descKey: 'evo.bulwark_of_thorns.desc',
+    },
+    {
+        id: 'executioner',
+        requires: ['heavy_swing', 'blood_rage'],
+        heroes: ['vanguard'],
+        titleKey: 'evo.executioner.title',
+        descKey: 'evo.executioner.desc',
+    },
 ];
+
+/** Cards and evolutions this hero can ever see */
+export function cardsForHero(hero: HeroId): LevelUpCard[] {
+    return LEVEL_UP_CARDS.filter((c) => !c.heroes || c.heroes.includes(hero));
+}
+
+export function evolutionsForHero(hero: HeroId): CardEvolutionDef[] {
+    return CARD_EVOLUTIONS.filter((e) => !e.heroes || e.heroes.includes(hero));
+}
 
 export interface MetaUpgradeDef {
     id: 'startingGold' | 'heroMight' | 'wallArmor' | 'extraSlot' | 'heroVitality' | 'scholar';

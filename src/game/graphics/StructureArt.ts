@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { TurretType } from '../config/gameData';
+import { TurretType, WeaponForm } from '../config/gameData';
+import type { HeroId } from '../config/heroes';
 import {
     circle,
     ellipse,
@@ -26,7 +27,11 @@ const C = TONES;
 /** Hero body at design radius 17, facing right: red cape, sage body, deep-green hood, eyes. */
 export const HERO_DESIGN_RADIUS = 17;
 
-export function drawHeroBody(g: G): void {
+export function drawHeroBody(g: G, hero: HeroId = 'ranger'): void {
+    if (hero === 'vanguard') {
+        drawVanguardBody(g);
+        return;
+    }
     const r = HERO_DESIGN_RADIUS;
     g.clear();
     groundShadow(g, 2, r + 7, r * 1.15);
@@ -54,11 +59,85 @@ export function drawHeroBody(g: G): void {
     circle(g, -r * 0.86, r * 0.05, 1.3, C.gold[2]);
 }
 
-export type HeroWeapon = 'longbow' | 'triple' | 'crossbow';
+/** Vanguard: sage body, steel helmet with red crest, round wooden shield on the back. */
+function drawVanguardBody(g: G): void {
+    const r = HERO_DESIGN_RADIUS;
+    g.clear();
+    groundShadow(g, 2, r + 7, r * 1.2);
+    // round shield slung on the back
+    circle(g, -r * 0.9, r * 0.3 + 4, 10.5, C.wood[2]);
+    circle(g, -r * 0.9, r * 0.3, 10.5, C.wood[1]);
+    circle(g, -r * 0.9, r * 0.3, 10.5 - 2.4, C.wood[0], 0.35);
+    circle(g, -r * 0.9, r * 0.3, 3.4, C.stone[2]);
+    circle(g, -r * 0.9 - 0.6, r * 0.3 - 0.6, 1.8, C.stone[0]);
+    slabCircle(g, 0, 0, r, C.sage);
+    // red crest sweeping back from the helmet
+    const crest = PaperPath.at(-1, -r * 1.02)
+        .quad(-6, -r * 1.75, -(r + 6), -r * 1.05)
+        .quad(-10, -r * 1.12, -1, -r * 1.02);
+    fillPath(g, crest, C.cape[2], 1, 0, 3);
+    fillPath(g, crest, C.cape[1]);
+    strokePath(g, PaperPath.at(-3, -r * 1.25).quad(-8, -r * 1.5, -r, -r * 1.12), 1.8, C.cape[0], 0.8);
+    // steel helmet: dark rim, face plate, light sliver, nose guard
+    const helm = PaperPath.at(-r, -2)
+        .quad(-r * 0.75, -r * 1.3, r * 0.15, -r * 1.12)
+        .quad(r, -r * 0.75, r, -3)
+        .quad(0, -r * 0.62, -r, -2);
+    fillPath(g, helm, C.slate[1], 1, 0, 2);
+    fillPath(g, helm, C.stone[1]);
+    strokePath(g, PaperPath.at(-r * 0.6, -r * 0.72).quad(-r * 0.2, -r * 1.05, r * 0.35, -r * 0.92), 2.4, C.stone[0], 0.9);
+    stroke(g, 3, -r * 0.62, 3, -1, 2.2, C.slate[0]);
+    eyes(g, 3, 2, 1, 9, 3.2);
+}
+
+export type HeroWeapon = WeaponForm;
+
+/** A straight paper blade along +x from `x0`, with guard and grip. */
+function blade(g: G, x0: number, y: number, len: number, w: number): void {
+    rrect(g, x0 - 7, y - 2, 8, 4, 1.5, C.wood[2]);
+    rrect(g, x0 - 0.5, y - w - 2.5, 3.5, (w + 2.5) * 2, 1.4, C.gold[2]);
+    const pts = (dy: number): [number, number][] => [
+        [x0 + 3, y - w + dy],
+        [x0 + len - 5, y - w + dy],
+        [x0 + len, y + dy],
+        [x0 + len - 5, y + w + dy],
+        [x0 + 3, y + w + dy],
+    ];
+    poly(g, pts(1.6), C.stone[2]);
+    poly(g, pts(0), C.stone[1]);
+    stroke(g, x0 + 4, y - w * 0.35, x0 + len - 6, y - w * 0.35, 1.2, C.stone[0], 0.95);
+}
 
 /** Rotating weapon, pointing +x from the hero center (world px, hero radius ~16). */
 export function drawHeroWeapon(g: G, form: HeroWeapon): void {
     g.clear();
+    if (form === 'sword') {
+        blade(g, 16, 0, 26, 2.8);
+        return;
+    }
+    if (form === 'twinblades') {
+        blade(g, 15, -7, 17, 2.3);
+        blade(g, 13, 7, 17, 2.3);
+        return;
+    }
+    if (form === 'greataxe') {
+        stroke(g, 4, 1.5, 42, 1.5, 3.6, C.wood[2]);
+        stroke(g, 4, 0, 42, 0, 3.4, C.wood[1]);
+        const head = (dy: number): [number, number][] => [
+            [31, -3 + dy],
+            [37, -15 + dy],
+            [45, -13 + dy],
+            [42, 0 + dy],
+            [45, 13 + dy],
+            [37, 15 + dy],
+            [31, 3 + dy],
+        ];
+        poly(g, head(2), C.stone[2]);
+        poly(g, head(0), C.stone[1]);
+        stroke(g, 38, -12, 43.5, -11, 1.4, C.stone[0], 0.95);
+        rrect(g, 28, -3.5, 4, 7, 1.4, C.gold[2]);
+        return;
+    }
     if (form === 'crossbow') {
         rrect(g, 6, -3.5, 18, 7, 2.5, C.wood[2]);
         rrect(g, 13, -12, 4.5, 24, 2, C.slate[1]);

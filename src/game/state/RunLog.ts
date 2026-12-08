@@ -65,6 +65,8 @@ export interface RunLogData {
     startedAt: string;
     heat: number;
     startWave: number;
+    /** Hero played this run (missing in logs from before multiple heroes = ranger) */
+    hero?: string;
     talents: Record<string, number>;
     waves: WaveLog[];
     cards: CardPickLog[];
@@ -92,7 +94,7 @@ export class RunLog {
     private heroWasDead = false;
     private storage: Storage | null;
 
-    constructor(opts: { heat: number; startWave: number; talents: Record<string, number> }, storage: Storage | null = safeStorage(), now = new Date()) {
+    constructor(opts: { heat: number; startWave: number; talents: Record<string, number>; hero?: string }, storage: Storage | null = safeStorage(), now = new Date()) {
         this.storage = storage;
         this.data = {
             version: RUN_LOG_VERSION,
@@ -100,6 +102,7 @@ export class RunLog {
             startedAt: now.toISOString(),
             heat: opts.heat,
             startWave: opts.startWave,
+            hero: opts.hero,
             talents: { ...opts.talents },
             waves: [],
             cards: [],

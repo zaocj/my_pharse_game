@@ -17,6 +17,9 @@ function makeMeta(): MetaSaveData {
         victories: 0,
         heatUnlocked: 0,
         heatSelected: 0,
+        heroesUnlocked: ['ranger'],
+        heroSelected: 'ranger',
+        heroBestWave: {},
         talents: { startingGold: 0, heroMight: 0, wallArmor: 0, extraSlot: 0, heroVitality: 0, scholar: 0 },
     };
 }

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { WEAPON_STATS } from '../config/heroes';
 import { BALANCE, PALETTE } from '../config/constants';
 import { TURRET_CONFIGS, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
@@ -574,44 +575,29 @@ export class InteractionSystem {
         const loc = I18nManager.getInstance().getLocale();
         const actions: InteractionAction[] = [];
 
-        const tripleCost = 105;
-        const tripleOwned = runState.isWeaponUnlocked('triple');
-        const tripleEquipped = runState.weaponForm === 'triple';
-        actions.push({
-            id: 'forge-triple',
-            label: tripleEquipped ? t('interact.tripleShotEquipped') : t('interact.tripleShot'),
-            cost: tripleEquipped || tripleOwned ? 0 : tripleCost,
-            costLabel: !tripleEquipped && tripleOwned ? t('common.equipTag') : undefined,
-            hotkey: '1',
-            accent: 'sage',
-            canAfford: !tripleEquipped && (tripleOwned || runState.gold >= tripleCost),
-            disabledReason: tripleEquipped ? t('common.activeTag') : undefined,
-            execute: () => {
-                if (runState.unlockAndEquipWeapon('triple', tripleCost)) {
-                    this.sound.play('build');
-                }
-            },
+        // Weapons for this hero (the first one is the starting weapon)
+        const accents: InteractionAction['accent'][] = ['sage', 'coral'];
+        runState.heroDef.weapons.slice(1).forEach((form, i) => {
+            const stats = WEAPON_STATS[form];
+            const owned = runState.isWeaponUnlocked(form);
+            const equipped = runState.weaponForm === form;
+            const name = t(stats.nameKey);
+            actions.push({
+                id: `forge-weapon-${form}`,
+                label: equipped ? t('interact.weaponEquipped', { name }) : name,
+                cost: equipped || owned ? 0 : stats.forgeCost,
+                costLabel: !equipped && owned ? t('common.equipTag') : undefined,
+                hotkey: String(i + 1),
+                accent: accents[i % accents.length],
+                canAfford: !equipped && (owned || runState.gold >= stats.forgeCost),
+                disabledReason: equipped ? t('common.activeTag') : undefined,
+                execute: () => {
+                    if (runState.unlockAndEquipWeapon(form, stats.forgeCost)) {
+                        this.sound.play('build');
+                    }
+                },
+            });
         });
-
-        const xbowCost = 130;
-        const xbowOwned = runState.isWeaponUnlocked('crossbow');
-        const xbowEquipped = runState.weaponForm === 'crossbow';
-        actions.push({
-            id: 'forge-crossbow',
-            label: xbowEquipped ? t('interact.heavyCrossbowEquipped') : t('interact.heavyCrossbow'),
-            cost: xbowEquipped || xbowOwned ? 0 : xbowCost,
-            costLabel: !xbowEquipped && xbowOwned ? t('common.equipTag') : undefined,
-            hotkey: '2',
-            accent: 'coral',
-            canAfford: !xbowEquipped && (xbowOwned || runState.gold >= xbowCost),
-            disabledReason: xbowEquipped ? t('common.activeTag') : undefined,
-            execute: () => {
-                if (runState.unlockAndEquipWeapon('crossbow', xbowCost)) {
-                    this.sound.play('build');
-                }
-            },
-        });
-
         const towerDmgMaxed = runState.isForgeTowerDmgMaxed();
         const towerDmgCost = towerDmgMaxed ? 0 : runState.getForgeTurretUpgradeCost();
         actions.push({

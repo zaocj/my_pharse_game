@@ -19,6 +19,7 @@ import { clampHeat, heatModifiers } from '../systems/HeatLevels';
 import { InteractionSystem } from '../systems/InteractionSystem';
 import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
 import { DomOverlay } from '../ui/DomOverlay';
+import { HeroId, isHeroId } from '../config/heroes';
 
 /** Ignore level-up picks / rerolls / banishes this long after the modal opens, so hotkeys pressed mid-combat don't pick a card by accident. */
 const LEVEL_UP_INPUT_LOCK_MS = 400;
@@ -160,7 +161,12 @@ export class Game extends Scene {
         this.drawBattlefieldMap();
 
         const meta = MetaSaveManager.getInstance().getData();
-        this.runState = new RunState(meta);
+        let heroId: HeroId = meta.heroSelected;
+        if (import.meta.env.DEV) {
+            const devHero = new URLSearchParams(window.location.search).get('hero');
+            if (isHeroId(devHero)) heroId = devHero;
+        }
+        this.runState = new RunState(meta, heroId);
 
         this.heat = Math.min(meta.heatUnlocked, clampHeat(meta.heatSelected));
 
@@ -218,13 +224,13 @@ export class Game extends Scene {
         }
 
         // Hero spawns in central safe zone between Citadel and Forge
-        this.hero = new Hero(this, MAP.heroSpawnPos.x, MAP.heroSpawnPos.y);
+        this.hero = new Hero(this, MAP.heroSpawnPos.x, MAP.heroSpawnPos.y, this.runState.heroId);
 
         // Systems
         this.combat = new CombatSystem(this);
         this.bossController = new BossController(this);
         this.waves = new WaveManager(this, devStartWave, this.heat);
-        this.runLog = new RunLog({ heat: this.heat, startWave: devStartWave, talents: { ...meta.talents } });
+        this.runLog = new RunLog({ heat: this.heat, startWave: devStartWave, talents: { ...meta.talents }, hero: this.runState.heroId });
         this.interaction = new InteractionSystem(this);
         this.aimOverlayGfx = this.add.graphics().setDepth(33);
         this.bossController.onHitStop = (ms) => this.requestHitStop(ms);
@@ -309,6 +315,7 @@ export class Game extends Scene {
         this.runLog.tick(dt, this.citadel.hp, this.hero.isDead);
         if (!this.wasWaveActive && this.waves.isWaveActive) {
             this.runLog.beginWave(this.makeRunSnapshot());
+            this.hero.cheatDeathReady = this.runState.hasUndyingOath;
         }
         if (this.wasWaveActive && !this.waves.isWaveActive) {
             this.handleWaveCleared(this.waves.currentWave);
@@ -863,6 +870,7 @@ export class Game extends Scene {
         const victoryBonus = Math.round(BALANCE.victoryBankBonus * bankMult);
         const heatUnlocked = meta.recordVictory(victoryBonus, this.heat);
         const result = meta.recordRunResult(BALANCE.victoryWave, this.runState.totalGoldEarned, 0, bankMult);
+        meta.recordHeroWave(this.runState.heroId, BALANCE.victoryWave);
         this.alreadyBanked = result.bankedAdded;
 
         this.overlay.updateContextPanel(null);
@@ -965,6 +973,7 @@ export class Game extends Scene {
         this.isGameOver = true;
         this.runLog.finish(this.victoryReached ? 'victory' : 'quit', this.makeRunSnapshot());
         if (this.runState.totalGoldEarned === 0 && this.runState.kills === 0) return;
+        MetaSaveManager.getInstance().recordHeroWave(this.runState.heroId, Math.max(1, this.waves.currentWave));
         MetaSaveManager.getInstance().recordRunResult(
             Math.max(1, this.waves.currentWave),
             this.runState.totalGoldEarned,
@@ -1173,6 +1182,39 @@ export class Game extends Scene {
             case 'golden_bastion':
                 this.runState.hasGoldenBastion = true;
                 break;
+            // ---- Vanguard ----
+            case 'blood_thirst':
+                this.runState.heroLifestealBonus += 0.04;
+                break;
+            case 'iron_hide':
+                this.runState.heroMaxHpBonus += 40;
+                this.hero.healFull();
+                break;
+            case 'heavy_swing':
+                this.runState.heroDamageCardMult *= 1.25;
+                this.runState.meleeReachBonus += 8;
+                break;
+            case 'whirlwind':
+                this.runState.meleeArcBonusDeg += 70;
+                break;
+            case 'thorn_mail':
+                this.runState.heroDamageReductionBonus += 0.06;
+                this.runState.heroThornsMult += 0.5;
+                break;
+            case 'cleave_wave':
+                this.runState.hasCleaveWave = true;
+                break;
+            case 'battle_trance':
+                this.runState.hasBattleTrance = true;
+                break;
+            case 'undying_oath':
+                this.runState.hasUndyingOath = true;
+                // usable at once if picked mid-wave
+                this.hero.cheatDeathReady = true;
+                break;
+            case 'blood_rage':
+                this.runState.hasBloodRage = true;
+                break;
         }
 
         const unlockedEvos = this.runState.recordCardPick(card.id);
@@ -1208,6 +1250,7 @@ export class Game extends Scene {
         this.soundSynth.play('gameover');
 
         const waveReached = Math.max(1, this.waves.currentWave);
+        MetaSaveManager.getInstance().recordHeroWave(this.runState.heroId, waveReached);
         const result = MetaSaveManager.getInstance().recordRunResult(
             waveReached,
             this.runState.totalGoldEarned,

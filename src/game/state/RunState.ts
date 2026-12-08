@@ -1,6 +1,5 @@
 import { BALANCE } from '../config/constants';
 import {
-    CARD_EVOLUTIONS,
     CARD_RARITY_ORDER,
     CARD_RARITY_WEIGHTS,
     CardRarity,
@@ -10,7 +9,9 @@ import {
     LevelUpCard,
     TurretType,
     WeaponForm,
+    evolutionsForHero,
 } from '../config/gameData';
+import { HERO_DEFS, HeroDef, HeroId, WEAPON_STATS } from '../config/heroes';
 import { MetaSaveData } from './MetaSaveManager';
 
 export class RunState {
@@ -21,6 +22,10 @@ export class RunState {
     public level: number;
     public wave: number;
     public kills: number;
+
+    // Hero identity
+    public readonly heroId: HeroId;
+    public readonly heroDef: HeroDef;
 
     // Hero combat modifiers
     public weaponForm: WeaponForm;
@@ -36,6 +41,22 @@ export class RunState {
     public heroBonusRange: number;
     public heroPierce: number;
     public heroMaxHpBonus: number;
+
+    // Melee (Vanguard) modifiers
+    public heroLifestealBonus = 0;
+    public heroDamageReductionBonus = 0;
+    public meleeArcBonusDeg = 0;
+    public meleeReachBonus = 0;
+    /** Thorns: each melee hit taken deals this x hero damage back to the attacker */
+    public heroThornsMult = 0;
+    public hasCleaveWave = false;
+    public hasBattleTrance = false;
+    public tranceStacks = 0;
+    public tranceTimer = 0;
+    public hasUndyingOath = false;
+    public hasBloodRage = false;
+    /** Ranger Storm Quiver shot counter */
+    public heroShotCounter = 0;
 
     // Economy & defense modifiers
     public pickupRadiusMult: number;
@@ -81,7 +102,9 @@ export class RunState {
     public forgeTurretDamageLevel: number;
     public unlockedExtraSlotsCount: number;
 
-    constructor(meta: MetaSaveData) {
+    constructor(meta: MetaSaveData, heroId: HeroId = meta.heroSelected ?? 'ranger') {
+        this.heroId = HERO_DEFS[heroId] ? heroId : 'ranger';
+        this.heroDef = HERO_DEFS[this.heroId];
         const startGoldBonus = meta.talents.startingGold * 25;
         this.gold = BALANCE.baseStartingGold + startGoldBonus;
         this.totalGoldEarned = 0;
@@ -91,8 +114,8 @@ export class RunState {
         this.wave = 0;
         this.kills = 0;
 
-        this.weaponForm = 'longbow';
-        this.unlockedWeapons = new Set<WeaponForm>(['longbow']);
+        this.weaponForm = this.heroDef.weapons[0];
+        this.unlockedWeapons = new Set<WeaponForm>([this.weaponForm]);
         this.heroDamageBonus = meta.talents.heroMight * 0.12;
         this.heroDamageCardMult = 1;
         this.heroFireRateMult = 1;
@@ -188,6 +211,7 @@ export class RunState {
     }
 
     public isCardEligible(card: LevelUpCard): boolean {
+        if (card.heroes && !card.heroes.includes(this.heroId)) return false;
         if (this.banishedCardIds.has(card.id)) return false;
         return this.getCardStacks(card.id) < card.maxStacks;
     }
@@ -198,7 +222,7 @@ export class RunState {
 
     /** Returns the evolution that picking `cardId` right now would immediately unlock, if any. */
     public getPendingEvolutionForCard(cardId: string): CardEvolutionDef | null {
-        for (const evo of CARD_EVOLUTIONS) {
+        for (const evo of evolutionsForHero(this.heroId)) {
             if (this.unlockedEvolutions.has(evo.id)) continue;
             const [a, b] = evo.requires;
             if (cardId === a && this.getCardStacks(b) > 0) return evo;
@@ -211,7 +235,7 @@ export class RunState {
     public recordCardPick(cardId: string): CardEvolutionDef[] {
         this.pickedCards.set(cardId, this.getCardStacks(cardId) + 1);
         const newlyUnlocked: CardEvolutionDef[] = [];
-        for (const evo of CARD_EVOLUTIONS) {
+        for (const evo of evolutionsForHero(this.heroId)) {
             if (this.unlockedEvolutions.has(evo.id)) continue;
             const [a, b] = evo.requires;
             if (this.getCardStacks(a) > 0 && this.getCardStacks(b) > 0) {
@@ -372,6 +396,17 @@ export class RunState {
         if (this.overdriveTimer > 0) {
             this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
         }
+        if (this.tranceTimer > 0) {
+            this.tranceTimer = Math.max(0, this.tranceTimer - dt);
+            if (this.tranceTimer === 0) this.tranceStacks = 0;
+        }
+    }
+
+    /** Battle Trance: a kill near the hero adds a stack (max 5) and refreshes the 4s timer */
+    public addTranceStack(): void {
+        if (!this.hasBattleTrance) return;
+        this.tranceStacks = Math.min(5, this.tranceStacks + 1);
+        this.tranceTimer = 4;
     }
 
     public getCitadelBlessingCost(): number {
@@ -397,21 +432,53 @@ export class RunState {
 
     // ---------- Derived Hero & Tower Stats ----------
 
+    public get isMelee(): boolean {
+        return this.heroDef.style === 'melee';
+    }
+
     public getHeroFireInterval(): number {
-        let base: number = BALANCE.heroBaseFireInterval;
-        if (this.weaponForm === 'triple') base = 0.50;
-        if (this.weaponForm === 'crossbow') base = 0.62;
+        const base = WEAPON_STATS[this.weaponForm].interval;
         const loneRateMult = 1 + this.loneHeroRatio * 1.1;
-        return Math.max(0.08, base / (this.heroFireRateMult * loneRateMult * this.getOverdriveSpeedMult()));
+        const tranceMult = 1 + this.tranceStacks * 0.06;
+        return Math.max(0.08, base / (this.heroFireRateMult * loneRateMult * this.getOverdriveSpeedMult() * tranceMult));
     }
 
     public getHeroDamage(): number {
-        let base: number = BALANCE.heroBaseDamage;
-        if (this.weaponForm === 'triple') base = BALANCE.heroBaseDamage * 0.72;
-        if (this.weaponForm === 'crossbow') base = BALANCE.heroBaseDamage * 1.95;
+        const base = this.heroDef.baseDamage * WEAPON_STATS[this.weaponForm].damageMult;
         const loneDmgMult = 1 + this.loneHeroRatio * 1.8;
         const goldDmgMult = 1 + this.getGoldenBastionBonus();
         return Math.round(base * this.heroDamageMult * loneDmgMult * goldDmgMult);
+    }
+
+    /** Blood Rage: up to +80% damage as HP runs out */
+    public getBloodRageMult(hpRatio: number): number {
+        if (!this.hasBloodRage) return 1;
+        return 1 + 0.8 * Math.max(0, Math.min(1, 1 - hpRatio));
+    }
+
+    /** Melee reach from the hero's center to an enemy's edge */
+    public getMeleeReach(): number {
+        const w = WEAPON_STATS[this.weaponForm];
+        return (w.reach ?? 0) + this.meleeReachBonus + Math.round(this.loneHeroRatio * 24);
+    }
+
+    /** Melee swing width in radians (capped at a full circle) */
+    public getMeleeArc(): number {
+        const deg = Math.min(360, (WEAPON_STATS[this.weaponForm].arcDeg ?? 0) + this.meleeArcBonusDeg);
+        return (deg * Math.PI) / 180;
+    }
+
+    public getMeleeKnockback(): number {
+        return WEAPON_STATS[this.weaponForm].knockback ?? 0;
+    }
+
+    public getHeroLifesteal(): number {
+        return (this.heroDef.baseLifesteal + this.heroLifestealBonus) * (WEAPON_STATS[this.weaponForm].lifestealMult ?? 1);
+    }
+
+    /** Multiplier on damage the hero takes (armor), never below 0.4 */
+    public getHeroDamageTakenMult(): number {
+        return 1 - Math.min(0.6, this.heroDef.baseDamageReduction + this.heroDamageReductionBonus);
     }
 
     public getEffectiveTurretDamageMult(): number {
@@ -423,23 +490,25 @@ export class RunState {
     }
 
     public getHeroPierce(): number {
-        return this.heroPierce + (this.weaponForm === 'crossbow' ? 2 : 0);
+        return this.heroPierce + (WEAPON_STATS[this.weaponForm].pierceBonus ?? 0);
     }
 
     public getHeroSpeed(): number {
         // Lone Hero intentionally caps movement speed bonus at +22% so controls stay crisp
         const loneSpeedMult = 1 + this.loneHeroRatio * 0.22;
-        return BALANCE.heroBaseSpeed * this.heroSpeedMult * loneSpeedMult;
+        return BALANCE.heroBaseSpeed * this.heroDef.speedMult * this.heroSpeedMult * loneSpeedMult;
     }
 
+    /** Targeting range: bow range for the Ranger, swing reach for melee heroes */
     public getHeroRange(): number {
+        if (this.isMelee) return this.getMeleeReach();
         const loneRangeBonus = Math.round(this.loneHeroRatio * 120);
-        return BALANCE.heroBaseRange + this.heroBonusRange + loneRangeBonus + (this.weaponForm === 'crossbow' ? 55 : 0);
+        return BALANCE.heroBaseRange + this.heroBonusRange + loneRangeBonus + (WEAPON_STATS[this.weaponForm].rangeBonus ?? 0);
     }
 
     public getHeroMaxHp(): number {
         const loneHpBonus = Math.round(this.loneHeroRatio * 180);
-        return BALANCE.heroBaseMaxHp + this.heroMaxHpBonus + loneHpBonus;
+        return this.heroDef.baseMaxHp + this.heroMaxHpBonus + loneHpBonus;
     }
 
     public getHeroBonusRegen(): number {

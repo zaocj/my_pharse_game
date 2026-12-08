@@ -19,7 +19,8 @@ type SoundName =
     | 'block'
     | 'bossHorn'
     | 'slam'
-    | 'heartbeat';
+    | 'heartbeat'
+    | 'slash';
 
 export class SoundSynth {
     private static instance: SoundSynth | null = null;
@@ -159,6 +160,11 @@ export class SoundSynth {
                 this.tone(ctx, 'sine', 120, 62, 0.28, 0.12, t, pan);
                 this.tone(ctx, 'triangle', 175, 130, 0.32, 0.09, t + 0.08, pan);
                 this.tone(ctx, 'sine', 110, 56, 0.34, 0.11, t + 0.22, pan);
+                break;
+            case 'slash':
+                // Paper blade swish: quick falling saw + airy triangle
+                this.tone(ctx, 'sawtooth', 640, 190, 0.075, 0.03, t, pan);
+                this.tone(ctx, 'triangle', 1250, 520, 0.06, 0.028, t, pan);
                 break;
             case 'heartbeat':
                 // Low double thump (lub-dub) for the Citadel low-HP warning

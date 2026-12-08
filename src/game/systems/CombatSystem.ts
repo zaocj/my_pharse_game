@@ -54,6 +54,7 @@ interface ClusterBomb {
 const DAMAGE_NUMBER_POOL = 28;
 const CROSSBOW_KNOCKBACK_PX = 12;
 const DAMAGE_NUMBER_COLORS = {
+    melee: '#2F3542',
     mortar: '#C0563E',
     crossbow: '#B9852E',
     shatter: '#4B9AE8',
@@ -62,6 +63,10 @@ const DAMAGE_NUMBER_COLORS = {
 const HERO_ARROW_SPEED = 580;
 const HERO_TRIPLE_SPEED = 560;
 const HERO_BOLT_SPEED = 720;
+const HERO_WAVE_SPEED = 520;
+/** Melee heroes start swinging when an enemy edge is this close beyond their reach (auto-aim) */
+const MELEE_ENGAGE_SLACK = 26;
+const SLASH_POOL = 4;
 
 export class CombatSystem {
     private scene: Phaser.Scene;
@@ -80,6 +85,14 @@ export class CombatSystem {
     /** Recycled floating damage numbers, shown only for big hits (mortar, heavy crossbow, glacial shatter) */
     private damageTexts: Phaser.GameObjects.Text[] = [];
     private damageTextCursor = 0;
+    /** Melee swing arcs, recycled */
+    private slashGfx: Phaser.GameObjects.Graphics[] = [];
+    private slashCursor = 0;
+    private meleeSwingCount = 0;
+    private bulwarkCooldown = 0;
+    /** Latest hero & run state, for hooks fired outside update's direct call chain (hero hurt, kills) */
+    private heroRef: Hero | null = null;
+    private runStateRef: RunState | null = null;
 
     constructor(scene: Phaser.Scene) {
         this.scene = scene;
@@ -117,7 +130,12 @@ export class CombatSystem {
         barricades: OutpostBarricade[],
         callbacks: CombatCallbacks
     ): void {
-        this.updateHeroFiring(hero, runState);
+        this.heroRef = hero;
+        this.runStateRef = runState;
+        if (!hero.onHurt) hero.onHurt = () => this.onHeroHurt();
+        this.bulwarkCooldown = Math.max(0, this.bulwarkCooldown - dt);
+        if (runState.isMelee) this.updateHeroMelee(hero, runState);
+        else this.updateHeroFiring(hero, runState);
         this.updateTurretFiring(dt, turrets, runState);
         this.updateProjectiles(dt, runState, hero, turrets);
         this.updateClusterBombs(dt, runState);
@@ -155,6 +173,15 @@ export class CombatSystem {
             const damage = runState.getHeroDamage();
             const pierce = runState.getHeroPierce();
 
+            // Storm Quiver evolution: every 6th shot adds a 5-arrow fan
+            runState.heroShotCounter += 1;
+            if (runState.hasEvolution('storm_quiver') && runState.heroShotCounter % 6 === 0) {
+                const fanDmg = Math.max(1, Math.round(damage * 0.6));
+                for (const off of [-0.3, -0.15, 0, 0.15, 0.3]) {
+                    this.spawnHeroProjectile(hero.x, hero.y, targetAngle + off, HERO_TRIPLE_SPEED, fanDmg, pierce, 'heroArrow');
+                }
+            }
+
             if (runState.weaponForm === 'triple') {
                 const spread = [-0.17, 0, 0.17];
                 for (const off of spread) {
@@ -170,6 +197,173 @@ export class CombatSystem {
                 this.sound.play('shoot');
             }
         }
+    }
+
+    // ---------------------------------------------------------------- melee hero
+
+    private updateHeroMelee(hero: Hero, runState: RunState): void {
+        if (hero.isDead) return;
+        const reach = runState.getMeleeReach();
+        const arc = runState.getMeleeArc();
+
+        let targetAngle: number | null = null;
+        if (hero.manualAimActive) {
+            targetAngle = Phaser.Math.Angle.Between(hero.x, hero.y, hero.manualAimPoint.x, hero.manualAimPoint.y);
+            hero.setAimAngle(targetAngle);
+        } else {
+            // Nearest enemy (by edge distance) close enough to be worth turning toward
+            let best: Enemy | null = null;
+            let bestGap = reach + MELEE_ENGAGE_SLACK;
+            for (const e of this.enemies) {
+                if (!e.alive) continue;
+                const gap = Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) - e.radius;
+                if (gap <= bestGap) {
+                    bestGap = gap;
+                    best = e;
+                }
+            }
+            if (best) {
+                targetAngle = Phaser.Math.Angle.Between(hero.x, hero.y, best.x, best.y);
+                hero.setAimAngle(targetAngle);
+            }
+        }
+        if (targetAngle === null || hero.fireCooldown > 0) return;
+
+        const hits = this.enemiesInSwing(hero.x, hero.y, targetAngle, reach, arc);
+        // Auto-aim waits until something is actually in reach; a held pointer swings anyway
+        if (hits.length === 0 && !hero.manualAimActive) return;
+
+        const interval = runState.getHeroFireInterval();
+        hero.fireCooldown = interval;
+        hero.playSwing(arc, Math.min(170, interval * 1000 * 0.55));
+        this.showSlash(hero.x, hero.y, targetAngle, reach, arc);
+        this.sound.play('slash');
+
+        const baseDmg = runState.getHeroDamage() * runState.getBloodRageMult(hero.hp / Math.max(1, hero.maxHp));
+        const knock = runState.getMeleeKnockback();
+        const executioner = runState.hasEvolution('executioner');
+        let totalDealt = 0;
+        let anyBlocked = false;
+        for (const e of hits) {
+            let dmg = baseDmg;
+            if (e.isFlying) dmg *= runState.airDamageMult;
+            const ang = Phaser.Math.Angle.Between(hero.x, hero.y, e.x, e.y);
+            const ux = Math.cos(ang);
+            const uy = Math.sin(ang);
+            // Shieldbearers block a melee hit from the front like an arrow
+            if (e.frontalReduction > 0 && e.frontalConeDeg > 0 && isFrontalHit(e.getFaceDir(), ux, uy, e.frontalConeDeg)) {
+                const reduction = e.frontalReduction * (1 - runState.heroShieldIgnore);
+                dmg *= 1 - reduction;
+                if (reduction > 0.05) anyBlocked = true;
+            }
+            if (executioner) {
+                if (!e.isBoss && e.hp / e.maxHp <= 0.25) dmg = Math.max(dmg, e.hp);
+                else if (e.isBoss) dmg *= 1.3;
+            }
+            const dealt = this.applyDamageToEnemy(e, Math.max(1, Math.round(dmg)), runState);
+            totalDealt += dealt;
+            if (e.alive) this.spawnShards(e.x - ux * e.radius * 0.6, e.y - uy * e.radius * 0.6, e.color, 2);
+            if (knock > 0 && !e.isBoss) e.knockback(ux * knock, uy * knock);
+            if (runState.weaponForm === 'greataxe') {
+                this.showDamageNumber(e.x, e.y - e.radius, dealt, DAMAGE_NUMBER_COLORS.melee);
+            }
+        }
+        if (hits.length > 0) this.sound.play(anyBlocked ? 'block' : 'hit');
+
+        let heal = totalDealt * runState.getHeroLifesteal();
+        if (hits.length >= 3 && runState.hasEvolution('crimson_tempest')) heal += hero.maxHp * 0.04;
+        hero.heal(heal);
+
+        // Sword Wave: every 3rd swing launches a piercing crescent
+        this.meleeSwingCount += 1;
+        if (runState.hasCleaveWave && this.meleeSwingCount % 3 === 0) {
+            const a = targetAngle;
+            this.projectiles.push(
+                new Projectile(this.scene, {
+                    kind: 'heroWave',
+                    x: hero.x + Math.cos(a) * 20,
+                    y: hero.y + Math.sin(a) * 20,
+                    vx: Math.cos(a) * HERO_WAVE_SPEED,
+                    vy: Math.sin(a) * HERO_WAVE_SPEED,
+                    damage: Math.max(1, Math.round(baseDmg * 0.7)),
+                    color: PALETTE.paperWhite,
+                    radius: 12,
+                    pierce: 99,
+                    maxLife: 0.45,
+                })
+            );
+        }
+    }
+
+    /** Living enemies whose body overlaps the swing sector */
+    private enemiesInSwing(x: number, y: number, angle: number, reach: number, arc: number): Enemy[] {
+        const out: Enemy[] = [];
+        const fullCircle = arc >= Phaser.Math.TAU - 0.01;
+        for (const e of this.enemies) {
+            if (!e.alive) continue;
+            const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
+            if (d - e.radius > reach) continue;
+            if (!fullCircle && d > e.radius) {
+                const diff = Math.abs(Phaser.Math.Angle.Wrap(Phaser.Math.Angle.Between(x, y, e.x, e.y) - angle));
+                // allow the enemy's own width to poke into the sector
+                const slack = Math.asin(Math.min(1, e.radius / d));
+                if (diff > arc / 2 + slack) continue;
+            }
+            out.push(e);
+        }
+        return out;
+    }
+
+    /** Paper-white crescent along the swing, fading in ~160ms (no flash) */
+    private showSlash(x: number, y: number, angle: number, reach: number, arc: number): void {
+        let g = this.slashGfx[this.slashCursor];
+        if (!g) {
+            g = this.scene.add.graphics().setDepth(36);
+            this.slashGfx[this.slashCursor] = g;
+        }
+        this.slashCursor = (this.slashCursor + 1) % SLASH_POOL;
+        const half = Math.min(arc, Phaser.Math.TAU) / 2;
+        const r = reach * 0.92 + 8;
+        g.clear();
+        g.lineStyle(8, PALETTE.paperWhite, 0.8);
+        g.beginPath();
+        g.arc(0, 0, r - 3, -half, half, false);
+        g.strokePath();
+        g.lineStyle(2, PALETTE.heroSage, 0.75);
+        g.beginPath();
+        g.arc(0, 0, r + 2, -half, half, false);
+        g.strokePath();
+        this.scene.tweens.killTweensOf(g);
+        g.setPosition(x, y).setRotation(angle).setAlpha(1).setScale(0.9).setVisible(true);
+        this.scene.tweens.add({
+            targets: g,
+            alpha: 0,
+            scale: 1.06,
+            duration: 170,
+            ease: 'Quad.easeOut',
+            onComplete: () => g.setVisible(false),
+        });
+    }
+
+    /** Hero took damage: Bulwark of Thorns spike burst */
+    private onHeroHurt(): void {
+        const hero = this.heroRef;
+        const rs = this.runStateRef;
+        if (!hero || !rs || hero.isDead) return;
+        if (!rs.hasEvolution('bulwark_of_thorns') || this.bulwarkCooldown > 0) return;
+        this.bulwarkCooldown = 2;
+        const dmg = Math.round(hero.maxHp * 0.3);
+        for (const e of this.enemies) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) - e.radius > 85) continue;
+            this.applyDamageToEnemy(e, dmg, rs);
+            this.spawnShards(e.x, e.y, PALETTE.heroSage, 2);
+        }
+        for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Phaser.Math.TAU;
+            this.spawnShards(hero.x + Math.cos(a) * 30, hero.y + Math.sin(a) * 30, PALETTE.heroSageDark, 1);
+        }
+        this.sound.play('mortarHit');
     }
 
     private spawnHeroProjectile(
@@ -383,7 +577,7 @@ export class CombatSystem {
                         // Skyward Volley bonus for Hero & Archer Tower vs flying units
                         if (
                             e.isFlying &&
-                            (p.kind === 'heroArrow' || p.kind === 'heroBolt' || p.kind === 'archerArrow')
+                            (p.kind === 'heroArrow' || p.kind === 'heroBolt' || p.kind === 'heroWave' || p.kind === 'archerArrow')
                         ) {
                             dmg = Math.round(dmg * runState.airDamageMult);
                         }
@@ -995,7 +1189,12 @@ export class CombatSystem {
                 if (sameSide && distHero <= Math.max(e.attackRange + hero.radius, 34)) {
                     if (e.attackCooldown <= 0) {
                         e.attackCooldown = e.attackInterval;
-                        hero.takeDamage(e.damage);
+                        const taken = hero.takeDamage(e.damage);
+                        const rs = this.runStateRef;
+                        if (taken > 0 && rs && rs.heroThornsMult > 0) {
+                            this.applyDamageToEnemy(e, Math.max(1, Math.round(rs.getHeroDamage() * rs.heroThornsMult)), rs);
+                            this.spawnShards(e.x, e.y, PALETTE.heroSage, 2);
+                        }
                         this.sound.play('hit');
                     }
                     continue;
@@ -1156,6 +1355,10 @@ export class CombatSystem {
             const e = this.enemies[i];
             if (!e.alive) {
                 runState.kills += 1;
+                const hero = this.heroRef;
+                if (runState.hasBattleTrance && hero && !hero.isDead && Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) < 170) {
+                    runState.addTranceStack();
+                }
                 this.fx.tear(e);
                 if (e.isBoss) {
                     // Boss drops a shower of gold & XP pickups + triggers Boss death celebration & bonus upgrade
@@ -1260,6 +1463,13 @@ export class CombatSystem {
         }
         this.damageTexts = [];
         this.damageTextCursor = 0;
+        for (const g of this.slashGfx) {
+            this.scene.tweens.killTweensOf(g);
+            g.destroy();
+        }
+        this.slashGfx = [];
+        this.heroRef = null;
+        this.runStateRef = null;
         this.trailGfx.clear();
     }
 }

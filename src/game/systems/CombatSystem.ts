@@ -1152,6 +1152,7 @@ export class CombatSystem {
                 if (distCore <= citadel.radius + e.radius + 8) {
                     if (e.attackCooldown <= 0) {
                         e.attackCooldown = e.beginAttack();
+                        this.playStrike(e, citadel.x, citadel.y);
                         const destroyed = citadel.takeDamage(e.damage);
                         this.sound.play('wallHit');
                         if (destroyed) {
@@ -1195,6 +1196,7 @@ export class CombatSystem {
                     e.moveToward(stopX, blockingBarricade.y, dt);
                 } else if (e.attackCooldown <= 0) {
                     e.attackCooldown = e.beginAttack();
+                    this.playStrike(e, blockingBarricade.x, e.y);
                     blockingBarricade.takeDamage(e.damage * e.wallDamageMult);
                     this.sound.play('wallHit');
                 }
@@ -1207,6 +1209,7 @@ export class CombatSystem {
                 if (rangedTarget) {
                     if (e.attackCooldown <= 0) {
                         e.attackCooldown = e.beginAttack();
+                        this.playStrike(e, rangedTarget.x, rangedTarget.y);
                         const angle = Phaser.Math.Angle.Between(e.x, e.y, rangedTarget.x, rangedTarget.y);
                         this.projectiles.push(
                             new Projectile(this.scene, {
@@ -1246,6 +1249,7 @@ export class CombatSystem {
                 if (distCore <= citadel.radius + e.radius + 8) {
                     if (e.attackCooldown <= 0) {
                         e.attackCooldown = e.beginAttack();
+                        this.playStrike(e, citadel.x, citadel.y);
                         const destroyed = citadel.takeDamage(e.damage);
                         this.sound.play('wallHit');
                         if (destroyed) {
@@ -1282,6 +1286,7 @@ export class CombatSystem {
                     e.moveToward(towerStopX, tower.y, dt);
                 } else if (e.attackCooldown <= 0) {
                     e.attackCooldown = e.beginAttack();
+                    this.playStrike(e, tower.x, tower.y);
                     tower.takeDamage(e.damage * e.turretDamageMult);
                     this.spawnShards(tower.x, tower.y, PALETTE.mortarClay, 2);
                     this.sound.play('wallHit');
@@ -1297,16 +1302,45 @@ export class CombatSystem {
                 e.moveToward(stopX, clampedY, dt);
             } else if (e.attackCooldown <= 0) {
                 e.attackCooldown = e.beginAttack();
+                this.playStrike(e, targetWall.x, e.y);
                 targetWall.takeDamage(e.damage * e.wallDamageMult);
                 this.sound.play('wallHit');
             }
         }
     }
 
+    /**
+     * Visual for an enemy strike: body lunge toward the target, plus (for melee) a short swipe mark
+     * where the blow lands. Pure feedback, no gameplay effect.
+     */
+    private playStrike(e: Enemy, tx: number, ty: number): void {
+        e.playAttack(tx, ty);
+        if (e.type === 'spear') return;
+        const ang = Math.atan2(ty - e.y, tx - e.x);
+        const reach = e.radius + 8;
+        const mark = this.scene.add
+            .image(e.x + Math.cos(ang) * reach, e.y + Math.sin(ang) * reach, 'strike-arc')
+            .setRotation(ang)
+            .setTint(e.isElite || e.isBoss ? PALETTE.enemyCoral : 0xffffff)
+            .setDepth(44)
+            .setAlpha(0.95)
+            .setScale(0.32 * (e.isBoss ? 1.7 : e.isElite ? 1.25 : 1));
+        this.scene.tweens.add({
+            targets: mark,
+            alpha: 0,
+            scaleX: mark.scaleX * 1.35,
+            scaleY: mark.scaleY * 1.35,
+            duration: 200,
+            ease: 'Quad.easeOut',
+            onComplete: () => mark.destroy(),
+        });
+    }
+
     /** One melee strike on the hero when off cooldown (thorns reflect included). */
     private strikeHero(e: Enemy, hero: Hero): void {
         if (e.attackCooldown > 0) return;
         e.attackCooldown = e.beginAttack();
+        this.playStrike(e, hero.x, hero.y);
         const taken = hero.takeDamage(e.damage);
         const rs = this.runStateRef;
         if (taken > 0 && rs && rs.heroThornsMult > 0) {
@@ -1347,6 +1381,7 @@ export class CombatSystem {
                 e.moveToward(tower.x, tower.y, dt);
             } else if (e.attackCooldown <= 0) {
                 e.attackCooldown = e.beginAttack();
+                this.playStrike(e, tower.x, tower.y);
                 tower.takeDamage(e.damage * e.turretDamageMult);
                 this.spawnShards(tower.x, tower.y, PALETTE.slateMid, 2);
                 this.sound.play('wallHit');
@@ -1360,6 +1395,7 @@ export class CombatSystem {
         }
         if (e.attackCooldown <= 0) {
             e.attackCooldown = e.beginAttack();
+            this.playStrike(e, citadel.x, citadel.y);
             const destroyed = citadel.takeDamage(e.damage);
             this.sound.play('wallHit');
             if (destroyed) {

@@ -9,6 +9,7 @@ export class TextureFactory {
         this.makeRoundedSquare(scene, 'shard-square', 10, 10, 3, 0xffffff);
         this.makeTriangle(scene, 'shard-tri', 12, 12, 0xffffff);
         this.makeCircle(scene, 'soft-dot', 10, 0xffffff);
+        this.makeStrikeArc(scene, 'strike-arc');
 
         // Pickup textures with crisp paper-cut styling
         this.makeGoldCoin(scene, 'pickup-gold');
@@ -31,6 +32,20 @@ export class TextureFactory {
         g.fillStyle(color, 1);
         g.fillRoundedRect(0, 0, w, h, r);
         g.generateTexture(key, w, h);
+        g.destroy();
+    }
+
+    /** Enemy hit mark: a white crescent swipe (tinted per use), drawn at 2x and shown at 0.5 scale. */
+    private static makeStrikeArc(scene: Phaser.Scene, key: string): void {
+        const g = scene.add.graphics();
+        const c = 32;
+        for (let i = 0; i < 3; i++) {
+            g.lineStyle(7 - i * 2, 0xffffff, 1);
+            g.beginPath();
+            g.arc(c - 10 + i * 4, c, 22 - i * 3, -1.05, 1.05, false);
+            g.strokePath();
+        }
+        g.generateTexture(key, c * 2, c * 2);
         g.destroy();
     }
 

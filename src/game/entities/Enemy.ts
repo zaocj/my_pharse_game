@@ -78,6 +78,12 @@ export class Enemy {
     /** Texture key of the current body look (used by the paper-tear death effect) */
     public bodyTextureKey = '';
     private flashOverlay: Phaser.GameObjects.Arc;
+    /** Attack lunge: time left (s), total length and unit direction toward the target */
+    private lungeTimer = 0;
+    private lungeDuration = 0;
+    private lungeDirX = 0;
+    private lungeDirY = 0;
+    private lungeAmp = 0;
     private hpBg: Phaser.GameObjects.Rectangle;
     private hpFill: Phaser.GameObjects.Rectangle;
 
@@ -197,6 +203,35 @@ export class Enemy {
         return this.attackInterval * (this.frenzied ? AFFIX_TUNING.frenzyAttackIntervalMult : 1);
     }
 
+    /**
+     * Strike animation: the body lunges toward (tx, ty) and springs back, tilting into the blow.
+     * Ranged throwers (spear) rock back then forward instead. Driven by updateTimers, so repeated
+     * attacks simply restart it (no stacked tweens).
+     */
+    public playAttack(tx: number, ty: number): void {
+        const dx = tx - this.x;
+        const dy = ty - this.y;
+        const d = Math.hypot(dx, dy) || 1;
+        this.lungeDirX = dx / d;
+        this.lungeDirY = dy / d;
+        const ranged = this.type === 'spear';
+        this.lungeAmp = (ranged ? -0.6 : 1) * Phaser.Math.Clamp(this.radius * (this.isBoss ? 0.28 : 0.5), 4, 14);
+        this.lungeDuration = Math.min(this.isBoss ? 0.42 : 0.3, this.attackInterval * 0.8);
+        this.lungeTimer = this.lungeDuration;
+    }
+
+    /** 0..1..0 lunge curve: fast strike out (first 30%), slower ease back. */
+    private lungeOffset(): number {
+        if (this.lungeTimer <= 0 || this.lungeDuration <= 0) return 0;
+        const p = 1 - this.lungeTimer / this.lungeDuration;
+        if (p < 0.3) {
+            const q = p / 0.3;
+            return 1 - (1 - q) * (1 - q);
+        }
+        const q = (p - 0.3) / 0.7;
+        return 1 - q * q * (3 - 2 * q);
+    }
+
     public heal(amount: number): number {
         if (!this.alive || amount <= 0) return 0;
         const before = this.hp;
@@ -281,9 +316,16 @@ export class Enemy {
                 this.chillImg.setVisible(false);
             }
         }
-        if (this.isFlying) {
-            this.bodyImg.y = Math.sin(this.flyAge * 5.2 + this.flyPhase) * 3;
+        let off = 0;
+        if (this.lungeTimer > 0) {
+            this.lungeTimer = Math.max(0, this.lungeTimer - dt);
+            off = this.lungeOffset() * this.lungeAmp;
         }
+        const bob = this.isFlying ? Math.sin(this.flyAge * 5.2 + this.flyPhase) * 3 : 0;
+        this.bodyImg.x = this.lungeDirX * off;
+        this.bodyImg.y = bob + this.lungeDirY * off;
+        // Lean into the strike: forward tilt follows the horizontal part of the lunge
+        this.bodyImg.rotation = this.lungeAmp === 0 ? 0 : (off / Math.abs(this.lungeAmp)) * 0.22 * this.lungeDirX;
     }
 
     public getCurrentSpeed(): number {

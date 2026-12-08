@@ -45,6 +45,11 @@ export class Enemy {
     public slowFactor = 1;
     public alive = true;
     public laneY: number;
+    /** Smoothed movement velocity in px/s (see updateTimers) */
+    public velX = 0;
+    public velY = 0;
+    private lastSampleX = 0;
+    private lastSampleY = 0;
 
     // Flight & visual motion state
     public flyAge = 0;
@@ -79,6 +84,8 @@ export class Enemy {
         this.x = x;
         this.y = y;
         this.laneY = y;
+        this.lastSampleX = x;
+        this.lastSampleY = y;
         this.flyPhase = Math.random() * Phaser.Math.TAU;
 
         const cfg = ENEMY_CONFIGS[type];
@@ -172,6 +179,15 @@ export class Enemy {
     }
 
     public updateTimers(dt: number): void {
+        // Smoothed velocity (px/s) from last frame's movement, used by the hero's lead targeting.
+        // Smoothing damps one-frame spikes such as crossbow knockback.
+        if (dt > 0) {
+            const k = 0.35;
+            this.velX += ((this.x - this.lastSampleX) / dt - this.velX) * k;
+            this.velY += ((this.y - this.lastSampleY) / dt - this.velY) * k;
+        }
+        this.lastSampleX = this.x;
+        this.lastSampleY = this.y;
         this.flyAge += dt;
         if (this.attackCooldown > 0) {
             this.attackCooldown = Math.max(0, this.attackCooldown - dt);

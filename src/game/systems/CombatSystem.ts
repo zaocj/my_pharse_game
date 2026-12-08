@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { distanceToSegment, leadAimPoint } from './Aiming';
 import { FRONTS, PALETTE, Side } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
@@ -56,6 +57,10 @@ const DAMAGE_NUMBER_COLORS = {
     crossbow: '#B9852E',
     shatter: '#4B9AE8',
 } as const;
+
+const HERO_ARROW_SPEED = 580;
+const HERO_TRIPLE_SPEED = 560;
+const HERO_BOLT_SPEED = 720;
 
 export class CombatSystem {
     private scene: Phaser.Scene;
@@ -132,7 +137,10 @@ export class CombatSystem {
         } else {
             const target = this.findBestHeroTarget(hero.x, hero.y, range);
             if (target) {
-                targetAngle = Phaser.Math.Angle.Between(hero.x, hero.y, target.x, target.y);
+                // Lead the target: aim where it will be when the arrow arrives, not where it is now
+                const speed = runState.weaponForm === 'crossbow' ? HERO_BOLT_SPEED : HERO_ARROW_SPEED;
+                const aim = leadAimPoint(hero.x, hero.y, target.x, target.y, target.velX, target.velY, speed);
+                targetAngle = Phaser.Math.Angle.Between(hero.x, hero.y, aim.x, aim.y);
                 hero.setAimAngle(targetAngle);
             }
         }
@@ -148,14 +156,14 @@ export class CombatSystem {
                 const spread = [-0.17, 0, 0.17];
                 for (const off of spread) {
                     const a = targetAngle + off;
-                    this.spawnHeroProjectile(hero.x, hero.y, a, 560, damage, pierce, 'heroArrow');
+                    this.spawnHeroProjectile(hero.x, hero.y, a, HERO_TRIPLE_SPEED, damage, pierce, 'heroArrow');
                 }
                 this.sound.play('shoot');
             } else if (runState.weaponForm === 'crossbow') {
-                this.spawnHeroProjectile(hero.x, hero.y, targetAngle, 720, damage, pierce, 'heroBolt');
+                this.spawnHeroProjectile(hero.x, hero.y, targetAngle, HERO_BOLT_SPEED, damage, pierce, 'heroBolt');
                 this.sound.play('crossbow');
             } else {
-                this.spawnHeroProjectile(hero.x, hero.y, targetAngle, 580, damage, pierce, 'heroArrow');
+                this.spawnHeroProjectile(hero.x, hero.y, targetAngle, HERO_ARROW_SPEED, damage, pierce, 'heroArrow');
                 this.sound.play('shoot');
             }
         }
@@ -347,7 +355,8 @@ export class CombatSystem {
             // Friendly projectile vs Enemies
             for (const e of this.enemies) {
                 if (!e.alive || p.hitEnemies.has(e)) continue;
-                const dist = Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y);
+                // Swept test along this frame's path, so fast shots can't skip past an enemy between frames
+                const dist = distanceToSegment(e.x, e.y, p.prevX, p.prevY, p.x, p.y);
                 if (dist <= e.radius + p.radius + 2) {
                     p.hitEnemies.add(e);
                     if (p.kind === 'frostOrb') {

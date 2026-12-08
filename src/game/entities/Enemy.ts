@@ -14,6 +14,8 @@ export class Enemy {
     public readonly isFlying: boolean;
     public readonly isBoss: boolean;
     public readonly isSummon: boolean;
+    /** Infiltrator: ignores walls, towers can't target it */
+    public readonly isStealth: boolean;
     public frontalReduction: number;
     public readonly frontalConeDeg: number;
     public shieldBroken = false;
@@ -110,6 +112,7 @@ export class Enemy {
         this.nameKey = cfg.nameKey;
         this.isFlying = Boolean(cfg.isFlying);
         this.isBoss = Boolean(cfg.isBoss);
+        this.isStealth = Boolean(cfg.stealth);
         this.frontalReduction = cfg.frontalReduction ?? 0;
         this.frontalConeDeg = cfg.frontalConeDeg ?? 0;
         this.slowFloor = cfg.slowFloor ?? 0.35;
@@ -173,6 +176,8 @@ export class Enemy {
             this.hpFill,
             ...(affixGfx ? [affixGfx] : []),
         ]);
+        // Infiltrators read as "half hidden": a steady see-through body, no flicker
+        if (this.isStealth) this.bodyImg.setAlpha(0.72);
         this.drawShape();
     }
 

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { BALANCE, FRONTS, MAP, PALETTE, Side } from '../config/constants';
-import { TURRET_CONFIGS, TurretType } from '../config/gameData';
+import { applyTowerBranch, TOWER_BRANCHES, TowerBranch, TURRET_CONFIGS, TurretLevelStat, TurretType } from '../config/gameData';
 import { t, TranslationKey } from '../i18n/I18nManager';
 import { repairCost, wallRepairCost } from '../systems/RepairPricing';
 import {
@@ -292,6 +292,8 @@ export class TurretSlot {
     public turretType: TurretType | null = null;
     public level = 0; // 1..3 when built
     public overclockLevel = 0; // 0, 1, 2, ... after Lv.3
+    /** Lv.3 specialisation (null below Lv.3) */
+    public branch: TowerBranch | null = null;
     public hp = 0;
     public maxHp = 0;
     public fireCooldown = 0;
@@ -305,6 +307,8 @@ export class TurretSlot {
     private hpBg: Phaser.GameObjects.Rectangle;
     private hpFill: Phaser.GameObjects.Rectangle;
     private levelBadge: Phaser.GameObjects.Text;
+    /** Lv.3 path token (sage diamond = path A, coral chevrons = path B), opposite corner from the overclock badge */
+    private branchGfx: Phaser.GameObjects.Graphics;
     private headScale = 1;
 
     constructor(
@@ -342,7 +346,8 @@ export class TurretSlot {
             .setOrigin(0.5)
             .setVisible(false);
 
-        this.container.add([this.baseGfx, this.headGfx, this.hpBg, this.hpFill, this.levelBadge]);
+        this.branchGfx = scene.add.graphics();
+        this.container.add([this.baseGfx, this.headGfx, this.hpBg, this.hpFill, this.levelBadge, this.branchGfx]);
         this.headGfx.setRotation(this.aimAngle);
         this.redraw();
     }
@@ -361,6 +366,7 @@ export class TurretSlot {
         this.turretType = type;
         this.level = 1;
         this.overclockLevel = 0;
+        this.branch = null;
         this.maxHp = Math.round(160 * structureHpMult);
         this.hp = this.maxHp;
         this.fireCooldown = 0.15;
@@ -369,8 +375,13 @@ export class TurretSlot {
         this.popTween();
     }
 
-    public upgrade(structureHpMult: number): boolean {
+    /** Lv.2 -> Lv.3 needs a branch; Lv.1 -> Lv.2 ignores it. */
+    public upgrade(structureHpMult: number, branch: TowerBranch | null = null): boolean {
         if (!this.turretType || this.level >= 3) return false;
+        if (this.level === 2) {
+            if (!branch) return false;
+            this.branch = branch;
+        }
         this.level += 1;
         const base = this.level === 2 ? 220 : 300;
         this.maxHp = Math.round(base * structureHpMult);
@@ -402,9 +413,11 @@ export class TurretSlot {
         return 1 + this.overclockLevel * 0.08;
     }
 
-    public getCurrentStats() {
+    public getCurrentStats(): TurretLevelStat | null {
         if (!this.turretType || this.level <= 0) return null;
-        return TURRET_CONFIGS[this.turretType].levels[this.level - 1];
+        const base = TURRET_CONFIGS[this.turretType].levels[this.level - 1];
+        if (this.level === 3 && this.branch) return applyTowerBranch(base, TOWER_BRANCHES[this.turretType][this.branch]);
+        return base;
     }
 
     public takeDamage(amount: number): void {
@@ -414,6 +427,7 @@ export class TurretSlot {
             this.turretType = null;
             this.level = 0;
             this.overclockLevel = 0;
+            this.branch = null;
             this.maxHp = 0;
             this.shotCounter = 0;
         }
@@ -457,6 +471,7 @@ export class TurretSlot {
         this.turretType = null;
         this.level = 0;
         this.overclockLevel = 0;
+        this.branch = null;
         this.hp = 0;
         this.maxHp = 0;
         this.fireCooldown = 0;
@@ -490,6 +505,32 @@ export class TurretSlot {
         });
     }
 
+    private drawBranchToken(): void {
+        const b = this.branchGfx;
+        const x = -20;
+        const y = -30;
+        b.fillStyle(PALETTE.slateDark, 0.22);
+        b.fillCircle(x, y + 1, 7.4);
+        b.fillStyle(0xfdfcf9, 1);
+        b.fillCircle(x, y, 7);
+        b.lineStyle(1, PALETTE.slateDark, 0.5);
+        b.strokeCircle(x, y, 7);
+        if (this.branch === 'a') {
+            b.fillStyle(PALETTE.heroSage, 1);
+            b.fillTriangle(x, y - 4.5, x + 3.2, y, x - 3.2, y);
+            b.fillTriangle(x, y + 4.5, x + 3.2, y, x - 3.2, y);
+        } else {
+            b.lineStyle(2, PALETTE.enemyCoral, 1);
+            for (const dy of [-2, 2.2]) {
+                b.beginPath();
+                b.moveTo(x - 3.4, y + dy + 1.8);
+                b.lineTo(x, y + dy - 1.6);
+                b.lineTo(x + 3.4, y + dy + 1.8);
+                b.strokePath();
+            }
+        }
+    }
+
     private popTween(): void {
         this.container.setScale(0.84);
         this.scene.tweens.add({
@@ -508,6 +549,7 @@ export class TurretSlot {
         h.clear();
 
         g.setScale(TOWER_SCALE);
+        this.branchGfx.clear();
         if (!this.unlocked || !this.turretType) {
             drawEmptySlot(g, !this.unlocked);
             this.levelBadge.setVisible(false);
@@ -522,6 +564,8 @@ export class TurretSlot {
         this.headScale = TOWER_SCALE;
         h.setScale(TOWER_SCALE);
         drawTowerHead(h, this.turretType, this.level);
+
+        if (this.branch) this.drawBranchToken();
 
         // Level is shown by the tower's shape and the three pips; overclock gets a gold "+N" capsule
         if (this.overclockLevel > 0) {

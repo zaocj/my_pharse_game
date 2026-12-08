@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { WEAPON_STATS } from '../config/heroes';
 import { BALANCE, PALETTE } from '../config/constants';
-import { TURRET_CONFIGS, TurretType } from '../config/gameData';
+import { TOWER_BRANCHES, TowerBranch, TURRET_CONFIGS, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Hero } from '../entities/Hero';
@@ -288,7 +288,28 @@ export class InteractionSystem {
         const stats = slot.getCurrentStats()!;
         const actions: InteractionAction[] = [];
 
-        if (slot.level < 3) {
+        const branchDefs = TOWER_BRANCHES[slot.turretType];
+        if (slot.level === 2) {
+            // Lv.3 is a fork: 1 = path A, 3 = path B (2 stays Repair, 4 Dismantle)
+            const upCost = runState.priceBuild(stats.upgradeCost);
+            (['a', 'b'] as TowerBranch[]).forEach((branch) => {
+                const def = branchDefs[branch];
+                actions.push({
+                    id: `upgrade-turret-${branch}`,
+                    label: t('interact.branchUpgrade', { name: t(def.nameKey) }),
+                    cost: upCost,
+                    hotkey: branch === 'a' ? '1' : '3',
+                    skipPrimaryHotkey: true,
+                    accent: branch === 'a' ? 'sage' : 'coral',
+                    canAfford: runState.gold >= upCost,
+                    execute: () => {
+                        if (slot.level !== 2 || !runState.spendGold(upCost)) return;
+                        slot.upgrade(runState.structureHpMult, branch);
+                        this.sound.play('build');
+                    },
+                });
+            });
+        } else if (slot.level < 3) {
             const upCost = runState.priceBuild(stats.upgradeCost);
             actions.push({
                 id: 'upgrade-turret',
@@ -366,13 +387,24 @@ export class InteractionSystem {
             }),
         });
 
+        const chosen = slot.branch ? branchDefs[slot.branch] : null;
+        const towerName = chosen ? t(chosen.nameKey) : t(cfg.nameKey);
+        const subtitle =
+            slot.level === 2
+                ? t('interact.branchSub', {
+                      a: t(branchDefs.a.nameKey),
+                      da: t(branchDefs.a.descKey),
+                      b: t(branchDefs.b.nameKey),
+                      db: t(branchDefs.b.descKey),
+                  })
+                : t('interact.turretSub', { hp: Math.ceil(slot.hp), maxHp: slot.maxHp, desc: chosen ? t(chosen.descKey) : t(cfg.descKey) });
         return {
-            key: `${loc}-turret-built-${slot.id}`,
+            key: `${loc}-turret-built-${slot.id}-${slot.level}${slot.branch ?? ''}`,
             title:
                 slot.overclockLevel > 0
-                    ? t('interact.turretOverclockTitle', { name: t(cfg.nameKey), oc: slot.overclockLevel })
-                    : t('interact.turretTitle', { name: t(cfg.nameKey), lv: slot.level }),
-            subtitle: t('interact.turretSub', { hp: Math.ceil(slot.hp), maxHp: slot.maxHp, desc: t(cfg.descKey) }),
+                    ? t('interact.turretOverclockTitle', { name: towerName, oc: slot.overclockLevel })
+                    : t('interact.turretTitle', { name: towerName, lv: slot.level }),
+            subtitle,
             actions,
         };
     }

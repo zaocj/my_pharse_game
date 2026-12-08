@@ -36,6 +36,7 @@ export const DESIGN_RADIUS: Record<EnemyType, number> = {
     kite: 19,
     sapper: 17,
     drummer: 18,
+    infiltrator: 17,
     colossus: 40,
     mothership: 44,
     siegeTower: 46,
@@ -244,6 +245,36 @@ function sapper(g: G, sh: G): void {
     const hx = r - 2;
     stroke(g, hx, r * 0.7, hx + 12, -r * 0.9, 3.4, C.wood[2]);
     strokePath(g, PaperPath.at(hx + 2, -r * 1.05).quad(hx + 12, -r * 1.35, hx + 22, -r * 0.55), 4.2, C.slate[1]);
+}
+
+/** Infiltrator: dark hooded paper figure with a violet scarf and a short dagger. */
+function infiltrator(g: G, sh: G): void {
+    const r = 17;
+    groundShadow(sh, 2, r + 6, r * 1.1);
+    slabCircle(g, 0, 0, r, C.slate);
+    // hood peak, pulled forward
+    fillPath(
+        g,
+        PaperPath.at(-r, 0)
+            .quad(-r * 0.7, -r * 1.55, r * 0.55, -r * 1.15)
+            .quad(r * 1.05, -r * 0.4, r * 0.9, 0)
+            .quad(0, -r * 0.55, -r, 0),
+        C.slate[2]
+    );
+    // violet scarf trailing behind
+    fillPath(
+        g,
+        PaperPath.at(-r * 0.6, r * 0.2)
+            .quad(-r * 1.4, r * 0.25, -r * 1.6, r * 0.9)
+            .quad(-r * 1.1, r * 0.75, -r * 0.4, r * 0.55)
+            .line(-r * 0.6, r * 0.2),
+        C.gem[1]
+    );
+    rrect(g, -r * 0.75, r * 0.18, r * 1.5, 5, 2.5, C.gem[1]);
+    eyes(g, 4, -2, 1, 7.5, 2.8);
+    const hx = r - 1;
+    stroke(g, hx - 3, 6, hx + 3, 1, 3.2, C.wood[2]);
+    stroke(g, hx + 2, 2, hx + 15, -6, 3, C.stone[0]);
 }
 
 function drummer(g: G, sh: G, auraR: number): void {
@@ -459,6 +490,9 @@ export function drawEnemyArt(g: G, sh: G, type: EnemyType, o: EnemyArtOptions): 
             break;
         case 'drummer':
             drummer(g, sh, o.auraRadius / o.scale);
+            break;
+        case 'infiltrator':
+            infiltrator(g, sh);
             break;
         case 'colossus':
             colossus(g, sh, o.enraged);

@@ -399,7 +399,7 @@ export class CombatSystem {
             const d = Phaser.Math.Distance.Between(hx, hy, e.x, e.y);
             if (d > range) continue;
             // Prioritize Boss & Elites while still favoring nearby threats
-            const weight = e.isBoss ? 0.5 : e.isElite ? 0.55 : 1;
+            const weight = e.isBoss ? 0.5 : e.isStealth ? 0.45 : e.isElite ? 0.55 : 1;
             const score = d * weight;
             if (score < bestScore) {
                 bestScore = score;
@@ -450,6 +450,7 @@ export class CombatSystem {
                             color: PALETTE.heroSageDark,
                             radius: 4.5,
                             bounces: runState.archerRicochetCount,
+                            pierce: stats.pierce ?? 0,
                             maxLife: 1.4,
                         })
                     );
@@ -502,6 +503,8 @@ export class CombatSystem {
         for (const e of this.enemies) {
             if (!e.alive) continue;
             if (!canHitAir && e.isFlying) continue;
+            // Towers can't see Infiltrators (their splash still lands on them)
+            if (e.isStealth) continue;
             const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
             if (d <= bestDist) {
                 bestDist = d;
@@ -1137,6 +1140,12 @@ export class CombatSystem {
             if (!e.alive) continue;
             e.updateTimers(dt);
 
+            // 0a. Infiltrators ignore walls, gates and barricades
+            if (e.isStealth) {
+                if (this.updateInfiltrator(e, dt, hero, turrets, citadel, callbacks)) return;
+                continue;
+            }
+
             // 0. Flying enemies (Paper Kite): bypass walls, gate, barricades & hero aggro; fly straight to Citadel with 18px sine sway
             if (e.isFlying) {
                 const distCore = Phaser.Math.Distance.Between(e.x, e.y, citadel.x, citadel.y);
@@ -1222,16 +1231,7 @@ export class CombatSystem {
                 const distHero = Phaser.Math.Distance.Between(e.x, e.y, hero.x, hero.y);
                 const sameSide = regionOf(e.x) === heroRegion || breachedWall !== null;
                 if (sameSide && distHero <= Math.max(e.attackRange + hero.radius, 34)) {
-                    if (e.attackCooldown <= 0) {
-                        e.attackCooldown = e.beginAttack();
-                        const taken = hero.takeDamage(e.damage);
-                        const rs = this.runStateRef;
-                        if (taken > 0 && rs && rs.heroThornsMult > 0) {
-                            this.applyDamageToEnemy(e, Math.max(1, Math.round(rs.getHeroDamage() * rs.heroThornsMult)), rs);
-                            this.spawnShards(e.x, e.y, PALETTE.heroSage, 2);
-                        }
-                        this.sound.play('hit');
-                    }
+                    this.strikeHero(e, hero);
                     continue;
                 }
                 if (sameSide && e.type !== 'siege' && !e.isBoss && distHero < 88) {
@@ -1301,6 +1301,73 @@ export class CombatSystem {
                 this.sound.play('wallHit');
             }
         }
+    }
+
+    /** One melee strike on the hero when off cooldown (thorns reflect included). */
+    private strikeHero(e: Enemy, hero: Hero): void {
+        if (e.attackCooldown > 0) return;
+        e.attackCooldown = e.beginAttack();
+        const taken = hero.takeDamage(e.damage);
+        const rs = this.runStateRef;
+        if (taken > 0 && rs && rs.heroThornsMult > 0) {
+            this.applyDamageToEnemy(e, Math.max(1, Math.round(rs.getHeroDamage() * rs.heroThornsMult)), rs);
+            this.spawnShards(e.x, e.y, PALETTE.heroSage, 2);
+        }
+        this.sound.play('hit');
+    }
+
+    /**
+     * Infiltrator: slips through the walls and hunts the nearest built tower; fights the hero if caught;
+     * with no towers left it goes for the Citadel. Returns true if the Citadel fell.
+     */
+    private updateInfiltrator(e: Enemy, dt: number, hero: Hero, turrets: TurretSlot[], citadel: CitadelCore, callbacks: CombatCallbacks): boolean {
+        if (!hero.isDead) {
+            const dh = Phaser.Math.Distance.Between(e.x, e.y, hero.x, hero.y);
+            if (dh <= Math.max(e.attackRange + hero.radius, 34)) {
+                this.strikeHero(e, hero);
+                return false;
+            }
+            if (dh < 70) {
+                e.moveToward(hero.x, hero.y, dt);
+                return false;
+            }
+        }
+        let tower: TurretSlot | null = null;
+        let best = Infinity;
+        for (const t of turrets) {
+            if (!t.turretType) continue;
+            const d = Phaser.Math.Distance.Between(e.x, e.y, t.x, t.y);
+            if (d < best) {
+                best = d;
+                tower = t;
+            }
+        }
+        if (tower) {
+            if (best > e.radius + 22) {
+                e.moveToward(tower.x, tower.y, dt);
+            } else if (e.attackCooldown <= 0) {
+                e.attackCooldown = e.beginAttack();
+                tower.takeDamage(e.damage * e.turretDamageMult);
+                this.spawnShards(tower.x, tower.y, PALETTE.slateMid, 2);
+                this.sound.play('wallHit');
+            }
+            return false;
+        }
+        const distCore = Phaser.Math.Distance.Between(e.x, e.y, citadel.x, citadel.y);
+        if (distCore > citadel.radius + e.radius + 8) {
+            e.moveToward(citadel.x, citadel.y, dt);
+            return false;
+        }
+        if (e.attackCooldown <= 0) {
+            e.attackCooldown = e.beginAttack();
+            const destroyed = citadel.takeDamage(e.damage);
+            this.sound.play('wallHit');
+            if (destroyed) {
+                callbacks.onCitadelDestroyed();
+                return true;
+            }
+        }
+        return false;
     }
 
     private findSpearTarget(e: Enemy, hero: Hero, turrets: TurretSlot[]): { x: number; y: number } | null {

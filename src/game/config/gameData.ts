@@ -12,6 +12,7 @@ export type EnemyType =
     | 'kite'
     | 'sapper'
     | 'drummer'
+    | 'infiltrator'
     | 'colossus'
     | 'mothership'
     | 'siegeTower';
@@ -37,6 +38,61 @@ export interface TurretLevelStat {
     splashRadius?: number;
     slowFactor?: number;
     slowDuration?: number;
+    /** Extra enemies an arrow passes through (Piercer branch) */
+    pierce?: number;
+}
+
+/** Level 3 specialisation: chosen when upgrading Lv.2 -> Lv.3 */
+export type TowerBranch = 'a' | 'b';
+
+export interface TowerBranchDef {
+    nameKey: TranslationKey;
+    descKey: TranslationKey;
+    damageMult: number;
+    intervalMult: number;
+    rangeBonus: number;
+    splashMult: number;
+    /** Overrides the slow strength (lower = stronger) */
+    slowFactor?: number;
+    slowDurationBonus: number;
+    pierce: number;
+}
+
+const BRANCH_DEFAULTS = { damageMult: 1, intervalMult: 1, rangeBonus: 0, splashMult: 1, slowDurationBonus: 0, pierce: 0 };
+
+export const TOWER_BRANCHES: Record<TurretType, Record<TowerBranch, TowerBranchDef>> = {
+    archer: {
+        // Piercer: heavy bolts that go through the front line
+        a: { ...BRANCH_DEFAULTS, nameKey: 'branch.archer.a.name', descKey: 'branch.archer.a.desc', damageMult: 1.25, pierce: 2 },
+        // Volley: much faster, lighter arrows (about +30% single-target DPS)
+        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.archer.b.name', descKey: 'branch.archer.b.desc', damageMult: 0.8, intervalMult: 0.62 },
+    },
+    frost: {
+        // Deep Freeze: stronger, longer, wider slow
+        a: { ...BRANCH_DEFAULTS, nameKey: 'branch.frost.a.name', descKey: 'branch.frost.a.desc', slowFactor: 0.4, slowDurationBonus: 1.2, splashMult: 1.15 },
+        // Ice Lance: hits hard, slows less
+        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.frost.b.name', descKey: 'branch.frost.b.desc', damageMult: 2.2, slowFactor: 0.72, splashMult: 0.85 },
+    },
+    mortar: {
+        // Siege Gun: long reach, heavy slow shells
+        a: { ...BRANCH_DEFAULTS, nameKey: 'branch.mortar.a.name', descKey: 'branch.mortar.a.desc', damageMult: 1.45, intervalMult: 1.2, rangeBonus: 90, splashMult: 0.9 },
+        // Barrage: rapid lighter shells
+        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.mortar.b.name', descKey: 'branch.mortar.b.desc', damageMult: 0.7, intervalMult: 0.6 },
+    },
+};
+
+/** Level-3 stats after a branch's changes (pure; used by towers, UI and tests). */
+export function applyTowerBranch(stats: TurretLevelStat, def: TowerBranchDef): TurretLevelStat {
+    return {
+        ...stats,
+        damage: Math.round(stats.damage * def.damageMult),
+        fireInterval: stats.fireInterval * def.intervalMult,
+        range: stats.range + def.rangeBonus,
+        splashRadius: stats.splashRadius !== undefined ? Math.round(stats.splashRadius * def.splashMult) : undefined,
+        slowFactor: def.slowFactor ?? stats.slowFactor,
+        slowDuration: stats.slowDuration !== undefined ? stats.slowDuration + def.slowDurationBonus : undefined,
+        pierce: def.pierce,
+    };
 }
 
 export interface TurretConfig {
@@ -113,6 +169,8 @@ export interface EnemyConfig {
     /** Speed aura: allies within `auraRadius` move `auraSpeedMult` faster (War Drummer) */
     auraRadius?: number;
     auraSpeedMult?: number;
+    /** Infiltrator: slips past walls, towers can't target it (splash still hits), goes for towers behind the walls */
+    stealth?: boolean;
 }
 
 export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
@@ -234,6 +292,22 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
         auraRadius: 130,
         auraSpeedMult: 1.22,
     },
+    infiltrator: {
+        type: 'infiltrator',
+        nameKey: 'enemy.infiltrator.name',
+        maxHp: 64,
+        speed: 88,
+        damage: 14,
+        attackInterval: 0.9,
+        attackRange: 24,
+        radius: 13,
+        goldReward: 14,
+        xpReward: 15,
+        wallDamageMult: 0,
+        color: PALETTE.slateMid,
+        turretDamageMult: 1.5,
+        stealth: true,
+    },
     colossus: {
         type: 'colossus',
         nameKey: 'enemy.colossus.name',
@@ -292,6 +366,7 @@ export const DISCOVERY_ENEMY_TIPS: Partial<Record<EnemyType, TranslationKey>> = 
     kite: 'enemy.kite.tip',
     sapper: 'enemy.sapper.tip',
     drummer: 'enemy.drummer.tip',
+    infiltrator: 'enemy.infiltrator.tip',
     colossus: 'enemy.colossus.tip',
     mothership: 'enemy.mothership.tip',
     siegeTower: 'enemy.siegeTower.tip',

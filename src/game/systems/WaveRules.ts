@@ -56,6 +56,12 @@ export function eliteCount(wave: number, extraElites = 0): number {
     return Math.min(cap, Math.floor(wave / 2)) + extraElites;
 }
 
+/** Infiltrator squad on the wave before each Boss (4, 9, 14, ...): 2 at first, +1 per chapter. */
+export function infiltratorCount(wave: number): number {
+    if (wave < 4 || wave % 5 !== 4) return 0;
+    return 2 + Math.floor(wave / 5);
+}
+
 /** Probability that a wave contains a Paper Kite flock, and its size */
 export function kiteFlockChance(wave: number): number {
     return wave >= 7 ? 0.4 : 0;
@@ -221,6 +227,19 @@ export function buildWaveQueue(
             kiteEntries.push({ type: 'kite', side, isElite: false, delay: k === 0 ? baseInterval * 0.8 : 0.25 });
         }
         list.splice(insertAt, 0, ...kiteEntries);
+    }
+
+    // Infiltrator squad (wave before a Boss): one side, close together, around 60% of the queue
+    const squad = infiltratorCount(wave);
+    if (squad > 0) {
+        const squadSide: Side =
+            pattern === 'left' ? 'left' : pattern === 'right' ? 'right' : rng() < 0.5 ? 'left' : 'right';
+        const at = Math.floor(list.length * 0.6);
+        const entries: SpawnEntry[] = [];
+        for (let k = 0; k < squad; k++) {
+            entries.push({ type: 'infiltrator', side: squadSide, isElite: false, delay: k === 0 ? baseInterval : 0.45 });
+        }
+        list.splice(at, 0, ...entries);
     }
 
     // Boss wave: insert this wave's Boss at ~40% of the spawn queue

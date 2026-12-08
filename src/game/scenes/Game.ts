@@ -1350,7 +1350,7 @@ export class Game extends Scene {
         const turrets: string[] = [];
         for (const tSlot of this.turrets) {
             if (!tSlot.turretType) continue;
-            turrets.push(`${tSlot.turretType}${tSlot.level}${tSlot.overclockLevel > 0 ? `+${tSlot.overclockLevel}` : ''}`);
+            turrets.push(`${tSlot.turretType}${tSlot.level}${tSlot.branch ?? ''}${tSlot.overclockLevel > 0 ? `+${tSlot.overclockLevel}` : ''}`);
         }
         return {
             wave: this.waves.currentWave,

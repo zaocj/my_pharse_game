@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BALANCE, FRONTS, MAP, PALETTE, Side } from '../config/constants';
+import { BALANCE, FRONTS, MAP, PALETTE, SHOW_WORLD_LABELS, Side } from '../config/constants';
 import { applyTowerBranch, TOWER_BRANCHES, TowerBranch, TURRET_CONFIGS, TurretLevelStat, TurretType } from '../config/gameData';
 import { t, TranslationKey } from '../i18n/I18nManager';
 import { repairCost, wallRepairCost } from '../systems/RepairPricing';
@@ -64,6 +64,7 @@ export class CitadelCore {
             })
             .setOrigin(0.5);
 
+        this.labelText.setVisible(SHOW_WORLD_LABELS);
         this.container.add([this.bodyGfx, this.hitFlash, this.labelText, hpBg, this.hpFill, this.hpText]);
     }
 
@@ -140,6 +141,7 @@ export class ForgePad {
             })
             .setOrigin(0.5);
 
+        this.labelText.setVisible(SHOW_WORLD_LABELS);
         this.container.add([g, this.labelText]);
     }
 

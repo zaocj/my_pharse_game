@@ -3,6 +3,9 @@ import { TranslationKey } from '../i18n/en';
 export const GAME_WIDTH = 1280;
 export const GAME_HEIGHT = 720;
 
+/** In-world map text (citadel / forge names, zone + spawn + gate signs). Off for a cleaner board. */
+export const SHOW_WORLD_LABELS = false;
+
 export type Side = 'left' | 'right';
 
 export interface OutpostSlotDef {

@@ -4,7 +4,7 @@ import { hitStopAllowed, shakeCamera } from '../systems/ScreenShake';
 import { seededRandom } from '../graphics/PaperArt';
 import { RunLog, RunSnapshot } from '../state/RunLog';
 import { drawBush, drawFlower, drawPebble, drawTuft } from '../graphics/StructureArt';
-import { ALL_FRONTS, BALANCE, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
+import { ALL_FRONTS, BALANCE, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, SHOW_WORLD_LABELS, Side } from '../config/constants';
 import { DISCOVERY_ENEMY_TIPS, LevelUpCard, META_EXTRA_SLOT_ORDER, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
 import { MusicEngine } from '../audio/MusicEngine';
@@ -620,6 +620,9 @@ export class Game extends Scene {
             })
             .setOrigin(0.5)
             .setDepth(16);
+
+        // Clean look: map text (zones, spawn bands, gate signs) stays off; kept so it can be switched back on
+        for (const label of Object.values(this.zoneLabels)) label?.setVisible(SHOW_WORLD_LABELS);
     }
 
     private createEdgeWarnings(): void {

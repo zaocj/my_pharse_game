@@ -5,6 +5,7 @@ import { drawBush, drawFlower, drawPebble, drawTuft } from '../graphics/Structur
 import { ALL_FRONTS, BALANCE, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
 import { DISCOVERY_ENEMY_TIPS, LevelUpCard, META_EXTRA_SLOT_ORDER, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
+import { MusicEngine } from '../audio/MusicEngine';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Enemy } from '../entities/Enemy';
 import { Hero } from '../entities/Hero';
@@ -65,6 +66,7 @@ export class Game extends Scene {
     private interaction!: InteractionSystem;
     private overlay!: DomOverlay;
     private soundSynth = SoundSynth.getInstance();
+    private music = MusicEngine.getInstance();
 
     private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
     private wasd!: {
@@ -259,6 +261,7 @@ export class Game extends Scene {
 
         // Clean shutdown to prevent leaked listeners/tweens/objects on <1s restart
         this.events.once('shutdown', () => {
+            this.music.setDucked(false);
             this.unsubscribeLocale?.();
             this.unsubscribeLocale = null;
             this.destroyEdgeWarnings();
@@ -275,6 +278,7 @@ export class Game extends Scene {
     }
 
     update(_time: number, delta: number): void {
+        this.updateMusic();
         if (this.isPausedOrOver()) {
             return;
         }
@@ -800,6 +804,22 @@ export class Game extends Scene {
         this.input.on('pointerup', () => {
             this.hero.onPointerUp();
         });
+    }
+
+    /** Background music follows the fight: calm between waves, pulse in a wave, drums for a Boss */
+    private updateMusic(): void {
+        if (this.isGameOver) {
+            this.music.setMood('off');
+            return;
+        }
+        if (this.isVictoryPaused) {
+            this.music.setMood('calm');
+            return;
+        }
+        this.music.setDucked(this.isManualPaused);
+        if (this.bossController.getHudSnapshot()) this.music.setMood('boss');
+        else if (this.waves.isWaveActive) this.music.setMood('battle');
+        else this.music.setMood('calm');
     }
 
     private isPausedOrOver(): boolean {

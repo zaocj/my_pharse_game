@@ -26,6 +26,7 @@ export class SoundSynth {
     private ctx: AudioContext | null = null;
     private muted: boolean;
     private lastPlayed: Map<SoundName, number> = new Map();
+    private muteListeners: Array<(muted: boolean) => void> = [];
 
     private constructor() {
         this.muted = MetaSaveManager.getInstance().isMuted();
@@ -45,7 +46,17 @@ export class SoundSynth {
     public toggleMute(): boolean {
         this.muted = !this.muted;
         MetaSaveManager.getInstance().setMuted(this.muted);
+        for (const fn of this.muteListeners) fn(this.muted);
         return this.muted;
+    }
+
+    public onMuteChange(fn: (muted: boolean) => void): void {
+        this.muteListeners.push(fn);
+    }
+
+    /** Shared AudioContext for the music engine (null while muted or unsupported) */
+    public getContext(): AudioContext | null {
+        return this.ensureContext();
     }
 
     private ensureContext(): AudioContext | null {

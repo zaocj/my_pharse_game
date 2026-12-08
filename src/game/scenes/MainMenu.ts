@@ -1,6 +1,7 @@
 import { Scene } from 'phaser';
 import { ALL_FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
+import { MusicEngine } from '../audio/MusicEngine';
 import { DomOverlay } from '../ui/DomOverlay';
 
 export class MainMenu extends Scene {
@@ -13,6 +14,7 @@ export class MainMenu extends Scene {
         this.drawPaperBackdrop();
 
         const sound = SoundSynth.getInstance();
+        MusicEngine.getInstance().setMood('calm');
         const overlay = DomOverlay.getInstance();
         overlay.showMainMenu(
             () => {

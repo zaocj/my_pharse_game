@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FeedbackFx } from './FeedbackFx';
 import { distanceToSegment, leadAimPoint } from './Aiming';
+import { WEAPON_STATS } from '../config/heroes';
 import { FRONTS, PALETTE, Side } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
@@ -52,7 +53,6 @@ interface ClusterBomb {
 }
 
 const DAMAGE_NUMBER_POOL = 28;
-const CROSSBOW_KNOCKBACK_PX = 12;
 const DAMAGE_NUMBER_COLORS = {
     melee: '#2F3542',
     mortar: '#C0563E',
@@ -62,7 +62,6 @@ const DAMAGE_NUMBER_COLORS = {
 
 const HERO_ARROW_SPEED = 580;
 const HERO_TRIPLE_SPEED = 560;
-const HERO_BOLT_SPEED = 720;
 const HERO_WAVE_SPEED = 520;
 /** Melee heroes start swinging when an enemy edge is this close beyond their reach (auto-aim) */
 const MELEE_ENGAGE_SLACK = 26;
@@ -159,7 +158,7 @@ export class CombatSystem {
             const target = this.findBestHeroTarget(hero.x, hero.y, range);
             if (target) {
                 // Lead the target: aim where it will be when the arrow arrives, not where it is now
-                const speed = runState.weaponForm === 'crossbow' ? HERO_BOLT_SPEED : HERO_ARROW_SPEED;
+                const speed = WEAPON_STATS[runState.weaponForm].projectileSpeed ?? HERO_ARROW_SPEED;
                 const aim = leadAimPoint(hero.x, hero.y, target.x, target.y, target.velX, target.velY, speed);
                 targetAngle = Phaser.Math.Angle.Between(hero.x, hero.y, aim.x, aim.y);
                 hero.setAimAngle(targetAngle);
@@ -182,20 +181,16 @@ export class CombatSystem {
                 }
             }
 
-            if (runState.weaponForm === 'triple') {
-                const spread = [-0.17, 0, 0.17];
-                for (const off of spread) {
-                    const a = targetAngle + off;
-                    this.spawnHeroProjectile(hero.x, hero.y, a, HERO_TRIPLE_SPEED, damage, pierce, 'heroArrow');
-                }
-                this.sound.play('shoot');
-            } else if (runState.weaponForm === 'crossbow') {
-                this.spawnHeroProjectile(hero.x, hero.y, targetAngle, HERO_BOLT_SPEED, damage, pierce, 'heroBolt');
-                this.sound.play('crossbow');
-            } else {
-                this.spawnHeroProjectile(hero.x, hero.y, targetAngle, HERO_ARROW_SPEED, damage, pierce, 'heroArrow');
-                this.sound.play('shoot');
+            const w = WEAPON_STATS[runState.weaponForm];
+            const kind = w.projectile ?? 'heroArrow';
+            const speed = w.projectileSpeed ?? HERO_ARROW_SPEED;
+            const pellets = w.pellets ?? 1;
+            const spread = w.spread ?? 0;
+            for (let i = 0; i < pellets; i++) {
+                const off = (i - (pellets - 1) / 2) * spread;
+                this.spawnHeroProjectile(hero.x, hero.y, targetAngle + off, speed, damage, pierce, kind, w.shotKnockback ?? 0);
             }
+            this.sound.play(w.sound ?? 'shoot');
         }
     }
 
@@ -373,7 +368,8 @@ export class CombatSystem {
         speed: number,
         damage: number,
         pierce: number,
-        kind: 'heroArrow' | 'heroBolt'
+        kind: 'heroArrow' | 'heroBolt' | 'heroNail',
+        knockback = 0
     ): void {
         const muzzleX = x + Math.cos(angle) * 18;
         const muzzleY = y + Math.sin(angle) * 18;
@@ -385,9 +381,10 @@ export class CombatSystem {
                 vx: Math.cos(angle) * speed,
                 vy: Math.sin(angle) * speed,
                 damage,
-                color: kind === 'heroBolt' ? PALETTE.goldMustardDark : PALETTE.heroSage,
-                radius: kind === 'heroBolt' ? 6 : 5,
+                color: kind === 'heroBolt' ? PALETTE.goldMustardDark : kind === 'heroNail' ? PALETTE.slateMid : PALETTE.heroSage,
+                radius: kind === 'heroBolt' ? 6 : kind === 'heroNail' ? 4 : 5,
                 pierce,
+                knockback,
                 maxLife: 1.5,
             })
         );
@@ -577,7 +574,7 @@ export class CombatSystem {
                         // Skyward Volley bonus for Hero & Archer Tower vs flying units
                         if (
                             e.isFlying &&
-                            (p.kind === 'heroArrow' || p.kind === 'heroBolt' || p.kind === 'heroWave' || p.kind === 'archerArrow')
+                            (p.kind === 'heroArrow' || p.kind === 'heroBolt' || p.kind === 'heroNail' || p.kind === 'heroWave' || p.kind === 'archerArrow')
                         ) {
                             dmg = Math.round(dmg * runState.airDamageMult);
                         }
@@ -629,7 +626,7 @@ export class CombatSystem {
                             if (p.kind === 'heroBolt') {
                                 reduction *= 0.5;
                             }
-                            if ((p.kind === 'heroArrow' || p.kind === 'heroBolt') && runState.heroShieldIgnore > 0) {
+                            if ((p.kind === 'heroArrow' || p.kind === 'heroBolt' || p.kind === 'heroNail') && runState.heroShieldIgnore > 0) {
                                 reduction *= 1 - runState.heroShieldIgnore;
                             }
                             dmg = Math.max(1, Math.round(dmg * (1 - reduction)));
@@ -642,8 +639,14 @@ export class CombatSystem {
 
                         if (p.kind === 'heroBolt') {
                             this.showDamageNumber(e.x, e.y - e.radius, dealt, DAMAGE_NUMBER_COLORS.crossbow);
+                        }
+                        if (p.knockback > 0 && !e.isBoss) {
                             const speed = Math.hypot(p.vx, p.vy) || 1;
-                            e.knockback((p.vx / speed) * CROSSBOW_KNOCKBACK_PX, (p.vy / speed) * CROSSBOW_KNOCKBACK_PX);
+                            e.knockback((p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback);
+                        }
+                        // Fortress Protocol: sentry shots chill
+                        if (p.kind === 'sentryShot' && runState.hasEvolution('fortress_protocol') && e.alive) {
+                            e.applySlow(0.6, 1.2);
                         }
 
                         if (wasBlocked) {
@@ -681,6 +684,15 @@ export class CombatSystem {
                 }
             }
         }
+    }
+
+    /** Hero skill damage entry point (same Brittle Frost rules as everything else). */
+    public dealSkillDamage(e: Enemy, damage: number, runState: RunState): number {
+        return this.applyDamageToEnemy(e, damage, runState);
+    }
+
+    public addProjectile(p: Projectile): void {
+        this.projectiles.push(p);
     }
 
     /** Applies damage (with Brittle Frost) and returns the amount actually dealt. */

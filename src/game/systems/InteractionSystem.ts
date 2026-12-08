@@ -225,7 +225,7 @@ export class InteractionSystem {
         const loc = I18nManager.getInstance().getLocale();
 
         if (!slot.unlocked) {
-            const cost = runState.getNextSlotUnlockCost();
+            const cost = runState.priceBuild(runState.getNextSlotUnlockCost());
             return {
                 key: `${loc}-turret-locked-${slot.id}`,
                 title: slot.label,
@@ -263,15 +263,16 @@ export class InteractionSystem {
                 subtitle: t('interact.chooseTower'),
                 actions: types.map((type, idx) => {
                     const cfg = TURRET_CONFIGS[type];
+                    const buildCost = runState.priceBuild(cfg.buildCost);
                     return {
                         id: `build-${type}`,
                         label: t(cfg.nameKey),
-                        cost: cfg.buildCost,
+                        cost: buildCost,
                         hotkey: String(idx + 1),
                         accent: accents[type],
-                        canAfford: runState.gold >= cfg.buildCost,
+                        canAfford: runState.gold >= buildCost,
                         execute: () => {
-                            if (runState.spendGold(cfg.buildCost)) {
+                            if (runState.spendGold(buildCost)) {
                                 slot.build(type, runState.structureHpMult);
                                 this.sound.play('build');
                             }
@@ -286,22 +287,23 @@ export class InteractionSystem {
         const actions: InteractionAction[] = [];
 
         if (slot.level < 3) {
+            const upCost = runState.priceBuild(stats.upgradeCost);
             actions.push({
                 id: 'upgrade-turret',
                 label: t('interact.upgradeTower', { lv: slot.level + 1 }),
-                cost: stats.upgradeCost,
+                cost: upCost,
                 hotkey: 'E',
                 accent: 'sage',
-                canAfford: runState.gold >= stats.upgradeCost,
+                canAfford: runState.gold >= upCost,
                 execute: () => {
-                    if (runState.spendGold(stats.upgradeCost)) {
+                    if (runState.spendGold(upCost)) {
                         slot.upgrade(runState.structureHpMult);
                         this.sound.play('build');
                     }
                 },
             });
         } else {
-            const ocCost = slot.getOverclockCost();
+            const ocCost = runState.priceBuild(slot.getOverclockCost());
             actions.push({
                 id: 'overclock-turret',
                 label: t('interact.overclockTower', { oc: slot.overclockLevel + 1 }),
@@ -318,7 +320,7 @@ export class InteractionSystem {
             });
         }
 
-        const repairCost = slot.getRepairCost();
+        const repairCost = runState.priceRepair(slot.getRepairCost());
         if (repairCost > 0) {
             actions.push({
                 id: 'repair-turret',
@@ -372,7 +374,7 @@ export class InteractionSystem {
 
     private buildWallContext(wall: WallSegment, runState: RunState): InteractionContext {
         const loc = I18nManager.getInstance().getLocale();
-        const cost = wall.getRepairCost();
+        const cost = runState.priceRepair(wall.getRepairCost());
         const isBreached = !wall.isIntact;
         const name = wall.label;
         return {
@@ -401,7 +403,7 @@ export class InteractionSystem {
     private buildBarricadeContext(bar: OutpostBarricade, runState: RunState): InteractionContext {
         const loc = I18nManager.getInstance().getLocale();
         if (!bar.isIntact) {
-            const cost = BALANCE.barricadeBuildCost;
+            const cost = runState.priceBuild(BALANCE.barricadeBuildCost);
             return {
                 key: `${loc}-bar-build-${bar.id}`,
                 title: bar.label,
@@ -425,7 +427,7 @@ export class InteractionSystem {
             };
         }
 
-        const cost = bar.getRepairCost();
+        const cost = runState.priceRepair(bar.getRepairCost());
         return {
             key: `${loc}-bar-rep-${bar.id}`,
             title: bar.label,
@@ -515,7 +517,7 @@ export class InteractionSystem {
         }
         const needsRepair = citadelHealAmt > 0 || partCosts.length > 0;
         // Same price as repairing everything one by one (no bulk discount that makes single repairs pointless)
-        const overhaulCost = needsRepair ? calcOverhaulCost(partCosts, citadelHealAmt) : 0;
+        const overhaulCost = needsRepair ? runState.priceRepair(calcOverhaulCost(partCosts, citadelHealAmt)) : 0;
         actions.push({
             id: 'citadel-overhaul',
             label: t('interact.emergencyRepair'),

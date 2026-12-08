@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cardsForHero, LEVEL_UP_CARDS } from '../../config/gameData';
-import { HERO_DEFS, WEAPON_STATS } from '../../config/heroes';
+import { HERO_DEFS, HERO_ORDER, SKILL_DEFS, WEAPON_STATS } from '../../config/heroes';
 import { MetaSaveData, MetaSaveManager } from '../MetaSaveManager';
 import { RunState } from '../RunState';
 
@@ -84,6 +84,60 @@ describe('multi-hero RunState', () => {
         v.hasBloodRage = true;
         expect(v.getBloodRageMult(1)).toBe(1);
         expect(v.getBloodRageMult(0)).toBeCloseTo(1.8);
+    });
+});
+
+describe('skills and the Engineer', () => {
+    it('gives every hero a skill and valid weapons', () => {
+        for (const id of HERO_ORDER) {
+            const def = HERO_DEFS[id];
+            expect(SKILL_DEFS[def.skill]).toBeDefined();
+            expect(def.weapons.length).toBeGreaterThan(0);
+            for (const w of def.weapons) expect(WEAPON_STATS[w]).toBeDefined();
+            expect(WEAPON_STATS[def.weapons[0]].forgeCost).toBe(0);
+        }
+    });
+
+    it('applies skill cooldown cards', () => {
+        const rs = new RunState(meta(), 'ranger');
+        expect(rs.getSkillCooldown()).toBe(SKILL_DEFS.arrowRain.cooldown);
+        rs.skillCooldownMult *= 0.85;
+        expect(rs.getSkillCooldown()).toBeCloseTo(SKILL_DEFS.arrowRain.cooldown * 0.85);
+    });
+
+    it('discounts Engineer building but never below the dismantle refund', () => {
+        const ranger = new RunState(meta(), 'ranger');
+        const eng = new RunState(meta(), 'engineer');
+        expect(ranger.priceBuild(100)).toBe(100);
+        expect(eng.priceBuild(100)).toBe(85);
+        expect(eng.priceRepair(100)).toBe(80);
+        eng.buildCostCardMult = 0.5;
+        // floor at 65%: a dismantle refunds 60% of list price, so building is never a profit
+        expect(eng.priceBuild(100)).toBe(65);
+        expect(eng.priceBuild(0)).toBe(0);
+    });
+
+    it('scales sentries with cards, not with the equipped gun', () => {
+        const eng = new RunState(meta(), 'engineer');
+        const base = eng.getSentryDamage();
+        eng.unlockedWeapons.add('rivetcannon');
+        eng.weaponForm = 'rivetcannon';
+        expect(eng.getSentryDamage()).toBe(base);
+        eng.sentryPowerMult *= 1.25;
+        expect(eng.getSentryDamage()).toBeGreaterThan(base);
+        expect(eng.getSentryDuration()).toBe(12);
+        eng.sentryDurationBonus += 4;
+        expect(eng.getSentryDuration()).toBe(16);
+    });
+
+    it('offers Engineer cards only to the Engineer', () => {
+        const eng = new RunState(meta(), 'engineer');
+        const ranger = new RunState(meta(), 'ranger');
+        const twin = LEVEL_UP_CARDS.find((c) => c.id === 'twin_sentries')!;
+        expect(eng.isCardEligible(twin)).toBe(true);
+        expect(ranger.isCardEligible(twin)).toBe(false);
+        eng.recordCardPick('field_repairs');
+        expect(eng.recordCardPick('bulk_order').map((e) => e.id)).toEqual(['scrap_economy']);
     });
 });
 

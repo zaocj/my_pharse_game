@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { PALETTE } from '../config/constants';
 import { Enemy } from './Enemy';
 
-export type ProjectileKind = 'heroArrow' | 'heroBolt' | 'heroWave' | 'archerArrow' | 'frostOrb' | 'mortarShell' | 'enemySpear';
+export type ProjectileKind = 'heroArrow' | 'heroBolt' | 'heroNail' | 'heroWave' | 'sentryShot' | 'archerArrow' | 'frostOrb' | 'mortarShell' | 'enemySpear';
 
 export interface ProjectileConfig {
     kind: ProjectileKind;
@@ -21,6 +21,8 @@ export interface ProjectileConfig {
     targetX?: number;
     targetY?: number;
     maxLife?: number;
+    /** Push-back per hit, px */
+    knockback?: number;
 }
 
 export class Projectile {
@@ -42,6 +44,7 @@ export class Projectile {
     public pierceLeft: number;
     public bouncesLeft: number;
     public skyNetBoosted = false;
+    public readonly knockback: number;
     public life: number;
     public alive = true;
     public hitEnemies: Set<Enemy> = new Set();
@@ -59,6 +62,7 @@ export class Projectile {
 
     constructor(scene: Phaser.Scene, cfg: ProjectileConfig) {
         this.kind = cfg.kind;
+        this.knockback = cfg.knockback ?? 0;
         this.x = cfg.x;
         this.y = cfg.y;
         this.prevX = cfg.x;
@@ -125,7 +129,7 @@ export class Projectile {
         } else {
             // Arrow / Bolt / Spear
             g.setRotation(angle);
-            const len = this.kind === 'heroBolt' ? 16 : this.kind === 'enemySpear' ? 15 : 12;
+            const len = this.kind === 'heroBolt' ? 16 : this.kind === 'enemySpear' ? 15 : this.kind === 'heroNail' || this.kind === 'sentryShot' ? 9 : 12;
             const thick = this.kind === 'heroBolt' ? 4 : 3;
             g.fillStyle(this.color, 1);
             g.fillRoundedRect(-len / 2, -thick / 2, len, thick, 1.5);

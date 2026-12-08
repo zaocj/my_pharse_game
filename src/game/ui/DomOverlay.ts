@@ -1,7 +1,7 @@
 import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
 import { openSettingsPanel } from './SettingsPanel';
 import { CARD_ART, HERO_ART, HUD_ICONS } from './v2Art';
-import { HERO_DEFS, HERO_ORDER, isHeroId } from '../config/heroes';
+import { HERO_DEFS, HERO_ORDER, isHeroId, SKILL_DEFS } from '../config/heroes';
 import { downloadRunLogs, isRunLogExportEnabled } from '../state/RunLog';
 
 /** Replace a button's text while keeping its icon. */
@@ -43,6 +43,7 @@ import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
 import { BossHudSnapshot } from '../systems/BossController';
+import type { SkillHudSnapshot } from '../systems/HeroSkills';
 import { HEAT_RULE_KEYS, heatModifiers, MAX_HEAT } from '../systems/HeatLevels';
 import { InteractionAction, InteractionContext } from '../systems/InteractionSystem';
 import { WaveDirectionSummary, WaveHudSnapshot } from '../systems/WaveManager';
@@ -53,6 +54,7 @@ export interface HudHandlers {
     onTogglePause: () => void;
     onToggleMute: () => boolean;
     onToggleLocale: () => void;
+    onSkill: () => void;
 }
 
 export interface SettlementStats {
@@ -182,6 +184,7 @@ export class DomOverlay {
                                 <span><b>${t('menu.hintMoveKey')}</b> ${t('menu.hintMoveDesc')}</span>
                                 <span><b>${t('menu.hintShootKey')}</b> ${t('menu.hintShootDesc')}</span>
                                 <span><b>${t('menu.hintBuildKey')}</b> ${t('menu.hintBuildDesc')}</span>
+                                <span><b>${t('menu.hintSkillKey')}</b> ${t('menu.hintSkillDesc')}</span>
                                 <span><b>${t('menu.hintPauseKey')}</b> ${t('menu.hintPauseDesc')}</span>
                             </div>
                             <button class="bb-btn bb-btn-primary bb-btn-lg" data-action="play">${t('menu.play')}</button>
@@ -248,10 +251,16 @@ export class DomOverlay {
                 }</button>`;
             return `
                 <div class="bb-hero-card ${selected ? 'is-selected' : ''} ${owned ? '' : 'is-locked'}">
-                    <div class="bb-hero-portrait">${HERO_ART[id] ?? ''}</div>
+                    <div class="bb-hero-head">
+                        <div class="bb-hero-portrait">${HERO_ART[id] ?? ''}</div>
+                        <div>
+                            <div class="bb-hero-name">${t(def.nameKey)}</div>
+                            <span class="bb-hero-role">${t(def.roleKey)}</span>
+                        </div>
+                    </div>
                     <div class="bb-hero-info">
-                        <div class="bb-hero-name">${t(def.nameKey)} <span class="bb-hero-role">${t(def.roleKey)}</span></div>
                         <div class="bb-hero-desc">${t(def.descKey)}</div>
+                        <div class="bb-hero-skill">Q · ${t(SKILL_DEFS[def.skill].nameKey)}</div>
                         <div class="bb-hero-foot">
                             <span class="bb-hero-best">${owned ? t('hero.bestWave', { wave: best }) : t('hero.exclusiveCards')}</span>
                             ${button}
@@ -356,6 +365,12 @@ export class DomOverlay {
             <div class="bb-boss-slot" id="hud-boss-slot"></div>
             <div class="bb-toast-slot" id="hud-toast-slot"></div>
             <div class="bb-context-dock" id="hud-context-dock"></div>
+            <button class="bb-skill-btn" id="hud-skill" type="button">
+                <span class="bb-skill-ring" id="hud-skill-ring"></span>
+                <span class="bb-skill-key">Q</span>
+                <span class="bb-skill-name" id="hud-skill-name"></span>
+                <span class="bb-skill-cd" id="hud-skill-cd"></span>
+            </button>
             <div class="bb-modal-slot" id="hud-modal-slot"></div>
         `;
 
@@ -389,6 +404,34 @@ export class DomOverlay {
             e.stopPropagation();
             handlers.onToggleLocale();
         });
+
+        const skillBtn = this.root.querySelector('#hud-skill');
+        skillBtn?.addEventListener('pointerdown', (e) => {
+            // pointerdown, not click, so a tap on touch screens fires at once and never starts a hero drag
+            e.stopPropagation();
+            handlers.onSkill();
+        });
+        this.lastSkillKey = '';
+    }
+
+    private lastSkillKey = '';
+
+    /** Skill button: name, cooldown sweep and seconds left; only touches the DOM when something changed */
+    public updateSkillButton(s: SkillHudSnapshot): void {
+        const btn = document.getElementById('hud-skill');
+        if (!btn) return;
+        const ready = s.readiness >= 1;
+        const pct = Math.round(s.readiness * 100);
+        const key = `${I18nManager.getInstance().getLocale()}|${s.skill}|${ready ? 'r' : pct}|${Math.ceil(s.secondsLeft)}`;
+        if (key === this.lastSkillKey) return;
+        this.lastSkillKey = key;
+        btn.classList.toggle('is-ready', ready);
+        const name = document.getElementById('hud-skill-name');
+        if (name) name.textContent = t(s.nameKey);
+        const ring = document.getElementById('hud-skill-ring');
+        if (ring) ring.style.setProperty('--p', String(pct));
+        const cd = document.getElementById('hud-skill-cd');
+        if (cd) cd.textContent = ready ? '' : String(Math.ceil(s.secondsLeft));
     }
 
     public refreshHudStaticLabels(isMuted: boolean): void {

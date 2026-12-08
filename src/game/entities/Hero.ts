@@ -26,6 +26,10 @@ export class Hero {
     public invulnTimer = 0;
     /** Called with the damage actually taken (after armor), for thorns-style reactions */
     public onHurt: ((amount: number) => void) | null = null;
+    /** Shield Charge dash: forced movement for a moment */
+    private dashTimer = 0;
+    private dashVx = 0;
+    private dashVy = 0;
     /** Extra rotation on top of aimAngle while a melee swing plays */
     private swingOffset = 0;
     private swingTween: Phaser.Tweens.Tween | null = null;
@@ -190,6 +194,15 @@ export class Hero {
 
         this.fireCooldown = Math.max(0, this.fireCooldown - dt);
 
+        if (this.dashTimer > 0) {
+            const step = Math.min(dt, this.dashTimer);
+            this.dashTimer -= step;
+            this.tryMove(this.dashVx * step, this.dashVy * step, walls);
+            this.container.setPosition(this.x, this.y);
+            this.weaponGfx.setRotation(this.aimAngle + this.swingOffset);
+            return;
+        }
+
         // Compute movement vector
         let mx = 0;
         let my = 0;
@@ -289,6 +302,19 @@ export class Hero {
         });
     }
 
+    public get isDashing(): boolean {
+        return this.dashTimer > 0;
+    }
+
+    /** Dash `distance` px along `angle` over `duration` s, untouchable while it lasts */
+    public startDash(angle: number, distance: number, duration: number): void {
+        this.dashTimer = duration;
+        this.dashVx = (Math.cos(angle) * distance) / duration;
+        this.dashVy = (Math.sin(angle) * distance) / duration;
+        this.invulnTimer = Math.max(this.invulnTimer, duration + 0.12);
+        this.setAimAngle(angle);
+    }
+
     public heal(amount: number): void {
         if (this.isDead || amount <= 0 || this.hp >= this.maxHp) return;
         this.hp = Math.min(this.maxHp, this.hp + amount);
@@ -365,6 +391,8 @@ export class Hero {
 
     private respawn(): void {
         this.isDead = false;
+        this.invulnTimer = 0;
+        this.dashTimer = 0;
         this.respawnTimer = 0;
         this.hp = this.maxHp;
         this.bodyGfx.setAlpha(1);

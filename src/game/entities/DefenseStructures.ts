@@ -235,6 +235,13 @@ export class WallSegment {
         this.redraw();
     }
 
+    /** Slow self-repair (Engineer card); a breached wall stays breached */
+    public regen(amount: number): void {
+        if (this.hp <= 0 || this.hp >= this.maxHp) return;
+        this.hp = Math.min(this.maxHp, this.hp + amount);
+        this.redraw();
+    }
+
     public getRepairCost(): number {
         return wallRepairCost(this.hp, this.maxHp);
     }
@@ -416,6 +423,13 @@ export class TurretSlot {
     public repairFull(): void {
         if (!this.turretType) return;
         this.hp = this.maxHp;
+        this.redraw();
+    }
+
+    /** Slow self-repair (Engineer card) */
+    public regen(amount: number): void {
+        if (!this.turretType || this.hp >= this.maxHp) return;
+        this.hp = Math.min(this.maxHp, this.hp + amount);
         this.redraw();
     }
 

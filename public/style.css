@@ -1416,3 +1416,122 @@ html, body {
 .bb-hero-foot .bb-btn {
     white-space: nowrap;
 }
+
+/* Hero picker: three compact columns */
+.bb-hero-picker {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.bb-hero-card {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+}
+
+.bb-hero-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bb-hero-portrait {
+    flex: 0 0 52px;
+}
+
+.bb-hero-portrait svg {
+    width: 52px;
+}
+
+.bb-hero-role {
+    margin-left: 0;
+}
+
+.bb-hero-desc {
+    -webkit-line-clamp: 2;
+    font-size: 10.5px;
+}
+
+.bb-hero-skill {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--sage-dark);
+}
+
+.bb-hero-foot .bb-btn-sm {
+    padding: 5px 9px;
+    font-size: 11px;
+}
+
+/* Hero skill button (bottom-left): cooldown sweep, no flashing */
+.bb-skill-btn {
+    position: absolute;
+    left: 18px;
+    bottom: 18px;
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    border: 2px solid var(--paper-grid);
+    background: var(--paper-card);
+    box-shadow: 3px 5px 0 rgba(47, 53, 66, 0.14);
+    pointer-events: auto;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding: 0;
+    font-family: inherit;
+    color: var(--slate-dark);
+    z-index: 21;
+    touch-action: none;
+}
+
+.bb-skill-ring {
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    background: conic-gradient(var(--sage) calc(var(--p, 100) * 1%), rgba(47, 53, 66, 0.12) 0);
+    -webkit-mask: radial-gradient(circle, transparent 33px, #000 34px);
+    mask: radial-gradient(circle, transparent 33px, #000 34px);
+    pointer-events: none;
+}
+
+.bb-skill-key {
+    font-size: 10px;
+    font-weight: 900;
+    background: var(--slate-dark);
+    color: var(--paper-card);
+    border-radius: 5px;
+    padding: 0 5px;
+    line-height: 15px;
+}
+
+.bb-skill-name {
+    font-size: 10.5px;
+    font-weight: 800;
+    max-width: 64px;
+    text-align: center;
+    line-height: 1.15;
+}
+
+.bb-skill-cd {
+    font-size: 13px;
+    font-weight: 900;
+    color: var(--slate-mid);
+    line-height: 1;
+    min-height: 13px;
+}
+
+.bb-skill-btn:not(.is-ready) .bb-skill-name {
+    opacity: 0.55;
+}
+
+.bb-skill-btn.is-ready {
+    border-color: var(--sage);
+}
+
+.bb-skill-btn:active {
+    transform: translateY(2px);
+}

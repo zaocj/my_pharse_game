@@ -32,6 +32,10 @@ export function drawHeroBody(g: G, hero: HeroId = 'ranger'): void {
         drawVanguardBody(g);
         return;
     }
+    if (hero === 'engineer') {
+        drawEngineerBody(g);
+        return;
+    }
     const r = HERO_DESIGN_RADIUS;
     g.clear();
     groundShadow(g, 2, r + 7, r * 1.15);
@@ -90,6 +94,33 @@ function drawVanguardBody(g: G): void {
     eyes(g, 3, 2, 1, 9, 3.2);
 }
 
+/** Engineer: sage body, gold hard hat, frost goggles, tool pack with a wrench on the back. */
+function drawEngineerBody(g: G): void {
+    const r = HERO_DESIGN_RADIUS;
+    g.clear();
+    groundShadow(g, 2, r + 7, r * 1.15);
+    // tool pack + wrench on the back
+    rrect(g, -r - 6, -6 + 4, 12, 18, 3.5, C.wood[2]);
+    rrect(g, -r - 6, -6, 12, 18, 3.5, C.wood[1]);
+    rrect(g, -r - 4, -4, 8, 5, 2, C.wood[0], 0.5);
+    stroke(g, -r - 2, -r * 0.9, -r + 4, 4, 3.2, C.slate[0]);
+    circle(g, -r - 2.5, -r * 0.95, 3.6, C.slate[0]);
+    circle(g, -r - 2.5, -r * 0.95, 1.6, C.stone[1]);
+    slabCircle(g, 0, 0, r, C.sage);
+    // hard hat: brim + dome + ridge
+    const dome = PaperPath.at(-r * 0.92, -r * 0.42)
+        .quad(-r * 0.8, -r * 1.35, r * 0.1, -r * 1.25)
+        .quad(r * 0.95, -r * 1.05, r * 0.92, -r * 0.42)
+        .quad(0, -r * 0.55, -r * 0.92, -r * 0.42);
+    fillPath(g, dome, C.gold[2], 1, 0, 2.5);
+    fillPath(g, dome, C.gold[1]);
+    rrect(g, -r * 1.05, -r * 0.5, r * 2.25, 4.2, 2, C.gold[2]);
+    stroke(g, -r * 0.2, -r * 1.22, -r * 0.05, -r * 0.52, 2.4, C.gold[0], 0.9);
+    // goggles over the eyes
+    rrect(g, -6, -1.5, 20, 3, 1.5, C.slate[1]);
+    eyes(g, 4, 2, 1, 9, 3.3);
+}
+
 export type HeroWeapon = WeaponForm;
 
 /** A straight paper blade along +x from `x0`, with guard and grip. */
@@ -118,6 +149,32 @@ export function drawHeroWeapon(g: G, form: HeroWeapon): void {
     if (form === 'twinblades') {
         blade(g, 15, -7, 17, 2.3);
         blade(g, 13, 7, 17, 2.3);
+        return;
+    }
+    if (form === 'nailgun') {
+        rrect(g, 9, -3.2 + 1.6, 18, 7, 2.2, C.slate[2]);
+        rrect(g, 9, -3.2, 18, 7, 2.2, C.slate[1]);
+        rrect(g, 11, -2.2, 12, 2, 1, C.gold[1]);
+        rrect(g, 26, -1.6, 6, 3.2, 1.2, C.stone[2]);
+        rrect(g, 12, 3, 4.5, 7, 1.5, C.wood[2]);
+        return;
+    }
+    if (form === 'scattergun') {
+        rrect(g, 8, -4.5 + 1.8, 20, 9, 2.6, C.slate[2]);
+        rrect(g, 8, -4.5, 20, 9, 2.6, C.slate[1]);
+        rrect(g, 27, -5.5, 6, 11, 2, C.stone[2]);
+        rrect(g, 27, -5.5, 6, 3, 1.4, C.stone[0], 0.8);
+        rrect(g, 11, -3.4, 10, 2, 1, C.gold[1]);
+        rrect(g, 11, 4, 5, 7, 1.5, C.wood[2]);
+        return;
+    }
+    if (form === 'rivetcannon') {
+        rrect(g, 6, -5.5 + 2, 26, 11, 3.5, C.slate[2]);
+        rrect(g, 6, -5.5, 26, 11, 3.5, C.slate[1]);
+        circle(g, 32, 0, 5.5, C.gold[2]);
+        circle(g, 32, 0, 3, C.slate[2]);
+        for (const bx of [12, 19, 26]) circle(g, bx, -2.5, 1.3, C.gold[1]);
+        rrect(g, 10, 5, 5, 7, 1.5, C.wood[2]);
         return;
     }
     if (form === 'greataxe') {
@@ -549,3 +606,29 @@ export function drawFlower(g: G, x: number, y: number): void {
 }
 
 export { eyes };
+
+
+// ---------------------------------------------------------------- engineer sentry
+
+/** Sentry tripod base (origin at its center, design radius ~14) */
+export function drawSentryBase(g: G): void {
+    g.clear();
+    groundShadow(g, 2, 13, 15, 5);
+    for (const [x2, y2] of [
+        [-13, 12],
+        [13, 12],
+        [0, 14],
+    ] as const) {
+        stroke(g, 0, 2, x2, y2, 3.4, C.wood[2]);
+    }
+    slabCircle(g, 0, 0, 9, C.slate, 3);
+}
+
+/** Sentry head, barrel along +x (rotates) */
+export function drawSentryHead(g: G): void {
+    g.clear();
+    rrect(g, 2, -2.6, 15, 5.2, 2, C.slate[2]);
+    rrect(g, 14, -3.2, 4, 6.4, 1.4, C.gold[2]);
+    slabCircle(g, 0, 0, 6.5, C.gold, 2);
+    circle(g, 0, -0.5, 2.2, C.slate[1]);
+}

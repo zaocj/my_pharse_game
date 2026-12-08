@@ -11,7 +11,7 @@ import {
     WeaponForm,
     evolutionsForHero,
 } from '../config/gameData';
-import { HERO_DEFS, HeroDef, HeroId, WEAPON_STATS } from '../config/heroes';
+import { HERO_DEFS, HeroDef, HeroId, SKILL_DEFS, SkillDef, WEAPON_STATS } from '../config/heroes';
 import { MetaSaveData } from './MetaSaveManager';
 
 export class RunState {
@@ -57,6 +57,20 @@ export class RunState {
     public hasBloodRage = false;
     /** Ranger Storm Quiver shot counter */
     public heroShotCounter = 0;
+
+    // Active skill & Engineer modifiers
+    public skillCooldownMult = 1;
+    /** Storm of Arrows stacks (Ranger skill card) */
+    public arrowRainStacks = 0;
+    /** Juggernaut stacks (Vanguard skill card) */
+    public juggernautStacks = 0;
+    public buildCostCardMult = 1;
+    public repairCostCardMult = 1;
+    public sentryDurationBonus = 0;
+    public sentryPowerMult = 1;
+    public sentryRateMult = 1;
+    public sentryCount = 1;
+    public hasSelfRepair = false;
 
     // Economy & defense modifiers
     public pickupRadiusMult: number;
@@ -431,6 +445,45 @@ export class RunState {
     }
 
     // ---------- Derived Hero & Tower Stats ----------
+
+    public get skill(): SkillDef {
+        return SKILL_DEFS[this.heroDef.skill];
+    }
+
+    public getSkillCooldown(): number {
+        return this.skill.cooldown * this.skillCooldownMult;
+    }
+
+    /** Tower build / upgrade / slot price after the Engineer discount (never below 65%, so a refund can't profit) */
+    public priceBuild(cost: number): number {
+        if (cost <= 0) return cost;
+        const mult = Math.max(0.65, this.heroDef.buildCostMult * this.buildCostCardMult);
+        return Math.max(1, Math.round(cost * mult));
+    }
+
+    public priceRepair(cost: number): number {
+        if (cost <= 0) return cost;
+        const mult = Math.max(0.4, this.heroDef.repairCostMult * this.repairCostCardMult);
+        return Math.max(1, Math.round(cost * mult));
+    }
+
+    // ---- Engineer sentry ----
+    public getSentryDuration(): number {
+        return 12 + this.sentryDurationBonus;
+    }
+
+    public getSentryDamage(): number {
+        // Scales with hero damage upgrades but not with the equipped gun
+        return Math.round(this.heroDef.baseDamage * 1.5 * this.heroDamageMult * this.sentryPowerMult);
+    }
+
+    public getSentryInterval(): number {
+        return 0.4 / (this.sentryRateMult * this.getOverdriveSpeedMult());
+    }
+
+    public getSentryRange(): number {
+        return 270 + (this.hasEvolution('fortress_protocol') ? 60 : 0);
+    }
 
     public get isMelee(): boolean {
         return this.heroDef.style === 'melee';

@@ -18,7 +18,16 @@ export type EnemyType =
 
 /** Boss types in wave order: wave 5 Colossus, wave 10 Mothership, wave 15 Siege Tower, then the cycle repeats in endless. */
 export const BOSS_ROTATION: EnemyType[] = ['colossus', 'mothership', 'siegeTower'];
-export type WeaponForm = 'longbow' | 'triple' | 'crossbow' | 'sword' | 'twinblades' | 'greataxe';
+export type WeaponForm =
+    | 'longbow'
+    | 'triple'
+    | 'crossbow'
+    | 'sword'
+    | 'twinblades'
+    | 'greataxe'
+    | 'nailgun'
+    | 'scattergun'
+    | 'rivetcannon';
 
 export interface TurretLevelStat {
     damage: number;
@@ -553,6 +562,15 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         descKey: 'card.undying_oath.desc',
     },
     {
+        id: 'juggernaut',
+        rarity: 'rare',
+        maxStacks: 2,
+        heroes: ['vanguard'],
+        titleKey: 'card.juggernaut.title',
+        tagKeys: ['card.tag.melee', 'card.tag.skill'],
+        descKey: 'card.juggernaut.desc',
+    },
+    {
         id: 'blood_rage',
         rarity: 'legendary',
         maxStacks: 1,
@@ -560,6 +578,90 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         titleKey: 'card.blood_rage.title',
         tagKeys: ['card.tag.melee', 'card.tag.lowHpPower'],
         descKey: 'card.blood_rage.desc',
+    },
+
+    // ---- Skills (shared) & Ranger skill card ----
+    {
+        id: 'tactical_focus',
+        rarity: 'rare',
+        maxStacks: 2,
+        titleKey: 'card.tactical_focus.title',
+        tagKeys: ['card.tag.hero', 'card.tag.skill'],
+        descKey: 'card.tactical_focus.desc',
+    },
+    {
+        id: 'storm_of_arrows',
+        rarity: 'rare',
+        maxStacks: 2,
+        heroes: ['ranger'],
+        titleKey: 'card.storm_of_arrows.title',
+        tagKeys: ['card.tag.hero', 'card.tag.skill'],
+        descKey: 'card.storm_of_arrows.desc',
+    },
+
+    // ---- Engineer exclusives ----
+    {
+        id: 'field_repairs',
+        rarity: 'common',
+        maxStacks: 3,
+        heroes: ['engineer'],
+        titleKey: 'card.field_repairs.title',
+        tagKeys: ['card.tag.engineer', 'card.tag.repairCost'],
+        descKey: 'card.field_repairs.desc',
+    },
+    {
+        id: 'spare_parts',
+        rarity: 'common',
+        maxStacks: 3,
+        heroes: ['engineer'],
+        titleKey: 'card.spare_parts.title',
+        tagKeys: ['card.tag.engineer', 'card.tag.sentry'],
+        descKey: 'card.spare_parts.desc',
+    },
+    {
+        id: 'calibrated_tools',
+        rarity: 'rare',
+        maxStacks: 4,
+        heroes: ['engineer'],
+        titleKey: 'card.calibrated_tools.title',
+        tagKeys: ['card.tag.engineer', 'card.tag.damageUp'],
+        descKey: 'card.calibrated_tools.desc',
+    },
+    {
+        id: 'bulk_order',
+        rarity: 'rare',
+        maxStacks: 2,
+        heroes: ['engineer'],
+        titleKey: 'card.bulk_order.title',
+        tagKeys: ['card.tag.engineer', 'card.tag.buildCost'],
+        descKey: 'card.bulk_order.desc',
+    },
+    {
+        id: 'overclocked_sentry',
+        rarity: 'rare',
+        maxStacks: 3,
+        heroes: ['engineer'],
+        titleKey: 'card.overclocked_sentry.title',
+        tagKeys: ['card.tag.engineer', 'card.tag.sentry'],
+        descKey: 'card.overclocked_sentry.desc',
+    },
+    {
+        id: 'twin_sentries',
+        rarity: 'epic',
+        maxStacks: 1,
+        heroes: ['engineer'],
+        titleKey: 'card.twin_sentries.title',
+        tagKeys: ['card.tag.engineer', 'card.tag.sentry'],
+        descKey: 'card.twin_sentries.desc',
+    },
+    {
+        id: 'self_repair',
+        rarity: 'legendary',
+        maxStacks: 1,
+        heroes: ['engineer'],
+        titleKey: 'card.self_repair.title',
+        tagKeys: ['card.tag.engineer', 'card.tag.selfRepair'],
+        descKey: 'card.self_repair.desc',
     },
 ];
 
@@ -570,7 +672,9 @@ export type EvolutionId =
     | 'storm_quiver'
     | 'crimson_tempest'
     | 'bulwark_of_thorns'
-    | 'executioner';
+    | 'executioner'
+    | 'fortress_protocol'
+    | 'scrap_economy';
 
 export interface CardEvolutionDef {
     id: EvolutionId;
@@ -628,6 +732,20 @@ export const CARD_EVOLUTIONS: CardEvolutionDef[] = [
         heroes: ['vanguard'],
         titleKey: 'evo.executioner.title',
         descKey: 'evo.executioner.desc',
+    },
+    {
+        id: 'fortress_protocol',
+        requires: ['twin_sentries', 'overclocked_sentry'],
+        heroes: ['engineer'],
+        titleKey: 'evo.fortress_protocol.title',
+        descKey: 'evo.fortress_protocol.desc',
+    },
+    {
+        id: 'scrap_economy',
+        requires: ['field_repairs', 'bulk_order'],
+        heroes: ['engineer'],
+        titleKey: 'evo.scrap_economy.title',
+        descKey: 'evo.scrap_economy.desc',
     },
 ];
 

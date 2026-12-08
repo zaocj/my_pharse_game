@@ -5,9 +5,26 @@ import type { WeaponForm } from './gameData';
  * Playable heroes. Everything that differs between heroes lives here as data, so adding a third
  * hero means one more entry plus its art, weapons and exclusive cards.
  */
-export type HeroId = 'ranger' | 'vanguard';
+export type HeroId = 'ranger' | 'vanguard' | 'engineer';
 
 export type AttackStyle = 'ranged' | 'melee';
+
+/** Active skill on Q / the skill button */
+export type SkillId = 'arrowRain' | 'shieldCharge' | 'deploySentry';
+
+export interface SkillDef {
+    id: SkillId;
+    nameKey: TranslationKey;
+    descKey: TranslationKey;
+    /** Base cooldown, seconds */
+    cooldown: number;
+}
+
+export const SKILL_DEFS: Record<SkillId, SkillDef> = {
+    arrowRain: { id: 'arrowRain', nameKey: 'skill.arrowRain.name', descKey: 'skill.arrowRain.desc', cooldown: 11 },
+    shieldCharge: { id: 'shieldCharge', nameKey: 'skill.shieldCharge.name', descKey: 'skill.shieldCharge.desc', cooldown: 8 },
+    deploySentry: { id: 'deploySentry', nameKey: 'skill.deploySentry.name', descKey: 'skill.deploySentry.desc', cooldown: 16 },
+};
 
 export interface HeroDef {
     id: HeroId;
@@ -27,6 +44,11 @@ export interface HeroDef {
     baseDamageReduction: number;
     /** First weapon is the starting weapon; the rest are bought at the Forge */
     weapons: WeaponForm[];
+    skill: SkillId;
+    /** Multiplies tower build / upgrade / slot prices (Engineer discount) */
+    buildCostMult: number;
+    /** Multiplies repair prices */
+    repairCostMult: number;
 }
 
 export const HERO_DEFS: Record<HeroId, HeroDef> = {
@@ -43,6 +65,9 @@ export const HERO_DEFS: Record<HeroId, HeroDef> = {
         baseLifesteal: 0,
         baseDamageReduction: 0,
         weapons: ['longbow', 'triple', 'crossbow'],
+        skill: 'arrowRain',
+        buildCostMult: 1,
+        repairCostMult: 1,
     },
     vanguard: {
         id: 'vanguard',
@@ -57,10 +82,30 @@ export const HERO_DEFS: Record<HeroId, HeroDef> = {
         baseLifesteal: 0.05,
         baseDamageReduction: 0.12,
         weapons: ['sword', 'twinblades', 'greataxe'],
+        skill: 'shieldCharge',
+        buildCostMult: 1,
+        repairCostMult: 1,
+    },
+    engineer: {
+        id: 'engineer',
+        nameKey: 'hero.engineer.name',
+        roleKey: 'hero.engineer.role',
+        descKey: 'hero.engineer.desc',
+        unlockCost: 650,
+        style: 'ranged',
+        baseMaxHp: 130,
+        baseDamage: 15,
+        speedMult: 1,
+        baseLifesteal: 0,
+        baseDamageReduction: 0.05,
+        weapons: ['nailgun', 'scattergun', 'rivetcannon'],
+        skill: 'deploySentry',
+        buildCostMult: 0.85,
+        repairCostMult: 0.8,
     },
 };
 
-export const HERO_ORDER: HeroId[] = ['ranger', 'vanguard'];
+export const HERO_ORDER: HeroId[] = ['ranger', 'vanguard', 'engineer'];
 
 export function isHeroId(v: unknown): v is HeroId {
     return typeof v === 'string' && v in HERO_DEFS;
@@ -78,6 +123,14 @@ export interface WeaponStats {
     /** Added to BALANCE.heroBaseRange */
     rangeBonus?: number;
     pierceBonus?: number;
+    /** Projectiles per shot and the angle between them (radians) */
+    pellets?: number;
+    spread?: number;
+    projectile?: 'heroArrow' | 'heroBolt' | 'heroNail';
+    projectileSpeed?: number;
+    /** Push-back per hit, px (ranged) */
+    shotKnockback?: number;
+    sound?: 'shoot' | 'crossbow';
     // melee
     /** Reach from the hero's center to the enemy's edge, px */
     reach?: number;
@@ -90,9 +143,62 @@ export interface WeaponStats {
 }
 
 export const WEAPON_STATS: Record<WeaponForm, WeaponStats> = {
-    longbow: { damageMult: 1, interval: 0.42, forgeCost: 0, nameKey: 'weapon.longbow' },
-    triple: { damageMult: 0.72, interval: 0.5, forgeCost: 105, nameKey: 'weapon.triple' },
-    crossbow: { damageMult: 1.95, interval: 0.62, forgeCost: 130, nameKey: 'weapon.crossbow', rangeBonus: 55, pierceBonus: 2 },
+    longbow: { damageMult: 1, interval: 0.42, forgeCost: 0, nameKey: 'weapon.longbow', projectile: 'heroArrow', projectileSpeed: 580 },
+    triple: {
+        damageMult: 0.72,
+        interval: 0.5,
+        forgeCost: 105,
+        nameKey: 'weapon.triple',
+        pellets: 3,
+        spread: 0.17,
+        projectile: 'heroArrow',
+        projectileSpeed: 560,
+    },
+    crossbow: {
+        damageMult: 1.95,
+        interval: 0.62,
+        forgeCost: 130,
+        nameKey: 'weapon.crossbow',
+        rangeBonus: 55,
+        pierceBonus: 2,
+        projectile: 'heroBolt',
+        projectileSpeed: 720,
+        shotKnockback: 12,
+        sound: 'crossbow',
+    },
+    nailgun: {
+        damageMult: 1,
+        interval: 0.24,
+        forgeCost: 0,
+        nameKey: 'weapon.nailgun',
+        rangeBonus: -55,
+        projectile: 'heroNail',
+        projectileSpeed: 640,
+    },
+    scattergun: {
+        damageMult: 0.55,
+        interval: 0.6,
+        forgeCost: 105,
+        nameKey: 'weapon.scattergun',
+        rangeBonus: -100,
+        pellets: 5,
+        spread: 0.13,
+        projectile: 'heroNail',
+        projectileSpeed: 600,
+        shotKnockback: 4,
+    },
+    rivetcannon: {
+        damageMult: 2.5,
+        interval: 0.75,
+        forgeCost: 130,
+        nameKey: 'weapon.rivetcannon',
+        rangeBonus: 10,
+        pierceBonus: 1,
+        projectile: 'heroBolt',
+        projectileSpeed: 700,
+        shotKnockback: 16,
+        sound: 'crossbow',
+    },
     sword: { damageMult: 1, interval: 0.45, forgeCost: 0, nameKey: 'weapon.sword', reach: 58, arcDeg: 120, knockback: 6 },
     twinblades: {
         damageMult: 0.55,

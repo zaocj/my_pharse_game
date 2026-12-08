@@ -15,6 +15,7 @@ import { MetaSaveManager } from '../state/MetaSaveManager';
 import { RunState } from '../state/RunState';
 import { BossController } from '../systems/BossController';
 import { CombatSystem } from '../systems/CombatSystem';
+import { HeroSkillSystem } from '../systems/HeroSkills';
 import { clampHeat, heatModifiers } from '../systems/HeatLevels';
 import { InteractionSystem } from '../systems/InteractionSystem';
 import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
@@ -63,6 +64,8 @@ export class Game extends Scene {
     private barricades: OutpostBarricade[] = [];
 
     private combat!: CombatSystem;
+    private skills!: HeroSkillSystem;
+    private selfRepairAccum = 0;
     private bossController!: BossController;
     private waves!: WaveManager;
     private interaction!: InteractionSystem;
@@ -228,6 +231,8 @@ export class Game extends Scene {
 
         // Systems
         this.combat = new CombatSystem(this);
+        this.skills = new HeroSkillSystem(this, this.combat);
+        this.selfRepairAccum = 0;
         this.bossController = new BossController(this);
         this.waves = new WaveManager(this, devStartWave, this.heat);
         this.runLog = new RunLog({ heat: this.heat, startWave: devStartWave, talents: { ...meta.talents }, hero: this.runState.heroId });
@@ -253,6 +258,7 @@ export class Game extends Scene {
                 onTogglePause: () => this.toggleManualPause(),
                 onToggleMute: () => this.soundSynth.toggleMute(),
                 onToggleLocale: () => I18nManager.getInstance().toggleLocale(),
+                onSkill: () => this.castSkill(),
             },
             this.soundSynth.isMuted(),
             this.heat
@@ -277,6 +283,7 @@ export class Game extends Scene {
             this.bossController.onHitStop = null;
             this.bossController.destroy();
             this.tweens.resumeAll();
+            this.skills.destroy();
             this.combat.destroyAll();
             this.input.keyboard?.removeAllListeners();
             this.input.removeAllListeners();
@@ -332,6 +339,7 @@ export class Game extends Scene {
             (x, y, color, count) => this.combat.spawnShards(x, y, color, count)
         );
 
+        const killsBefore = this.runState.kills;
         this.combat.update(
             dt,
             this.runState,
@@ -356,6 +364,13 @@ export class Game extends Scene {
         );
 
         if (this.isGameOver) return;
+        this.skills.update(dt, this.hero, this.runState);
+        // Scrap Economy evolution: kills pay extra while a sentry is deployed
+        const newKills = this.runState.kills - killsBefore;
+        if (newKills > 0 && this.runState.hasEvolution('scrap_economy') && this.skills.hasSentry()) {
+            this.runState.addGold(2 * newKills, false);
+        }
+        this.updateSelfRepair(dt);
         this.updateImpactFeedback(dt);
 
         const ctx = this.interaction.update(
@@ -751,6 +766,9 @@ export class Game extends Scene {
                 this.toggleManualPause();
             }
         });
+
+        // Hero skill bound to Q (and the HUD skill button)
+        onKey('Q', () => this.castSkill());
 
         // Build / Deck overview bound to B
         onKey('B', () => {
@@ -1215,6 +1233,40 @@ export class Game extends Scene {
             case 'blood_rage':
                 this.runState.hasBloodRage = true;
                 break;
+            case 'juggernaut':
+                this.runState.juggernautStacks += 1;
+                break;
+            // ---- Skills ----
+            case 'tactical_focus':
+                this.runState.skillCooldownMult *= 0.85;
+                break;
+            case 'storm_of_arrows':
+                this.runState.arrowRainStacks += 1;
+                break;
+            // ---- Engineer ----
+            case 'field_repairs':
+                this.runState.repairCostCardMult *= 0.85;
+                break;
+            case 'spare_parts':
+                this.runState.sentryDurationBonus += 4;
+                break;
+            case 'calibrated_tools':
+                this.runState.heroDamageCardMult *= 1.2;
+                this.runState.heroBonusRange += 25;
+                break;
+            case 'bulk_order':
+                this.runState.buildCostCardMult *= 0.9;
+                break;
+            case 'overclocked_sentry':
+                this.runState.sentryPowerMult *= 1.25;
+                this.runState.sentryRateMult *= 1.2;
+                break;
+            case 'twin_sentries':
+                this.runState.sentryCount = 2;
+                break;
+            case 'self_repair':
+                this.runState.hasSelfRepair = true;
+                break;
         }
 
         const unlockedEvos = this.runState.recordCardPick(card.id);
@@ -1308,7 +1360,24 @@ export class Game extends Scene {
         };
     }
 
+    private castSkill(): void {
+        if (this.isPausedOrOver()) return;
+        if (this.skills.tryCast(this.hero, this.runState)) this.syncHud();
+    }
+
+    /** Self-Repair Rigs (Engineer): intact walls & towers mend 1% max HP per second during waves */
+    private updateSelfRepair(dt: number): void {
+        if (!this.runState.hasSelfRepair || !this.waves.isWaveActive) return;
+        this.selfRepairAccum += dt;
+        if (this.selfRepairAccum < 0.5) return;
+        const step = this.selfRepairAccum;
+        this.selfRepairAccum = 0;
+        for (const w of this.walls) w.regen(w.maxHp * 0.01 * step);
+        for (const tSlot of this.turrets) tSlot.regen(tSlot.maxHp * 0.01 * step);
+    }
+
     private syncHud(): void {
+        this.overlay.updateSkillButton(this.skills.getHud(this.runState));
         const snapshot = this.waves.getSnapshot(this.combat.getAliveEnemyCount());
         this.overlay.updateGameHud(this.runState, this.citadel.hp, this.citadel.maxHp, snapshot);
         this.overlay.updateBossBar(this.bossController.getHudSnapshot());

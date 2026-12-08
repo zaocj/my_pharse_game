@@ -1,4 +1,6 @@
 import Phaser, { Scene } from 'phaser';
+import { seededRandom } from '../graphics/PaperArt';
+import { drawBush, drawFlower, drawPebble, drawTuft } from '../graphics/StructureArt';
 import { ALL_FRONTS, BALANCE, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, Side } from '../config/constants';
 import { DISCOVERY_ENEMY_TIPS, LevelUpCard, META_EXTRA_SLOT_ORDER, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
@@ -418,6 +420,34 @@ export class Game extends Scene {
         }
     }
 
+    /** Scattered grass tufts, pebbles, flowers and a few bushes in the wilds (stable seed, off the road). */
+    private drawGroundDecor(): void {
+        const g = this.add.graphics().setDepth(1);
+        const rnd = seededRandom(11);
+        const roadTop = MAP.gateCenterY - 40;
+        const roadBottom = MAP.gateCenterY + 40;
+        const inWilds = (x: number, y: number) =>
+            (x < MAP.safeZoneMinX - 70 || x > MAP.safeZoneMaxX + 70) && (y < roadTop || y > roadBottom) && y > MAP.playTopY + 20;
+        for (let i = 0; i < 60; i++) {
+            const x = 20 + rnd() * (GAME_WIDTH - 40);
+            const y = MAP.playTopY + 20 + rnd() * (GAME_HEIGHT - MAP.playTopY - 50);
+            const kind = rnd();
+            const s = 0.8 + rnd() * 0.5;
+            if (!inWilds(x, y)) continue;
+            if (kind < 0.6) drawTuft(g, x, y, s);
+            else if (kind < 0.85) drawPebble(g, x, y, s);
+            else drawFlower(g, x, y);
+        }
+        for (const [x, y] of [
+            [36, 130],
+            [1244, 640],
+            [40, 660],
+            [1240, 150],
+        ] as const) {
+            drawBush(g, x, y, 1);
+        }
+    }
+
     private drawBattlefieldMap(): void {
         const g = this.add.graphics().setDepth(0);
 
@@ -425,13 +455,22 @@ export class Game extends Scene {
         g.fillStyle(PALETTE.safeZoneBg, 1);
         g.fillRect(MAP.safeZoneMinX, 0, MAP.safeZoneMaxX - MAP.safeZoneMinX, GAME_HEIGHT);
 
-        // Subtle 40px architectural grid across entire canvas
-        g.lineStyle(1, PALETTE.gridLine, 1);
-        for (let x = 0; x <= GAME_WIDTH; x += 40) {
-            g.lineBetween(x, 0, x, GAME_HEIGHT);
-        }
-        for (let y = 0; y <= GAME_HEIGHT; y += 40) {
-            g.lineBetween(0, y, GAME_WIDTH, y);
+        // v2 paper floor: soft 64px checker tiles in the wilds (the safe zone keeps its flat tint)
+        g.fillStyle(0xeee9de, 1);
+        for (let x = 0; x < GAME_WIDTH; x += 64) {
+            for (let y = 0; y < GAME_HEIGHT; y += 64) {
+                if ((x / 64 + y / 64) % 2 !== 0) continue;
+                const x0 = Math.max(x, 0);
+                const x1 = Math.min(x + 64, GAME_WIDTH);
+                // clip tiles out of the safe zone band
+                if (x1 <= MAP.safeZoneMinX || x0 >= MAP.safeZoneMaxX) {
+                    g.fillRect(x0, y, x1 - x0, 64);
+                } else if (x0 < MAP.safeZoneMinX) {
+                    g.fillRect(x0, y, MAP.safeZoneMinX - x0, 64);
+                } else if (x1 > MAP.safeZoneMaxX) {
+                    g.fillRect(MAP.safeZoneMaxX, y, x1 - MAP.safeZoneMaxX, 64);
+                }
+            }
         }
 
         // Full-width horizontal road connecting both wilds & gates through Citadel
@@ -440,6 +479,8 @@ export class Game extends Scene {
 
         // Vertical road stub connecting Citadel (640, 366) down to Forge (640, 545)
         g.fillRoundedRect(MAP.citadelPos.x - 14, MAP.citadelPos.y + 30, 28, MAP.forgePos.y - MAP.citadelPos.y - 26, 8);
+
+        this.drawGroundDecor();
 
         // Left enemy spawn band (X: 0..80)
         g.fillStyle(PALETTE.enemyCoral, 0.06);

@@ -1,4 +1,17 @@
 import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
+import { CARD_ART, HUD_ICONS } from './v2Art';
+
+/** Replace a button's text while keeping its icon. */
+function setBtnLabel(btn: Element, text: string): void {
+    const label = btn.querySelector('.bb-btn-label');
+    if (label) label.textContent = text;
+    else btn.textContent = text;
+}
+
+function cardArtHtml(badgeId: string): string {
+    const art = CARD_ART[badgeId] ?? CARD_ART.allTowers;
+    return `<div class="bb-card-art" style="background:${art.tint}">${art.svg}</div>`;
+}
 import {
     CARD_EVOLUTIONS,
     CardEvolutionDef,
@@ -224,10 +237,11 @@ export class DomOverlay {
             <div class="bb-hud-top">
                 <div class="bb-hud-group bb-hud-left">
                     <div class="bb-pill bb-pill-gold">
-                        <span class="bb-dot bb-dot-gold"></span>
+                        ${HUD_ICONS.coin}
                         <span id="hud-gold">0</span>g
                     </div>
                     <div class="bb-pill bb-pill-xp">
+                        ${HUD_ICONS.xp}
                         <span class="bb-lv-label" id="hud-level">${t('common.lvUpper', { lv: 1 })}</span>
                         <div class="bb-bar-track bb-xp-track">
                             <div class="bb-bar-fill bb-xp-fill" id="hud-xp-fill"></div>
@@ -235,6 +249,7 @@ export class DomOverlay {
                     </div>
                     ${heat > 0 ? `<div class="bb-pill bb-pill-heat" id="hud-heat-pill" data-level="${heat}">${t('hud.heatPill', { level: heat })}</div>` : ''}
                     <div class="bb-pill bb-pill-core">
+                        ${HUD_ICONS.core}
                         <span class="bb-core-label" id="hud-core-label">${t('hud.core')}</span>
                         <span id="hud-core-hp">500</span>
                     </div>
@@ -252,7 +267,7 @@ export class DomOverlay {
                 <div class="bb-hud-group bb-hud-center">
                     <div class="bb-wave-card">
                         <div class="bb-wave-top">
-                            <span class="bb-wave-title" id="hud-wave-title">${t('hud.waveTitle', { wave: 1 })}</span>
+                            <span class="bb-wave-head">${HUD_ICONS.wave}<span class="bb-wave-title" id="hud-wave-title">${t('hud.waveTitle', { wave: 1 })}</span></span>
                             <span class="bb-wave-sub" id="hud-wave-sub">...</span>
                         </div>
                         <div class="bb-bar-track bb-wave-track">
@@ -263,10 +278,10 @@ export class DomOverlay {
                 </div>
 
                 <div class="bb-hud-group bb-hud-right">
-                    <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-build">${t('hud.buildBtn', { count: 0 })}</button>
+                    <button class="bb-btn bb-btn-ghost bb-btn-sm bb-btn-ico" id="hud-build">${HUD_ICONS.deck}<span class="bb-btn-label">${t('hud.buildBtn', { count: 0 })}</span></button>
                     <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-lang">${t('lang.toggle')}</button>
-                    <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-mute">${isMuted ? t('common.mutedShort') : t('common.soundShort')}</button>
-                    <button class="bb-btn bb-btn-slate bb-btn-sm" id="hud-pause">${t('common.pauseBtn')}</button>
+                    <button class="bb-btn bb-btn-ghost bb-btn-sm bb-btn-ico" id="hud-mute">${HUD_ICONS.sound}<span class="bb-btn-label">${isMuted ? t('common.mutedShort') : t('common.soundShort')}</span></button>
+                    <button class="bb-btn bb-btn-slate bb-btn-sm bb-btn-ico" id="hud-pause">${HUD_ICONS.pause}<span class="bb-btn-label">${t('common.pauseBtn')}</span></button>
                 </div>
             </div>
 
@@ -299,7 +314,7 @@ export class DomOverlay {
         muteBtn?.addEventListener('click', (e) => {
             e.stopPropagation();
             const nowMuted = handlers.onToggleMute();
-            if (muteBtn) muteBtn.textContent = nowMuted ? t('common.mutedShort') : t('common.soundShort');
+            if (muteBtn) setBtnLabel(muteBtn, nowMuted ? t('common.mutedShort') : t('common.soundShort'));
         });
 
         const langBtn = this.root.querySelector('#hud-lang');
@@ -317,8 +332,8 @@ export class DomOverlay {
 
         if (coreLabel) coreLabel.textContent = t('hud.core');
         if (langBtn) langBtn.textContent = t('lang.toggle');
-        if (muteBtn) muteBtn.textContent = isMuted ? t('common.mutedShort') : t('common.soundShort');
-        if (pauseBtn) pauseBtn.textContent = t('common.pauseBtn');
+        if (muteBtn) setBtnLabel(muteBtn, isMuted ? t('common.mutedShort') : t('common.soundShort'));
+        if (pauseBtn) setBtnLabel(pauseBtn, t('common.pauseBtn'));
         const heatPill = document.getElementById('hud-heat-pill');
         if (heatPill) heatPill.textContent = t('hud.heatPill', { level: heatPill.dataset.level ?? '' });
 
@@ -472,10 +487,13 @@ export class DomOverlay {
         if (buildBtn) {
             const totalCards = runState.getTotalPickedCards();
             const evoCount = runState.unlockedEvolutions.size;
-            buildBtn.textContent =
+            const buildLabel =
                 evoCount > 0
                     ? `${t('hud.buildBtn', { count: totalCards })} ✦${evoCount}`
                     : t('hud.buildBtn', { count: totalCards });
+            // only touch the DOM when the label actually changes (this runs every frame)
+            const labelEl = buildBtn.querySelector('.bb-btn-label');
+            if (labelEl && labelEl.textContent !== buildLabel) labelEl.textContent = buildLabel;
         }
         if (lonePill && loneText) {
             if (runState.hasLoneHero) {
@@ -736,6 +754,7 @@ export class DomOverlay {
                                     const pendingEvo = runState.getPendingEvolutionForCard(c.id);
                                     return `
                                 <div class="bb-choice-card bb-rarity-${c.rarity}" role="button" tabindex="0" data-choice="${idx}">
+                                    ${cardArtHtml(badgeIdForTag(c.tagKeys[0]))}
                                     <div class="bb-choice-top">
                                         <div class="bb-choice-top-left">
                                             ${badgeSvg(badgeIdForTag(c.tagKeys[0]))}

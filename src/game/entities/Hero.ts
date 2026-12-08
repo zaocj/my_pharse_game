@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { drawHeroBody, drawHeroWeapon, HERO_DESIGN_RADIUS } from '../graphics/StructureArt';
 import { BALANCE, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
 import { WeaponForm } from '../config/gameData';
 import { t } from '../i18n/I18nManager';
@@ -28,6 +29,7 @@ export class Hero {
     private respawnGfx: Phaser.GameObjects.Graphics;
     private respawnText: Phaser.GameObjects.Text;
     private lastWeaponForm: WeaponForm = 'longbow';
+    private faceDir = 1;
 
     // Input state
     private moveVec = new Phaser.Math.Vector2();
@@ -83,49 +85,22 @@ export class Hero {
     }
 
     private drawBody(): void {
-        const g = this.bodyGfx;
-        g.clear();
-        // Paper-cut shadow
-        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-        g.fillCircle(PALETTE.shadowOffsetX, PALETTE.shadowOffsetY, this.radius + 1);
-        // Outer white paper rim
-        g.fillStyle(PALETTE.paperWhite, 1);
-        g.fillCircle(0, 0, this.radius + 2);
-        // Sage hero body
-        g.fillStyle(PALETTE.heroSage, 1);
-        g.fillCircle(0, 0, this.radius - 1);
-        // Subtle inner core dot
-        g.fillStyle(PALETTE.paperWhite, 0.85);
-        g.fillCircle(0, 0, 5);
+        drawHeroBody(this.bodyGfx);
+        this.applyFacing(true);
+    }
+
+    /** Mirror the body (eyes + cape) to face the aim direction; only touches scale when the side flips. */
+    private applyFacing(force = false): void {
+        const face = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
+        if (!force && face === this.faceDir) return;
+        this.faceDir = face;
+        const k = this.radius / HERO_DESIGN_RADIUS;
+        this.bodyGfx.setScale(face * k, k);
     }
 
     private drawWeapon(form: WeaponForm): void {
-        const g = this.weaponGfx;
-        g.clear();
         this.lastWeaponForm = form;
-
-        if (form === 'longbow') {
-            g.lineStyle(3, PALETTE.slateDark, 1);
-            g.beginPath();
-            g.arc(8, 0, 12, -Math.PI * 0.42, Math.PI * 0.42, false);
-            g.strokePath();
-            g.fillStyle(PALETTE.slateDark, 1);
-            g.fillRoundedRect(10, -1.5, 11, 3, 1.5);
-        } else if (form === 'triple') {
-            g.lineStyle(3.2, PALETTE.goldMustardDark, 1);
-            g.beginPath();
-            g.arc(8, 0, 14, -Math.PI * 0.48, Math.PI * 0.48, false);
-            g.strokePath();
-            g.fillStyle(PALETTE.slateDark, 1);
-            g.fillRoundedRect(10, -2, 12, 4, 2);
-        } else {
-            // Heavy Crossbow
-            g.fillStyle(PALETTE.slateDark, 1);
-            g.fillRoundedRect(6, -3.5, 18, 7, 2.5);
-            g.fillRoundedRect(13, -11, 4, 22, 2);
-            g.fillStyle(PALETTE.goldMustard, 1);
-            g.fillCircle(15, 0, 3);
-        }
+        drawHeroWeapon(this.weaponGfx, form);
     }
 
     public onPointerDown(worldX: number, worldY: number): void {
@@ -220,6 +195,7 @@ export class Hero {
 
         this.container.setPosition(this.x, this.y);
         this.weaponGfx.setRotation(this.aimAngle);
+        this.applyFacing();
     }
 
     private tryMove(dx: number, dy: number, walls: WallSegment[]): void {
@@ -258,6 +234,7 @@ export class Hero {
     public setAimAngle(angle: number): void {
         this.aimAngle = angle;
         this.weaponGfx.setRotation(angle);
+        this.applyFacing();
     }
 
     public playShootRecoil(): void {

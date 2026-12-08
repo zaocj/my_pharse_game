@@ -3,6 +3,19 @@ import { BALANCE, FRONTS, MAP, PALETTE, Side } from '../config/constants';
 import { TURRET_CONFIGS, TurretType } from '../config/gameData';
 import { t, TranslationKey } from '../i18n/I18nManager';
 import { repairCost, wallRepairCost } from '../systems/RepairPricing';
+import {
+    drawBarricade,
+    drawCitadel,
+    drawEmptySlot,
+    drawForge,
+    drawGate,
+    drawTowerBody,
+    drawTowerHead,
+    drawWall,
+    drawWallRubble,
+    TOWER_HEAD_PIVOT,
+    TOWER_SCALE,
+} from '../graphics/StructureArt';
 
 export class CitadelCore {
     public readonly x = MAP.citadelPos.x;
@@ -59,28 +72,7 @@ export class CitadelCore {
     }
 
     private drawBase(): void {
-        const g = this.bodyGfx;
-        g.clear();
-        // Paper shadow
-        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-        g.fillRoundedRect(-48 + PALETTE.shadowOffsetX, -48 + PALETTE.shadowOffsetY, 96, 96, 22);
-        // Outer bastion layer
-        g.fillStyle(PALETTE.slateDark, 1);
-        g.fillRoundedRect(-48, -48, 96, 96, 22);
-        // Inner keep layer shadow
-        g.fillStyle(PALETTE.shadowColor, 0.2);
-        g.fillRoundedRect(-32 + 2, -32 + 3, 64, 64, 15);
-        // Inner keep layer
-        g.fillStyle(PALETTE.slateMid, 1);
-        g.fillRoundedRect(-32, -32, 64, 64, 15);
-        // Roof paper card
-        g.fillStyle(PALETTE.paperWhite, 1);
-        g.fillRoundedRect(-20, -20, 40, 40, 10);
-        // Sage emblem
-        g.fillStyle(PALETTE.heroSage, 1);
-        g.fillCircle(0, 0, 11);
-        g.lineStyle(2.5, PALETTE.slateDark, 0.2);
-        g.strokeRoundedRect(-48, -48, 96, 96, 22);
+        drawCitadel(this.bodyGfx, 0.9);
     }
 
     public takeDamage(amount: number): boolean {
@@ -136,21 +128,7 @@ export class ForgePad {
     constructor(scene: Phaser.Scene) {
         this.container = scene.add.container(this.x, this.y).setDepth(15);
         const g = scene.add.graphics();
-        // Paper shadow
-        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-        g.fillRoundedRect(-36 + PALETTE.shadowOffsetX, -28 + PALETTE.shadowOffsetY, 72, 56, 14);
-        // Base pad
-        g.fillStyle(PALETTE.paperWhite, 1);
-        g.fillRoundedRect(-36, -28, 72, 56, 14);
-        g.lineStyle(2.5, PALETTE.slateMid, 0.75);
-        g.strokeRoundedRect(-36, -28, 72, 56, 14);
-        // Anvil icon (minimalist geometric)
-        g.fillStyle(PALETTE.slateDark, 1);
-        g.fillRoundedRect(-14, -9, 28, 10, 4);
-        g.fillRoundedRect(-8, 1, 16, 8, 2);
-        // Mustard spark badge
-        g.fillStyle(PALETTE.goldMustard, 1);
-        g.fillCircle(17, -13, 6);
+        drawForge(g);
 
         this.labelText = scene.add
             .text(0, 38, t('world.forgeArmory'), {
@@ -272,43 +250,17 @@ export class WallSegment {
     public redraw(): void {
         const g = this.gfx;
         g.clear();
-        const hw = this.width / 2;
-        const hh = this.height / 2;
-
         if (!this.isIntact) {
-            // Breached rubble outline
-            g.fillStyle(PALETTE.slateMid, 0.14);
-            g.fillRoundedRect(-hw + 3, -hh + 4, this.width - 6, this.height - 8, 6);
-            g.lineStyle(2, PALETTE.enemyCoral, 0.55);
-            g.strokeRoundedRect(-hw + 3, -hh + 4, this.width - 6, this.height - 8, 6);
+            drawWallRubble(g, this.width, this.height);
             this.hpBg.setVisible(false);
             this.hpFill.setVisible(false);
             return;
         }
 
-        // Paper-cut offset shadow
-        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-        g.fillRoundedRect(-hw + PALETTE.shadowOffsetX, -hh + PALETTE.shadowOffsetY, this.width, this.height, 8);
-
         if (this.isGate) {
-            // City Gate: arched slate frame + warm wood/sage passable chevrons for hero
-            g.fillStyle(PALETTE.slateMid, 1);
-            g.fillRoundedRect(-hw, -hh, this.width, this.height, 8);
-            g.fillStyle(PALETTE.paperWhite, 0.9);
-            g.fillRoundedRect(-hw + 5, -hh + 10, this.width - 10, this.height - 20, 5);
-            // Gate bars showing hero passability
-            g.fillStyle(PALETTE.heroSage, 0.55);
-            for (let offset = -32; offset <= 32; offset += 16) {
-                g.fillRoundedRect(-8, offset - 3, 16, 6, 3);
-            }
-            g.lineStyle(2, PALETTE.slateDark, 0.85);
-            g.strokeRoundedRect(-hw, -hh, this.width, this.height, 8);
+            drawGate(g, this.width, this.height);
         } else {
-            // Solid bastion masonry wall
-            g.fillStyle(PALETTE.slateDark, 1);
-            g.fillRoundedRect(-hw, -hh, this.width, this.height, 7);
-            g.fillStyle(PALETTE.slateMid, 0.85);
-            g.fillRoundedRect(-hw + 5, -hh + 6, this.width - 10, this.height - 12, 4);
+            drawWall(g, this.width, this.height, FRONTS[this.side].dir);
         }
 
         const ratio = this.hp / this.maxHp;
@@ -346,6 +298,7 @@ export class TurretSlot {
     private hpBg: Phaser.GameObjects.Rectangle;
     private hpFill: Phaser.GameObjects.Rectangle;
     private levelBadge: Phaser.GameObjects.Text;
+    private headScale = 1;
 
     constructor(
         scene: Phaser.Scene,
@@ -368,16 +321,16 @@ export class TurretSlot {
         this.container = scene.add.container(x, y).setDepth(22);
         this.baseGfx = scene.add.graphics();
         this.headGfx = scene.add.graphics();
-        this.hpBg = scene.add.rectangle(0, 26, 36, 5, PALETTE.slateDark, 0.25).setVisible(false);
-        this.hpFill = scene.add.rectangle(-18, 26, 36, 5, PALETTE.heroSage, 1).setOrigin(0, 0.5).setVisible(false);
+        this.hpBg = scene.add.rectangle(0, 40, 36, 5, PALETTE.slateDark, 0.25).setVisible(false);
+        this.hpFill = scene.add.rectangle(-18, 40, 36, 5, PALETTE.heroSage, 1).setOrigin(0, 0.5).setVisible(false);
         this.levelBadge = scene.add
-            .text(14, -18, '', {
+            .text(20, -30, '', {
                 fontFamily: 'system-ui, -apple-system, sans-serif',
-                fontSize: '10px',
+                fontSize: '11px',
                 fontStyle: 'bold',
-                color: PALETTE.paperWhite === 0xfdfcf9 ? '#FDFCF9' : '#FFFFFF',
-                backgroundColor: PALETTE.slateDarkHex,
-                padding: { x: 4, y: 1 },
+                color: '#2F3542',
+                backgroundColor: '#FDCB6E',
+                padding: { x: 5, y: 1 },
             })
             .setOrigin(0.5)
             .setVisible(false);
@@ -513,11 +466,11 @@ export class TurretSlot {
 
     public recoil(): void {
         this.scene.tweens.killTweensOf(this.headGfx);
-        this.headGfx.setScale(1);
+        this.headGfx.setScale(this.headScale);
         this.scene.tweens.add({
             targets: this.headGfx,
-            scaleX: 0.88,
-            scaleY: 1.12,
+            scaleX: this.headScale * 0.88,
+            scaleY: this.headScale * 1.12,
             duration: 60,
             yoyo: true,
         });
@@ -540,101 +493,27 @@ export class TurretSlot {
         g.clear();
         h.clear();
 
-        if (!this.unlocked) {
-            // Locked expansion slot
-            g.fillStyle(PALETTE.paperWhite, 0.65);
-            g.fillRoundedRect(-20, -20, 40, 40, 10);
-            g.lineStyle(2, PALETTE.slateLight, 0.7);
-            g.strokeRoundedRect(-20, -20, 40, 40, 10);
-            // Tiny lock symbol
-            g.fillStyle(PALETTE.slateLight, 0.85);
-            g.fillRoundedRect(-6, -2, 12, 9, 2);
-            g.lineStyle(2, PALETTE.slateLight, 0.85);
-            g.strokeCircle(0, -4, 4);
+        g.setScale(TOWER_SCALE);
+        if (!this.unlocked || !this.turretType) {
+            drawEmptySlot(g, !this.unlocked);
             this.levelBadge.setVisible(false);
             this.hpBg.setVisible(false);
             this.hpFill.setVisible(false);
             return;
         }
 
-        if (!this.turretType) {
-            // Unlocked empty plinth
-            g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-            g.fillRoundedRect(-21 + PALETTE.shadowOffsetX, -21 + PALETTE.shadowOffsetY, 42, 42, 11);
-            g.fillStyle(PALETTE.paperWhite, 1);
-            g.fillRoundedRect(-21, -21, 42, 42, 11);
-            g.lineStyle(2.5, PALETTE.slateMid, 0.8);
-            g.strokeRoundedRect(-21, -21, 42, 42, 11);
-            // Plus sign
-            g.fillStyle(PALETTE.heroSage, 0.9);
-            g.fillRoundedRect(-7, -2, 14, 4, 2);
-            g.fillRoundedRect(-2, -7, 4, 14, 2);
-            this.levelBadge.setVisible(false);
-            this.hpBg.setVisible(false);
-            this.hpFill.setVisible(false);
-            return;
-        }
+        drawTowerBody(g, this.turretType, this.level);
+        const pivot = TOWER_HEAD_PIVOT[this.turretType];
+        h.setPosition(pivot.x * TOWER_SCALE, pivot.y * TOWER_SCALE);
+        this.headScale = TOWER_SCALE;
+        h.setScale(TOWER_SCALE);
+        drawTowerHead(h, this.turretType, this.level);
 
-        const cfg = TURRET_CONFIGS[this.turretType];
-        // Paper-cut plinth shadow
-        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-        g.fillRoundedRect(-22 + PALETTE.shadowOffsetX, -22 + PALETTE.shadowOffsetY, 44, 44, 11);
-        // Base plinth
-        g.fillStyle(PALETTE.slateDark, 1);
-        g.fillRoundedRect(-22, -22, 44, 44, 11);
-
-        // Tiered paper-cut layers for Lv.1 -> Lv.3
-        if (this.level >= 2) {
-            g.fillStyle(PALETTE.slateMid, 1);
-            g.fillRoundedRect(-17, -17, 34, 34, 8);
-        }
-        if (this.level >= 3) {
-            g.lineStyle(2.5, PALETTE.goldMustard, 0.95);
-            g.strokeRoundedRect(-22, -22, 44, 44, 11);
-        }
-
-        // Turret head (rotates toward target)
-        h.fillStyle(PALETTE.shadowColor, 0.22);
-        h.fillCircle(2, 3, 12 + this.level);
-        h.fillStyle(cfg.accentColor, 1);
-        h.fillCircle(0, 0, 12 + this.level);
-        h.fillStyle(PALETTE.paperWhite, 0.9);
-        h.fillCircle(0, 0, 5 + this.level * 0.6);
-
-        if (this.turretType === 'archer') {
-            h.fillStyle(PALETTE.slateDark, 1);
-            h.fillRoundedRect(4, -3, 14 + this.level * 2, 6, 3);
-        } else if (this.turretType === 'frost') {
-            // Crystalline diamond emitter
-            h.fillStyle(PALETTE.frostBlue, 1);
-            h.fillPoints(
-                [
-                    new Phaser.Math.Vector2(16 + this.level, 0),
-                    new Phaser.Math.Vector2(5, -7),
-                    new Phaser.Math.Vector2(5, 7),
-                ],
-                true
-            );
-        } else {
-            // Mortar barrel
-            h.fillStyle(PALETTE.slateDark, 1);
-            h.fillRoundedRect(2, -6, 15 + this.level * 1.5, 12, 4);
-            h.fillStyle(PALETTE.mortarClay, 1);
-            h.fillCircle(12, 0, 4);
-        }
-
+        // Level is shown by the tower's shape and the three pips; overclock gets a gold "+N" capsule
         if (this.overclockLevel > 0) {
-            this.levelBadge
-                .setText(`3+${this.overclockLevel}`)
-                .setBackgroundColor('#D69E2E')
-                .setColor('#2F3542')
-                .setVisible(true);
+            this.levelBadge.setText(`+${this.overclockLevel}`).setVisible(true);
         } else {
-            this.levelBadge
-                .setText(`Lv.${this.level}`)
-                .setBackgroundColor(PALETTE.slateDarkHex)
-                .setColor('#FDFCF9')
-                .setVisible(true);
+            this.levelBadge.setVisible(false);
         }
 
         const ratio = this.maxHp > 0 ? this.hp / this.maxHp : 1;
@@ -735,10 +614,10 @@ export class OutpostBarricade {
     public redraw(): void {
         const g = this.gfx;
         g.clear();
-        const hw = this.width / 2;
-        const hh = this.height / 2;
-
         if (!this.isIntact) {
+            // empty build spot: faint plank outline with a plus
+            const hw = this.width / 2;
+            const hh = this.height / 2;
             g.fillStyle(PALETTE.paperWhite, 0.5);
             g.fillRoundedRect(-hw, -hh, this.width, this.height, 8);
             g.lineStyle(2, PALETTE.slateLight, 0.65);
@@ -751,18 +630,7 @@ export class OutpostBarricade {
             return;
         }
 
-        // Shadow
-        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-        g.fillRoundedRect(-hw + PALETTE.shadowOffsetX, -hh + PALETTE.shadowOffsetY, this.width, this.height, 8);
-        // Body
-        g.fillStyle(PALETTE.slateDark, 1);
-        g.fillRoundedRect(-hw, -hh, this.width, this.height, 8);
-        // Bracing strips
-        g.fillStyle(PALETTE.goldMustard, 0.9);
-        g.fillRoundedRect(-hw + 4, -hh + 14, this.width - 8, 12, 3);
-        g.fillRoundedRect(-hw + 4, hh - 26, this.width - 8, 12, 3);
-        g.fillStyle(PALETTE.slateMid, 1);
-        g.fillRoundedRect(-hw + 5, -10, this.width - 10, 20, 4);
+        drawBarricade(g, this.width, this.height);
 
         const ratio = this.hp / this.maxHp;
         const showHp = ratio < 0.99;

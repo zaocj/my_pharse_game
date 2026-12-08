@@ -440,6 +440,8 @@ html, body {
     position: absolute;
     inset: 0;
     pointer-events: none;
+    /* Above every HUD layer (build strip 21, skill button 21, boss bar 22, toasts 23); settings sheet sits at 40 */
+    z-index: 30;
 }
 
 .bb-modal-backdrop {

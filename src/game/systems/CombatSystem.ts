@@ -6,6 +6,7 @@ import { FRONTS, PALETTE, Side } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Enemy } from '../entities/Enemy';
+import { AFFIX_TUNING, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
 import { Hero } from '../entities/Hero';
 import { Pickup } from '../entities/Pickup';
 import { Projectile } from '../entities/Projectile';
@@ -699,8 +700,9 @@ export class CombatSystem {
     private applyDamageToEnemy(e: Enemy, rawDamage: number, runState: RunState): number {
         const brittleMult = e.isSlowed && runState.brittleFrostBonus > 0 ? 1 + runState.brittleFrostBonus : 1;
         const dealt = Math.max(1, Math.round(rawDamage * brittleMult));
+        const final = e.mitigate(dealt);
         e.takeDamage(dealt);
-        return dealt;
+        return final;
     }
 
     /** Small paper-white-outlined number that drifts up and fades. Pooled, so a big blast can't flood the scene. */
@@ -976,6 +978,7 @@ export class CombatSystem {
                 if (runState) {
                     dealt = this.applyDamageToEnemy(e, effDmg, runState);
                 } else {
+                    dealt = e.mitigate(effDmg);
                     e.takeDamage(effDmg);
                 }
                 if (damageNumberColor) {
@@ -1104,6 +1107,26 @@ export class CombatSystem {
             e.auraBuffMult = buff;
         }
 
+        // Shield Aura elites: allies (not the carrier, not Bosses) within reach take less damage; auras don't stack
+        const shielders: Enemy[] = [];
+        for (const e of this.enemies) {
+            if (e.alive && e.hasAffix('shieldAura')) shielders.push(e);
+        }
+        const auraR = AFFIX_TUNING.shieldAuraRadius;
+        for (const e of this.enemies) {
+            let mult = 1;
+            if (!e.isBoss) {
+                for (const s of shielders) {
+                    if (s === e) continue;
+                    if (Phaser.Math.Distance.Between(s.x, s.y, e.x, e.y) <= auraR) {
+                        mult = AFFIX_TUNING.shieldAuraDamageMult;
+                        break;
+                    }
+                }
+            }
+            e.auraDamageMult = mult;
+        }
+
         // Built towers per front, for Sappers
         const towersBySide: Record<Side, TurretSlot[]> = { left: [], right: [] };
         for (const t of turrets) {
@@ -1119,7 +1142,7 @@ export class CombatSystem {
                 const distCore = Phaser.Math.Distance.Between(e.x, e.y, citadel.x, citadel.y);
                 if (distCore <= citadel.radius + e.radius + 8) {
                     if (e.attackCooldown <= 0) {
-                        e.attackCooldown = e.attackInterval;
+                        e.attackCooldown = e.beginAttack();
                         const destroyed = citadel.takeDamage(e.damage);
                         this.sound.play('wallHit');
                         if (destroyed) {
@@ -1162,7 +1185,7 @@ export class CombatSystem {
                 if (outwardFrom(e.x, stopX, front) > 4) {
                     e.moveToward(stopX, blockingBarricade.y, dt);
                 } else if (e.attackCooldown <= 0) {
-                    e.attackCooldown = e.attackInterval;
+                    e.attackCooldown = e.beginAttack();
                     blockingBarricade.takeDamage(e.damage * e.wallDamageMult);
                     this.sound.play('wallHit');
                 }
@@ -1174,7 +1197,7 @@ export class CombatSystem {
                 const rangedTarget = this.findSpearTarget(e, hero, turrets);
                 if (rangedTarget) {
                     if (e.attackCooldown <= 0) {
-                        e.attackCooldown = e.attackInterval;
+                        e.attackCooldown = e.beginAttack();
                         const angle = Phaser.Math.Angle.Between(e.x, e.y, rangedTarget.x, rangedTarget.y);
                         this.projectiles.push(
                             new Projectile(this.scene, {
@@ -1200,7 +1223,7 @@ export class CombatSystem {
                 const sameSide = regionOf(e.x) === heroRegion || breachedWall !== null;
                 if (sameSide && distHero <= Math.max(e.attackRange + hero.radius, 34)) {
                     if (e.attackCooldown <= 0) {
-                        e.attackCooldown = e.attackInterval;
+                        e.attackCooldown = e.beginAttack();
                         const taken = hero.takeDamage(e.damage);
                         const rs = this.runStateRef;
                         if (taken > 0 && rs && rs.heroThornsMult > 0) {
@@ -1222,7 +1245,7 @@ export class CombatSystem {
                 const distCore = Phaser.Math.Distance.Between(e.x, e.y, citadel.x, citadel.y);
                 if (distCore <= citadel.radius + e.radius + 8) {
                     if (e.attackCooldown <= 0) {
-                        e.attackCooldown = e.attackInterval;
+                        e.attackCooldown = e.beginAttack();
                         const destroyed = citadel.takeDamage(e.damage);
                         this.sound.play('wallHit');
                         if (destroyed) {
@@ -1258,7 +1281,7 @@ export class CombatSystem {
                 if (outwardFrom(e.x, towerStopX, front) > 5 || Math.abs(e.y - tower.y) > 14) {
                     e.moveToward(towerStopX, tower.y, dt);
                 } else if (e.attackCooldown <= 0) {
-                    e.attackCooldown = e.attackInterval;
+                    e.attackCooldown = e.beginAttack();
                     tower.takeDamage(e.damage * e.turretDamageMult);
                     this.spawnShards(tower.x, tower.y, PALETTE.mortarClay, 2);
                     this.sound.play('wallHit');
@@ -1273,7 +1296,7 @@ export class CombatSystem {
                 const clampedY = Phaser.Math.Clamp(e.laneY, targetWall.top + 18, targetWall.bottom - 18);
                 e.moveToward(stopX, clampedY, dt);
             } else if (e.attackCooldown <= 0) {
-                e.attackCooldown = e.attackInterval;
+                e.attackCooldown = e.beginAttack();
                 targetWall.takeDamage(e.damage * e.wallDamageMult);
                 this.sound.play('wallHit');
             }
@@ -1363,6 +1386,7 @@ export class CombatSystem {
     }
 
     private cleanupDeadEntities(runState: RunState, callbacks: CombatCallbacks): void {
+        const offspring: Enemy[] = [];
         for (let i = this.enemies.length - 1; i >= 0; i--) {
             const e = this.enemies[i];
             if (!e.alive) {
@@ -1415,9 +1439,22 @@ export class CombatSystem {
                     this.sound.play('frost');
                 }
 
+                // Splitting elites break into smaller summons (no gold, half XP; they don't split again)
+                if (e.hasAffix('splitting')) {
+                    for (let k = 0; k < AFFIX_TUNING.splitCount; k++) {
+                        const off = (k - (AFFIX_TUNING.splitCount - 1) / 2) * 22;
+                        offspring.push(new Enemy(this.scene, e.type, e.side, e.x, e.y + off, e.waveNumber, false, true, e.heat));
+                    }
+                    this.spawnShards(e.x, e.y, ELITE_AFFIX_DEFS.splitting.color, 4);
+                }
+
                 e.destroy();
                 this.enemies.splice(i, 1);
             }
+        }
+        for (const child of offspring) {
+            child.attackCooldown = 0.5;
+            this.enemies.push(child);
         }
 
         for (let i = this.projectiles.length - 1; i >= 0; i--) {

@@ -139,7 +139,8 @@ export class WaveManager {
                     this.currentWave,
                     entry.isElite,
                     false,
-                    this.heat.level
+                    this.heat.level,
+                    entry.affixes ?? []
                 );
                 onSpawn(enemy);
                 this.spawnTimer = this.spawnQueue.length > 0 ? this.spawnQueue[0].delay : 0;

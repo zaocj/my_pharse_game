@@ -318,6 +318,26 @@ html, body {
     color: var(--slate-mid);
 }
 
+.bb-affix-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 2px;
+}
+
+.bb-discovery-tip + .bb-affix-row {
+    margin-top: 7px;
+}
+
+.bb-affix-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid var(--paper-card);
+    box-shadow: 0 0 0 1px rgba(45, 52, 54, 0.45);
+    flex: none;
+}
+
 /* ---------- CONTEXTUAL PROXIMITY PANEL ---------- */
 .bb-context-dock {
     display: flex;

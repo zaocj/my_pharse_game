@@ -1,4 +1,5 @@
 import { BALANCE } from '../config/constants';
+import { EliteAffix, isEliteAffix } from '../config/eliteAffixes';
 import { EnemyType, META_UPGRADES } from '../config/gameData';
 import { clampHeat, MAX_HEAT } from '../systems/HeatLevels';
 import { HERO_DEFS, HeroId, isHeroId } from '../config/heroes';
@@ -15,6 +16,8 @@ export interface MetaSaveData {
     reduceShake: boolean;
     locale: 'en' | 'zh';
     seenEnemies: EnemyType[];
+    /** Elite affixes the player has met (first sighting shows a tip) */
+    seenAffixes: EliteAffix[];
     /** Number of runs that reached the victory wave */
     victories: number;
     /** Highest Beacon Level the player may choose (0 = none yet; the first victory unlocks 1) */
@@ -50,6 +53,7 @@ const DEFAULT_SAVE: MetaSaveData = {
     reduceShake: false,
     locale: 'en',
     seenEnemies: [],
+    seenAffixes: [],
     victories: 0,
     heatUnlocked: 0,
     heatSelected: 0,
@@ -129,6 +133,7 @@ export class MetaSaveManager {
                 seenEnemies: Array.isArray(parsed.seenEnemies)
                     ? parsed.seenEnemies.filter((v): v is EnemyType => typeof v === 'string')
                     : [],
+                seenAffixes: Array.isArray(parsed.seenAffixes) ? parsed.seenAffixes.filter(isEliteAffix) : [],
                 victories,
                 heatUnlocked,
                 heatSelected,
@@ -167,6 +172,7 @@ export class MetaSaveManager {
             reduceShake: this.data.reduceShake,
             locale: this.data.locale,
             seenEnemies: [...this.data.seenEnemies],
+            seenAffixes: [...this.data.seenAffixes],
             victories: this.data.victories,
             heatUnlocked: this.data.heatUnlocked,
             heatSelected: this.data.heatSelected,
@@ -185,6 +191,14 @@ export class MetaSaveManager {
     public markEnemySeen(type: EnemyType): boolean {
         if (this.data.seenEnemies.includes(type)) return false;
         this.data.seenEnemies.push(type);
+        this.persist();
+        return true;
+    }
+
+    /** Marks an elite affix as seen and returns true if this was the first time ever. */
+    public markAffixSeen(affix: EliteAffix): boolean {
+        if (this.data.seenAffixes.includes(affix)) return false;
+        this.data.seenAffixes.push(affix);
         this.persist();
         return true;
     }

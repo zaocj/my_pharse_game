@@ -1,3 +1,4 @@
+import { EliteAffix, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
 import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
 import { openSettingsPanel } from './SettingsPanel';
 import { CARD_ART, HERO_ART, HUD_ICONS } from './v2Art';
@@ -99,6 +100,8 @@ export class DomOverlay {
     private currentContext: InteractionContext | null = null;
     private activeModalRerender: (() => void) | null = null;
     private activeToastEnemy: EnemyType | null = null;
+    private activeToastAffixes: EliteAffix[] | null = null;
+    private pendingAffixToasts: EliteAffix[][] = [];
     private activeToastEvolution: CardEvolutionDef | null = null;
     private toastTimerId: number | null = null;
     private lastBuildStripKey = '';
@@ -126,6 +129,8 @@ export class DomOverlay {
             this.toastTimerId = null;
         }
         this.activeToastEnemy = null;
+        this.activeToastAffixes = null;
+        this.pendingAffixToasts = [];
         this.activeToastEvolution = null;
         this.lastBuildStripKey = '';
         this.root.innerHTML = '';
@@ -453,6 +458,8 @@ export class DomOverlay {
             this.renderEvolutionToast(this.activeToastEvolution);
         } else if (this.activeToastEnemy) {
             this.renderEnemyToast(this.activeToastEnemy);
+        } else if (this.activeToastAffixes) {
+            this.renderAffixToast(this.activeToastAffixes);
         }
         if (this.activeModalRerender) {
             this.activeModalRerender();
@@ -495,14 +502,67 @@ export class DomOverlay {
         }
         this.toastTimerId = window.setTimeout(() => {
             this.activeToastEnemy = null;
+            this.activeToastAffixes = null;
+        this.activeToastAffixes = null;
             this.toastTimerId = null;
             const slot = document.getElementById('hud-toast-slot');
             if (slot) slot.innerHTML = '';
         }, 4000);
     }
 
+    /**
+     * First sighting of one or more elite affixes: name + what it does, with the same pip colour as in the world.
+     * Elites often arrive together, so while one affix tip is up, newer ones wait their turn instead of replacing it.
+     */
+    public showAffixDiscoveryToast(affixes: EliteAffix[]): void {
+        if (affixes.length === 0) return;
+        if (this.activeToastAffixes && this.toastTimerId !== null) {
+            this.pendingAffixToasts.push([...affixes]);
+            return;
+        }
+        this.activeToastEvolution = null;
+        this.activeToastEnemy = null;
+        this.activeToastAffixes = [...affixes];
+        this.renderAffixToast(this.activeToastAffixes);
+
+        if (this.toastTimerId !== null) {
+            window.clearTimeout(this.toastTimerId);
+        }
+        this.toastTimerId = window.setTimeout(() => {
+            this.activeToastAffixes = null;
+            this.toastTimerId = null;
+            const slot = document.getElementById('hud-toast-slot');
+            if (slot) slot.innerHTML = '';
+            const next = this.pendingAffixToasts.shift();
+            if (next) this.showAffixDiscoveryToast(next);
+        }, 4000 + 1500 * (affixes.length - 1));
+    }
+
+    private renderAffixToast(affixes: EliteAffix[]): void {
+        const slot = document.getElementById('hud-toast-slot');
+        if (!slot) return;
+        const rows = affixes
+            .map((a) => {
+                const def = ELITE_AFFIX_DEFS[a];
+                const hex = `#${def.color.toString(16).padStart(6, '0')}`;
+                return `
+                <div class="bb-affix-row">
+                    <span class="bb-affix-dot" style="background:${hex}"></span>
+                    <span class="bb-discovery-name">${t(def.nameKey)}</span>
+                </div>
+                <div class="bb-discovery-tip">${t(def.tipKey)}</div>`;
+            })
+            .join('');
+        slot.innerHTML = `
+            <div class="bb-discovery-toast">
+                <div class="bb-discovery-head"><span class="bb-badge bb-badge-coral">${t('hud.newAffixBadge')}</span></div>
+                ${rows}
+            </div>`;
+    }
+
     public showEvolutionToast(evo: CardEvolutionDef): void {
         this.activeToastEnemy = null;
+        this.activeToastAffixes = null;
         this.activeToastEvolution = evo;
         this.renderEvolutionToast(evo);
 
@@ -520,6 +580,7 @@ export class DomOverlay {
     /** Chapter cleared (every Boss wave): short celebratory toast with the gold bonus. */
     public showChapterToast(chapter: number, gold: number): void {
         this.activeToastEnemy = null;
+        this.activeToastAffixes = null;
         this.activeToastEvolution = null;
         const slot = document.getElementById('hud-toast-slot');
         if (slot) {

@@ -562,15 +562,45 @@ export function ensureEnemyTextures(scene: Phaser.Scene, type: EnemyType, v: Ene
 }
 
 /** War Drummer reach: very faint disc + dashed edge, in world px (kept faint so several drummers don't paint the field). */
-export function drawAuraRing(g: G, radius: number): void {
-    circle(g, 0, 0, radius, C.coral[1], 0.035);
+export function drawAuraRing(g: G, radius: number, color: number = C.coral[1]): void {
+    circle(g, 0, 0, radius, color, 0.035);
     const dashes = Math.max(12, Math.round(radius / 5));
-    g.lineStyle(1.4, C.coral[1], 0.32);
+    g.lineStyle(1.4, color, 0.32);
     for (let i = 0; i < dashes; i++) {
         const a0 = (i / dashes) * Math.PI * 2;
         g.beginPath();
         g.arc(0, 0, radius, a0, a0 + (Math.PI * 2) / dashes / 2.2, false);
         g.strokePath();
+    }
+}
+
+/**
+ * One elite-affix token (world px, unscaled): a paper disc with a small coloured glyph,
+ * so each trait reads by shape as well as colour.
+ */
+export function drawAffixPip(g: G, affix: string, x: number, y: number, color: number): void {
+    circle(g, x, y + 0.9, 6.4, INK, 0.22);
+    circle(g, x, y, 6.2, C.paper[1]);
+    g.lineStyle(1, INK, 0.55);
+    g.strokeCircle(x, y, 6.2);
+    switch (affix) {
+        case 'swift': // forward chevron
+            poly(g, [[x - 3.6, y - 3.6], [x + 0.6, y - 3.6], [x + 4.08, y], [x + 0.6, y + 3.6], [x - 3.6, y + 3.6], [x - 0.24, y]], color);
+            break;
+        case 'frenzy': // four-point spark
+            poly(g, [[x, y - 4.56], [x + 1.32, y - 1.32], [x + 4.56, y], [x + 1.32, y + 1.32], [x, y + 4.56], [x - 1.32, y + 1.32], [x - 4.56, y], [x - 1.32, y - 1.32]], color);
+            break;
+        case 'vampiric': // blood drop
+            circle(g, x, y + 1.32, 3, color);
+            poly(g, [[x, y - 4.68], [x + 2.88, y + 0.72], [x - 2.88, y + 0.72]], color);
+            break;
+        case 'splitting': // two halves
+            circle(g, x - 2.04, y, 2.4, color);
+            circle(g, x + 2.28, y, 2.4, color);
+            break;
+        case 'shieldAura': // little shield
+            poly(g, [[x - 3.6, y - 3.84], [x + 3.6, y - 3.84], [x + 3.6, y], [x, y + 4.32], [x - 3.6, y]], color);
+            break;
     }
 }
 

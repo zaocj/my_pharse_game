@@ -707,11 +707,19 @@ export class Game extends Scene {
         if (enemy.isBoss) {
             this.bossController.attachBoss(enemy, this.waves.currentWave, this.heat);
         }
+        let toastShown = false;
         if (DISCOVERY_ENEMY_TIPS[enemy.type]) {
             const isFirstTime = MetaSaveManager.getInstance().markEnemySeen(enemy.type);
             if (isFirstTime) {
                 this.overlay.showEnemyDiscoveryToast(enemy.type);
+                toastShown = true;
             }
+        }
+        // First sighting of an elite trait; if a new-enemy tip is already up, wait for the next carrier
+        if (!toastShown && enemy.affixes.length > 0) {
+            const meta = MetaSaveManager.getInstance();
+            const fresh = enemy.affixes.filter((a) => meta.markAffixSeen(a));
+            if (fresh.length > 0) this.overlay.showAffixDiscoveryToast(fresh);
         }
     }
 

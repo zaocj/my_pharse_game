@@ -14,6 +14,7 @@ function meta(over: Partial<MetaSaveData> = {}): MetaSaveData {
         reduceShake: false,
         locale: 'en',
         seenEnemies: [],
+        seenAffixes: [],
         victories: 0,
         heatUnlocked: 0,
         heatSelected: 0,

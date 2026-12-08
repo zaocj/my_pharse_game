@@ -1,5 +1,6 @@
 import { BALANCE, Side } from '../config/constants';
 import { BOSS_ROTATION, EnemyType } from '../config/gameData';
+import { EliteAffix, rollEliteAffixes } from '../config/eliteAffixes';
 
 /**
  * Pure wave-composition rules (no Phaser objects, injectable RNG) so they can be unit-tested and reused
@@ -14,6 +15,8 @@ export interface SpawnEntry {
     side: Side;
     isElite: boolean;
     delay: number;
+    /** Elite traits rolled for this unit (elites only, from wave 6) */
+    affixes?: EliteAffix[];
 }
 
 /** Memory of recent single-side waves, so the same side can't be hit alone more than twice in a row */
@@ -202,7 +205,8 @@ export function buildWaveQueue(
         else side = e % 2 === 0 ? (leftRatio >= 0.5 ? 'left' : 'right') : leftRatio >= 0.5 ? 'right' : 'left';
 
         const idx = Math.max(1, list.length - 1 - e * 2);
-        list.splice(idx, 0, { type: picked, side, isElite: true, delay: baseInterval * 1.1 });
+        const affixes = rollEliteAffixes(wave, rng);
+        list.splice(idx, 0, { type: picked, side, isElite: true, delay: baseInterval * 1.1, affixes });
     }
 
     // Paper Kite flock

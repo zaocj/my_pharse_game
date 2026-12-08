@@ -3,7 +3,8 @@ import { BALANCE, FRONTS, MAP, PALETTE, Side } from '../config/constants';
 import { ENEMY_CONFIGS, EnemyType } from '../config/gameData';
 import { TranslationKey } from '../i18n/I18nManager';
 import { scaledEnemyStats } from '../systems/EnemyScaling';
-import { DESIGN_RADIUS, drawAuraRing, ENEMY_TEXTURE_RES, ensureEnemyTextures } from '../graphics/EnemyArt';
+import { DESIGN_RADIUS, drawAffixPip, drawAuraRing, ENEMY_TEXTURE_RES, ensureEnemyTextures } from '../graphics/EnemyArt';
+import { AFFIX_TUNING, EliteAffix, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
 
 export class Enemy {
     public readonly type: EnemyType;
@@ -31,6 +32,15 @@ export class Enemy {
     public readonly auraSpeedMult: number;
     /** Speed bonus received from a nearby War Drummer this frame (set by CombatSystem) */
     public auraBuffMult = 1;
+    /** Damage-taken multiplier from a nearby Shield Aura elite this frame (set by CombatSystem) */
+    public auraDamageMult = 1;
+    /** Elite traits (see config/eliteAffixes.ts) */
+    public readonly affixes: readonly EliteAffix[];
+    /** Frenzy affix has triggered (low HP): faster moves and strikes */
+    public frenzied = false;
+    /** Spawn context, so Splitting can create matching offspring */
+    public readonly waveNumber: number;
+    public readonly heat: number;
 
     public x: number;
     public y: number;
@@ -78,9 +88,13 @@ export class Enemy {
         waveNumber: number,
         isElite: boolean,
         isSummon = false,
-        heat = 0
+        heat = 0,
+        affixes: readonly EliteAffix[] = []
     ) {
         this.scene = scene;
+        this.affixes = isElite ? [...affixes] : [];
+        this.waveNumber = waveNumber;
+        this.heat = heat;
         this.type = type;
         this.side = side;
         this.isElite = isElite;
@@ -112,7 +126,7 @@ export class Enemy {
         this.maxHp = stats.maxHp;
         this.hp = this.maxHp;
         this.damage = stats.damage;
-        this.baseSpeed = stats.speed;
+        this.baseSpeed = stats.speed * (this.hasAffix('swift') ? AFFIX_TUNING.swiftSpeedMult : 1);
         this.goldReward = stats.goldReward;
         this.xpReward = stats.xpReward;
 
@@ -125,6 +139,9 @@ export class Enemy {
         if (this.auraRadius > 0) {
             this.auraGfx = scene.add.graphics();
             drawAuraRing(this.auraGfx, this.auraRadius);
+        } else if (this.hasAffix('shieldAura')) {
+            this.auraGfx = scene.add.graphics();
+            drawAuraRing(this.auraGfx, AFFIX_TUNING.shieldAuraRadius, ELITE_AFFIX_DEFS.shieldAura.color);
         }
         this.flashOverlay = scene.add.circle(0, 0, this.radius + 1, 0xffffff, 0);
 
@@ -135,11 +152,54 @@ export class Enemy {
             .setOrigin(0, 0.5)
             .setVisible(false);
 
-        this.container.add([...(this.auraGfx ? [this.auraGfx] : []), this.shadowImg, this.bodyImg, this.chillImg, this.flashOverlay, this.hpBg, this.hpFill]);
+        // Affix pips: a small row of paper tokens above the HP bar, one per trait
+        let affixGfx: Phaser.GameObjects.Graphics | null = null;
+        if (this.affixes.length > 0) {
+            affixGfx = scene.add.graphics();
+            const gap = 14;
+            const y = -this.radius - 19;
+            this.affixes.forEach((a, i) => {
+                drawAffixPip(affixGfx!, a, (i - (this.affixes.length - 1) / 2) * gap, y, ELITE_AFFIX_DEFS[a].color);
+            });
+        }
+
+        this.container.add([
+            ...(this.auraGfx ? [this.auraGfx] : []),
+            this.shadowImg,
+            this.bodyImg,
+            this.chillImg,
+            this.flashOverlay,
+            this.hpBg,
+            this.hpFill,
+            ...(affixGfx ? [affixGfx] : []),
+        ]);
         this.drawShape();
     }
 
     /** Horizontal facing direction (-1 = left, +1 = right), pointing inward toward Citadel. */
+    public hasAffix(a: EliteAffix): boolean {
+        return this.affixes.includes(a);
+    }
+
+    /**
+     * Called when this enemy starts a strike: returns the cooldown until the next one (Frenzy shortens it)
+     * and applies on-strike traits (Vampiric heals).
+     */
+    public beginAttack(): number {
+        if (this.hasAffix('vampiric') && this.hp < this.maxHp) {
+            this.heal(this.maxHp * AFFIX_TUNING.vampiricHealRatio);
+        }
+        return this.attackInterval * (this.frenzied ? AFFIX_TUNING.frenzyAttackIntervalMult : 1);
+    }
+
+    public heal(amount: number): number {
+        if (!this.alive || amount <= 0) return 0;
+        const before = this.hp;
+        this.hp = Math.min(this.maxHp, this.hp + amount);
+        if (!this.isBoss && this.hpFill.visible) this.hpFill.setScale(this.hp / this.maxHp, 1);
+        return this.hp - before;
+    }
+
     public getFaceDir(): -1 | 1 {
         return (-FRONTS[this.side].dir) as -1 | 1;
     }
@@ -222,12 +282,22 @@ export class Enemy {
     }
 
     public getCurrentSpeed(): number {
-        return this.baseSpeed * this.speedBonusMult * this.auraBuffMult * this.slowFactor;
+        const frenzy = this.frenzied ? AFFIX_TUNING.frenzySpeedMult : 1;
+        return this.baseSpeed * this.speedBonusMult * this.auraBuffMult * this.slowFactor * frenzy;
+    }
+
+    /** Final damage after Shield Aura protection (what takeDamage will actually remove). */
+    public mitigate(amount: number): number {
+        return this.auraDamageMult < 1 ? Math.max(1, Math.round(amount * this.auraDamageMult)) : amount;
     }
 
     public takeDamage(amount: number): boolean {
         if (!this.alive) return false;
-        this.hp -= amount;
+        this.hp -= this.mitigate(amount);
+        if (!this.frenzied && this.hasAffix('frenzy') && this.hp > 0 && this.hp <= this.maxHp * AFFIX_TUNING.frenzyHpRatio) {
+            this.frenzied = true;
+            this.bodyImg.setTint(0xffb09c);
+        }
 
         // Restart the hit feedback instead of stacking tweens: with fast attacks, overlapping yoyo tweens
         // each start from a mid-squash scale and can leave the enemy permanently stretched.

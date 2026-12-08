@@ -1567,3 +1567,16 @@ html, body {
 .bb-skill-btn:active {
     transform: translateY(2px);
 }
+
+/* Main menu: the Play row stays pinned to the bottom of the card while the rest scrolls */
+.bb-menu-card .bb-menu-footer {
+    position: sticky;
+    bottom: -18px;
+    z-index: 2;
+    margin: 0 -24px -18px;
+    padding: 10px 24px 14px;
+    background: var(--paper-card);
+    border-top: 1.5px solid var(--paper-grid);
+    box-shadow: 0 -8px 14px -10px rgba(45, 52, 54, 0.25);
+    border-radius: 0 0 inherit inherit;
+}

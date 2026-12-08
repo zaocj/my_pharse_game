@@ -10,6 +10,7 @@ export class TextureFactory {
         this.makeTriangle(scene, 'shard-tri', 12, 12, 0xffffff);
         this.makeCircle(scene, 'soft-dot', 10, 0xffffff);
         this.makeStrikeArc(scene, 'strike-arc');
+        this.makeHealPlus(scene, 'heal-plus');
 
         // Pickup textures with crisp paper-cut styling
         this.makeGoldCoin(scene, 'pickup-gold');
@@ -46,6 +47,16 @@ export class TextureFactory {
             g.strokePath();
         }
         g.generateTexture(key, c * 2, c * 2);
+        g.destroy();
+    }
+
+    /** Mender heal mote: a rounded white plus, drawn at 2x and shown at 0.5 scale. */
+    private static makeHealPlus(scene: Phaser.Scene, key: string): void {
+        const g = scene.add.graphics();
+        g.fillStyle(0xffffff, 1);
+        g.fillRoundedRect(8, 0, 8, 24, 3);
+        g.fillRoundedRect(0, 8, 24, 8, 3);
+        g.generateTexture(key, 24, 24);
         g.destroy();
     }
 

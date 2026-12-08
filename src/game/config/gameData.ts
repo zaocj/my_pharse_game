@@ -13,6 +13,9 @@ export type EnemyType =
     | 'sapper'
     | 'drummer'
     | 'infiltrator'
+    | 'bomber'
+    | 'mender'
+    | 'crane'
     | 'colossus'
     | 'mothership'
     | 'siegeTower';
@@ -171,6 +174,14 @@ export interface EnemyConfig {
     auraSpeedMult?: number;
     /** Infiltrator: slips past walls, towers can't target it (splash still hits), goes for towers behind the walls */
     stealth?: boolean;
+    /** Powder Keg: its first strike is a one-off blast, then it is gone (no reward). Shot down, it bursts on nearby foes. */
+    selfDestruct?: boolean;
+    /** Mender: every `healInterval` s heals allies within `healRadius` by `healRatio` of their max HP */
+    healRadius?: number;
+    healInterval?: number;
+    healRatio?: number;
+    /** Paper Crane (flying): hunts the nearest built tower instead of the Citadel */
+    huntsTowers?: boolean;
 }
 
 export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
@@ -308,6 +319,55 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
         turretDamageMult: 1.5,
         stealth: true,
     },
+    bomber: {
+        type: 'bomber',
+        nameKey: 'enemy.bomber.name',
+        maxHp: 40,
+        speed: 112,
+        damage: 30,
+        attackInterval: 1.0,
+        attackRange: 24,
+        radius: 13,
+        goldReward: 10,
+        xpReward: 11,
+        wallDamageMult: 2.4,
+        color: PALETTE.enemyHeavy,
+        selfDestruct: true,
+    },
+    mender: {
+        type: 'mender',
+        nameKey: 'enemy.mender.name',
+        maxHp: 72,
+        speed: 60,
+        damage: 8,
+        attackInterval: 1.3,
+        attackRange: 26,
+        radius: 13,
+        goldReward: 15,
+        xpReward: 17,
+        wallDamageMult: 0.5,
+        color: PALETTE.heroSage,
+        healRadius: 125,
+        healInterval: 2.6,
+        healRatio: 0.07,
+    },
+    crane: {
+        type: 'crane',
+        nameKey: 'enemy.crane.name',
+        maxHp: 40,
+        speed: 112,
+        damage: 10,
+        attackInterval: 0.9,
+        attackRange: 26,
+        radius: 14,
+        goldReward: 11,
+        xpReward: 12,
+        wallDamageMult: 0,
+        color: PALETTE.enemySpear,
+        isFlying: true,
+        turretDamageMult: 1.4,
+        huntsTowers: true,
+    },
     colossus: {
         type: 'colossus',
         nameKey: 'enemy.colossus.name',
@@ -367,6 +427,9 @@ export const DISCOVERY_ENEMY_TIPS: Partial<Record<EnemyType, TranslationKey>> = 
     sapper: 'enemy.sapper.tip',
     drummer: 'enemy.drummer.tip',
     infiltrator: 'enemy.infiltrator.tip',
+    bomber: 'enemy.bomber.tip',
+    mender: 'enemy.mender.tip',
+    crane: 'enemy.crane.tip',
     colossus: 'enemy.colossus.tip',
     mothership: 'enemy.mothership.tip',
     siegeTower: 'enemy.siegeTower.tip',

@@ -37,6 +37,9 @@ export const DESIGN_RADIUS: Record<EnemyType, number> = {
     sapper: 17,
     drummer: 18,
     infiltrator: 17,
+    bomber: 17,
+    mender: 17,
+    crane: 18,
     colossus: 40,
     mothership: 44,
     siegeTower: 46,
@@ -277,6 +280,132 @@ function infiltrator(g: G, sh: G): void {
     stroke(g, hx + 2, 2, hx + 15, -6, 3, C.stone[0]);
 }
 
+/** Powder Keg: a wooden barrel on the run, iron hoops, lit fuse with a spark. */
+function bomber(g: G, sh: G): void {
+    const r = 17;
+    groundShadow(sh, 2, r + 6, r * 1.15);
+    slabRect(g, -r, -r * 0.85, 2 * r, r * 1.8, 8, C.wood);
+    // staves
+    for (const x of [-r * 0.45, 0, r * 0.45]) stroke(g, x, -r * 0.7, x, r * 0.75, 1.2, C.wood[2], 0.55);
+    // iron hoops
+    rrect(g, -r - 1, -r * 0.5, 2 * r + 2, 4.5, 2, C.slate[1]);
+    rrect(g, -r - 1, r * 0.4, 2 * r + 2, 4.5, 2, C.slate[1]);
+    // skull-ish warning stamp
+    circle(g, -2, r * 0.0 - 1, 5.5, C.paper[1]);
+    stroke(g, -5, -4, 1, 2, 1.6, C.coral[2]);
+    stroke(g, 1, -4, -5, 2, 1.6, C.coral[2]);
+    eyes(g, 8, -r * 0.18, 1, 6.5, 2.6, true);
+    // fuse + spark
+    strokePath(g, PaperPath.at(2, -r * 0.85).quad(4, -r - 8, 12, -r - 9), 2.4, C.slate[0]);
+    poly(
+        g,
+        [
+            [12, -r - 18],
+            [15, -r - 11],
+            [22, -r - 9],
+            [15, -r - 6],
+            [12, -r + 1],
+            [9, -r - 6],
+            [2, -r - 9],
+            [9, -r - 11],
+        ],
+        C.gold[1]
+    );
+    circle(g, 12, -r - 9, 3, C.coral[1]);
+}
+
+/** Talisman Mender: sage-robed figure with a paper hat, holding a talisman strip forward. */
+function mender(g: G, sh: G): void {
+    const r = 17;
+    groundShadow(sh, 2, r + 6, r * 1.1);
+    slabCircle(g, 0, 0, r, C.sage);
+    // folded paper hat
+    poly(
+        g,
+        [
+            [-r * 0.95, -r * 0.45],
+            [r * 0.2, -r * 1.55],
+            [r * 0.95, -r * 0.45],
+        ],
+        C.paper[2]
+    );
+    poly(
+        g,
+        [
+            [-r * 0.95, -r * 0.45],
+            [r * 0.2, -r * 1.55],
+            [r * 0.05, -r * 0.45],
+        ],
+        C.paper[0]
+    );
+    eyes(g, 3, -1, 1, 7, 2.7);
+    // talisman strip with red marks, held out front
+    rrect(g, r - 3, -r * 0.75, 9, r * 1.5, 1.5, C.paper[2]);
+    rrect(g, r - 4, -r * 0.8, 9, r * 1.5, 1.5, C.paper[0]);
+    stroke(g, r + 0.5, -r * 0.55, r + 0.5, r * 0.45, 1.6, C.coral[1]);
+    stroke(g, r - 2, -r * 0.2, r + 3, -r * 0.2, 1.6, C.coral[1]);
+    stroke(g, r - 2, r * 0.15, r + 3, r * 0.15, 1.6, C.coral[1]);
+    // green cross on the robe
+    rrect(g, -r * 0.55, r * 0.25, 9, 3, 1, C.paper[0]);
+    rrect(g, -r * 0.55 + 3, r * 0.25 - 3, 3, 9, 1, C.paper[0]);
+}
+
+/** Paper Crane: white origami bird flying right, coral crest; an ink under-layer keeps it readable on paper ground. */
+function crane(g: G, sh: G): void {
+    const r = 18;
+    groundShadow(sh, -2, 26 + 10, r * 0.95, r * 0.24, 0.11);
+    type Pts = Array<[number, number]>;
+    const farWing: Pts = [
+        [-4, -2],
+        [-r * 0.6, -r * 1.45],
+        [r * 0.35, -3],
+    ];
+    const body: Pts = [
+        [-r * 1.25, -r * 0.55],
+        [-r * 0.2, r * 0.45],
+        [r * 0.55, r * 0.05],
+        [-r * 0.1, -r * 0.2],
+    ];
+    const belly: Pts = [
+        [-r * 0.1, -r * 0.2],
+        [-r * 0.2, r * 0.45],
+        [r * 0.55, r * 0.05],
+    ];
+    const neck: Pts = [
+        [r * 0.3, 0],
+        [r * 1.05, -r * 0.95],
+        [r * 0.55, 0.05 * r],
+    ];
+    const beak: Pts = [
+        [r * 1.05, -r * 0.95],
+        [r * 1.5, -r * 0.7],
+        [r * 0.95, -r * 0.7],
+    ];
+    const nearWing: Pts = [
+        [-r * 0.35, -r * 0.05],
+        [r * 0.25, -r * 1.55],
+        [r * 0.4, -r * 0.05],
+    ];
+    // ink under-layer (paper-cut depth), slightly down-right of every piece
+    for (const pts of [farWing, body, neck, beak, nearWing]) {
+        poly(
+            g,
+            pts.map(([x, y]) => [x + 1.2, y + 2.6] as const),
+            C.slate[1],
+            0.85
+        );
+    }
+    poly(g, farWing, C.coral[0]);
+    poly(g, body, C.stone[1]);
+    poly(g, belly, C.paper[0]);
+    poly(g, neck, C.paper[1]);
+    poly(g, beak, C.gold[1]);
+    poly(g, nearWing, C.paper[0]);
+    stroke(g, -r * 0.35, -r * 0.05, r * 0.25, -r * 1.55, 1.2, C.stone[2], 0.9);
+    circle(g, r * 0.98, -r * 1.02, 3, C.coral[1]);
+    circle(g, r * 0.93, -r * 0.82, 1.9, INK);
+}
+
 function drummer(g: G, sh: G, auraR: number): void {
     const r = 18;
     if (auraR > 0) {
@@ -493,6 +622,15 @@ export function drawEnemyArt(g: G, sh: G, type: EnemyType, o: EnemyArtOptions): 
             break;
         case 'infiltrator':
             infiltrator(g, sh);
+            break;
+        case 'bomber':
+            bomber(g, sh);
+            break;
+        case 'mender':
+            mender(g, sh);
+            break;
+        case 'crane':
+            crane(g, sh);
             break;
         case 'colossus':
             colossus(g, sh, o.enraged);

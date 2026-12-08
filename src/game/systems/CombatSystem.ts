@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FeedbackFx } from './FeedbackFx';
+import { shakeCamera } from './ScreenShake';
 import { distanceToSegment, leadAimPoint } from './Aiming';
 import { WEAPON_STATS } from '../config/heroes';
 import { FRONTS, PALETTE, Side } from '../config/constants';
@@ -1130,6 +1131,25 @@ export class CombatSystem {
             e.auraDamageMult = mult;
         }
 
+        // Talisman Menders: periodic heal pulse on allies in reach (Bosses get a smaller share)
+        for (const m of this.enemies) {
+            if (!m.alive || m.healRadius <= 0) continue;
+            m.healTimer -= dt;
+            if (m.healTimer > 0) continue;
+            m.healTimer = m.healInterval;
+            let healedAny = false;
+            for (const o of this.enemies) {
+                if (!o.alive || o.hp >= o.maxHp) continue;
+                if (Phaser.Math.Distance.Between(m.x, m.y, o.x, o.y) > m.healRadius) continue;
+                const share = o.isBoss ? m.healRatio * 0.25 : o === m ? m.healRatio * 0.5 : m.healRatio;
+                if (o.heal(o.maxHp * share) > 0) {
+                    healedAny = true;
+                    this.spawnHealMote(o.x, o.y - o.radius);
+                }
+            }
+            if (healedAny) this.playHealPulse(m.x, m.y, m.healRadius);
+        }
+
         // Built towers per front, for Sappers
         const towersBySide: Record<Side, TurretSlot[]> = { left: [], right: [] };
         for (const t of turrets) {
@@ -1147,6 +1167,32 @@ export class CombatSystem {
             }
 
             // 0. Flying enemies (Paper Kite): bypass walls, gate, barricades & hero aggro; fly straight to Citadel with 18px sine sway
+            if (e.isFlying && e.huntsTowers) {
+                let prey: TurretSlot | null = null;
+                let best = Infinity;
+                for (const t of turrets) {
+                    if (!t.turretType) continue;
+                    const d = Phaser.Math.Distance.Between(e.x, e.y, t.x, t.y);
+                    if (d < best) {
+                        best = d;
+                        prey = t;
+                    }
+                }
+                if (prey) {
+                    if (best > e.radius + 20) {
+                        e.moveToward(prey.x, prey.y - 6, dt);
+                    } else if (e.attackCooldown <= 0) {
+                        e.attackCooldown = e.beginAttack();
+                        this.playStrike(e, prey.x, prey.y);
+                        prey.takeDamage(e.damage * e.turretDamageMult);
+                        this.spawnShards(prey.x, prey.y, PALETTE.slateMid, 2);
+                        this.sound.play('wallHit');
+                    }
+                    continue;
+                }
+                // no towers standing: falls through to the Citadel run below
+            }
+
             if (e.isFlying) {
                 const distCore = Phaser.Math.Distance.Between(e.x, e.y, citadel.x, citadel.y);
                 if (distCore <= citadel.radius + e.radius + 8) {
@@ -1314,6 +1360,15 @@ export class CombatSystem {
      * where the blow lands. Pure feedback, no gameplay effect.
      */
     private playStrike(e: Enemy, tx: number, ty: number): void {
+        if (e.selfDestruct) {
+            // Powder Keg: the strike IS the blast (damage is applied by the caller right after), then it's gone
+            const ang = Math.atan2(ty - e.y, tx - e.x);
+            this.playMortarBlastVfx(e.x + Math.cos(ang) * e.radius, e.y + Math.sin(ang) * e.radius, 62);
+            this.sound.play('mortarHit');
+            shakeCamera(this.scene, 80, 0.0016);
+            e.expend();
+            return;
+        }
         e.playAttack(tx, ty);
         if (e.type === 'spear') return;
         const ang = Math.atan2(ty - e.y, tx - e.x);
@@ -1333,6 +1388,32 @@ export class CombatSystem {
             duration: 200,
             ease: 'Quad.easeOut',
             onComplete: () => mark.destroy(),
+        });
+    }
+
+    /** Mender pulse: a soft sage ring growing to the heal reach. */
+    private playHealPulse(x: number, y: number, radius: number): void {
+        const ring = this.scene.add.circle(x, y, 12, PALETTE.heroSage, 0.08).setStrokeStyle(2, PALETTE.heroSage, 0.6).setDepth(34);
+        this.scene.tweens.add({
+            targets: ring,
+            scale: radius / 12,
+            alpha: 0,
+            duration: 420,
+            ease: 'Cubic.easeOut',
+            onComplete: () => ring.destroy(),
+        });
+    }
+
+    /** Small rising "+" over a healed enemy. */
+    private spawnHealMote(x: number, y: number): void {
+        const mote = this.scene.add.image(x, y, 'heal-plus').setTint(PALETTE.heroSage).setDepth(44).setScale(0.5);
+        this.scene.tweens.add({
+            targets: mote,
+            y: y - 16,
+            alpha: 0,
+            duration: 520,
+            ease: 'Quad.easeOut',
+            onComplete: () => mote.destroy(),
         });
     }
 
@@ -1492,8 +1573,18 @@ export class CombatSystem {
         const offspring: Enemy[] = [];
         for (let i = this.enemies.length - 1; i >= 0; i--) {
             const e = this.enemies[i];
+            if (!e.alive && e.noReward) {
+                // Spent Powder Keg: the blast was its whole life, nothing drops
+                e.destroy();
+                this.enemies.splice(i, 1);
+                continue;
+            }
             if (!e.alive) {
                 runState.kills += 1;
+                if (e.selfDestruct) {
+                    // Shot-down Powder Keg bursts among its own ranks
+                    this.detonateSplash(e.x, e.y, 72, Math.round(e.damage * 1.6), PALETTE.mortarClay, 1, 0, false, true, runState, 1, DAMAGE_NUMBER_COLORS.shatter);
+                }
                 const hero = this.heroRef;
                 if (runState.hasBattleTrance && hero && !hero.isDead && Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) < 170) {
                     runState.addTranceStack();

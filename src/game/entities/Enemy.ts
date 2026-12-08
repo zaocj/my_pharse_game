@@ -34,6 +34,17 @@ export class Enemy {
     public readonly auraSpeedMult: number;
     /** Speed bonus received from a nearby War Drummer this frame (set by CombatSystem) */
     public auraBuffMult = 1;
+    /** Powder Keg: blows up on its first strike */
+    public readonly selfDestruct: boolean;
+    /** Set when the unit removed itself (Powder Keg blast): no kill credit, no drops */
+    public noReward = false;
+    /** Mender: heal pulse reach / period / share of max HP, and time to the next pulse */
+    public readonly healRadius: number;
+    public readonly healInterval: number;
+    public readonly healRatio: number;
+    public healTimer = 0;
+    /** Paper Crane: flies to the nearest built tower */
+    public readonly huntsTowers: boolean;
     /** Damage-taken multiplier from a nearby Shield Aura elite this frame (set by CombatSystem) */
     public auraDamageMult = 1;
     /** Elite traits (see config/eliteAffixes.ts) */
@@ -127,6 +138,12 @@ export class Enemy {
         this.turretDamageMult = cfg.turretDamageMult ?? 1;
         this.auraRadius = cfg.auraRadius ?? 0;
         this.auraSpeedMult = cfg.auraSpeedMult ?? 1;
+        this.selfDestruct = Boolean(cfg.selfDestruct);
+        this.healRadius = cfg.healRadius ?? 0;
+        this.healInterval = cfg.healInterval ?? 0;
+        this.healRatio = cfg.healRatio ?? 0;
+        this.healTimer = this.healInterval * 0.6;
+        this.huntsTowers = Boolean(cfg.huntsTowers);
         this.radius = stats.radius;
         this.color = cfg.color;
         this.wallDamageMult = cfg.wallDamageMult;
@@ -148,6 +165,9 @@ export class Enemy {
         if (this.auraRadius > 0) {
             this.auraGfx = scene.add.graphics();
             drawAuraRing(this.auraGfx, this.auraRadius);
+        } else if (this.healRadius > 0) {
+            this.auraGfx = scene.add.graphics();
+            drawAuraRing(this.auraGfx, this.healRadius, PALETTE.heroSage);
         } else if (this.hasAffix('shieldAura')) {
             this.auraGfx = scene.add.graphics();
             drawAuraRing(this.auraGfx, AFFIX_TUNING.shieldAuraRadius, ELITE_AFFIX_DEFS.shieldAura.color);
@@ -230,6 +250,13 @@ export class Enemy {
         }
         const q = (p - 0.3) / 0.7;
         return 1 - q * q * (3 - 2 * q);
+    }
+
+    /** Powder Keg blast: the unit is spent, leaves no drops and gives no kill credit. */
+    public expend(): void {
+        this.noReward = true;
+        this.hp = 0;
+        this.alive = false;
     }
 
     public heal(amount: number): number {

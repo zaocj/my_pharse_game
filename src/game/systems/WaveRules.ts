@@ -71,6 +71,15 @@ export function kiteFlockSize(wave: number): number {
     return 3 + Math.floor(wave / 6);
 }
 
+/** From wave 11, half of the air flocks are Paper Cranes (tower hunters) instead of Kites, in smaller groups. */
+export function craneFlockChance(wave: number): number {
+    return wave >= 11 ? 0.5 : 0;
+}
+
+export function craneFlockSize(wave: number): number {
+    return 2 + Math.floor(wave / 8);
+}
+
 export function baseSpawnInterval(wave: number): number {
     return Math.max(0.38, 1.05 - wave * 0.055) * BALANCE.twoSidedSpawnDelayMult;
 }
@@ -87,27 +96,30 @@ export function regularTypeWeights(wave: number): [EnemyType, number][] {
     if (wave === 1) return [['infantry', 0.72], ['scout', 0.28]];
     if (wave === 2) return [['infantry', 0.45], ['scout', 0.31], ['spear', 0.24]];
     if (wave < 6) return [['infantry', 0.36], ['scout', 0.26], ['spear', 0.2], ['siege', 0.18]];
-    if (wave >= 9) {
-        // Wave 9+: Sappers (tower breakers) and War Drummers (speed aura) join the mix
-        const late = 0.25 + 0.17 + 0.15 + 0.12 + 0.13 + 0.1 + 0.08;
-        return [
-            ['infantry', 0.25 / late],
-            ['scout', 0.17 / late],
-            ['spear', 0.15 / late],
-            ['siege', 0.12 / late],
-            ['shield', 0.13 / late],
-            ['sapper', 0.1 / late],
-            ['drummer', 0.08 / late],
-        ];
-    }
-    const total = 0.28 + 0.2 + 0.17 + 0.13 + 0.14;
-    return [
-        ['infantry', 0.28 / total],
-        ['scout', 0.2 / total],
-        ['spear', 0.17 / total],
-        ['siege', 0.13 / total],
-        ['shield', 0.14 / total],
-    ];
+    const raw: [EnemyType, number][] =
+        wave >= 9
+            ? // Wave 9+: Sappers (tower breakers) and War Drummers (speed aura) join the mix
+              [
+                  ['infantry', 0.25],
+                  ['scout', 0.17],
+                  ['spear', 0.15],
+                  ['siege', 0.12],
+                  ['shield', 0.13],
+                  ['sapper', 0.1],
+                  ['drummer', 0.08],
+              ]
+            : [
+                  ['infantry', 0.28],
+                  ['scout', 0.2],
+                  ['spear', 0.17],
+                  ['siege', 0.13],
+                  ['shield', 0.14],
+              ];
+    // Wave 7+: Powder Kegs (wall breakers); wave 8+: Talisman Menders (healers)
+    if (wave >= 7) raw.push(['bomber', 0.08]);
+    if (wave >= 8) raw.push(['mender', 0.07]);
+    const total = raw.reduce((s, [, p]) => s + p, 0);
+    return raw.map(([type, p]) => [type, p / total]);
 }
 
 export function rollRegularType(wave: number, rng: Rng): EnemyType {
@@ -217,14 +229,16 @@ export function buildWaveQueue(
 
     // Paper Kite flock
     if (rng() < kiteFlockChance(wave)) {
-        const flockSize = kiteFlockSize(wave);
+        const cranes = craneFlockChance(wave) > 0 && rng() < craneFlockChance(wave);
+        const flockType: EnemyType = cranes ? 'crane' : 'kite';
+        const flockSize = cranes ? craneFlockSize(wave) : kiteFlockSize(wave);
         const flockSide: Side =
             pattern === 'left' ? 'left' : pattern === 'right' ? 'right' : leftRatio >= 0.5 ? 'left' : 'right';
         const insertAt = Math.floor(list.length * 0.55);
         const kiteEntries: SpawnEntry[] = [];
         for (let k = 0; k < flockSize; k++) {
             const side = pattern === 'pincer' ? (k % 2 === 0 ? 'left' : 'right') : flockSide;
-            kiteEntries.push({ type: 'kite', side, isElite: false, delay: k === 0 ? baseInterval * 0.8 : 0.25 });
+            kiteEntries.push({ type: flockType, side, isElite: false, delay: k === 0 ? baseInterval * 0.8 : 0.25 });
         }
         list.splice(insertAt, 0, ...kiteEntries);
     }

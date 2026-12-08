@@ -222,7 +222,7 @@ export const zh: Record<TranslationKey, string> = {
     'card.skyward_volley.title': '对空箭雨',
     'card.skyward_volley.desc': '弓箭塔和英雄对飞行单位的伤害 +50%。',
     'card.shrapnel_shells.title': '破片弹',
-    'card.shrapnel_shells.desc': '迫击炮塔溅射半径 +20%，伤害 +15%。',
+    'card.shrapnel_shells.desc': '迫击炮塔溅射半径 +12%，伤害 +12%。',
     'card.armor_piercer.title': '破甲箭',
     'card.armor_piercer.desc': '英雄的箭矢无视盾卫 50% 的正面伤害减免。',
     'card.royal_arsenal.title': '王室军械库',

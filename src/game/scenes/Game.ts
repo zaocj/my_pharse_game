@@ -1173,8 +1173,8 @@ export class Game extends Scene {
                 this.runState.airDamageMult += 0.5;
                 break;
             case 'shrapnel_shells':
-                this.runState.mortarSplashMult *= 1.2;
-                this.runState.mortarDamageMult *= 1.15;
+                this.runState.mortarSplashMult *= 1.12;
+                this.runState.mortarDamageMult *= 1.12;
                 break;
             case 'armor_piercer':
                 this.runState.heroShieldIgnore = Math.min(1, this.runState.heroShieldIgnore + 0.5);

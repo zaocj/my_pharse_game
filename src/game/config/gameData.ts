@@ -80,9 +80,10 @@ export const TURRET_CONFIGS: Record<TurretType, TurretConfig> = {
         buildCost: 70,
         accentColor: PALETTE.mortarClay,
         levels: [
-            { damage: 58, range: 350, fireInterval: 2.05, upgradeCost: 80, splashRadius: 86 },
-            { damage: 90, range: 400, fireInterval: 1.75, upgradeCost: 115, splashRadius: 102 },
-            { damage: 132, range: 445, fireInterval: 1.48, upgradeCost: 0, splashRadius: 120 },
+            // Nerfed after play logs: enemies bunch up at the walls, so each shell landed on ~3.3 enemies (2x Archer value per gold)
+            { damage: 46, range: 320, fireInterval: 2.05, upgradeCost: 80, splashRadius: 74 },
+            { damage: 72, range: 360, fireInterval: 1.75, upgradeCost: 115, splashRadius: 88 },
+            { damage: 110, range: 400, fireInterval: 1.48, upgradeCost: 0, splashRadius: 104 },
         ],
     },
 };

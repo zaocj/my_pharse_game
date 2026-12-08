@@ -220,7 +220,7 @@ export const en = {
     'card.skyward_volley.title': 'Skyward Volley',
     'card.skyward_volley.desc': 'Archer Towers and Hero deal +50% damage to flying enemies.',
     'card.shrapnel_shells.title': 'Shrapnel Shells',
-    'card.shrapnel_shells.desc': 'Mortar Tower splash radius +20% and damage +15%.',
+    'card.shrapnel_shells.desc': 'Mortar Tower splash radius +12% and damage +12%.',
     'card.armor_piercer.title': 'Armor Piercer',
     'card.armor_piercer.desc': 'Hero arrows ignore 50% of Shieldbearer frontal damage reduction.',
     'card.royal_arsenal.title': 'Royal Arsenal',

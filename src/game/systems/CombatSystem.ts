@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { rollKillGold } from './EnemyScaling';
 import { FeedbackFx } from './FeedbackFx';
+import { BlastFx, FireField } from './BlastFx';
 import { shakeCamera } from './ScreenShake';
 import { distanceToSegment, leadAimPoint } from './Aiming';
 import { LAST_STAND, WEAPON_STATS } from '../config/heroes';
@@ -41,7 +42,7 @@ interface ScorchZone {
     remaining: number;
     duration: number;
     tickAccum: number;
-    gfx: Phaser.GameObjects.Graphics;
+    field: FireField;
 }
 
 interface ClusterBomb {
@@ -84,6 +85,7 @@ export class CombatSystem {
      *  the texture of a shared emitter would reshape shards that are already flying. */
     private shardEmitters: Phaser.GameObjects.Particles.ParticleEmitter[];
     private fx: FeedbackFx;
+    private blast: BlastFx;
 
     public enemies: Enemy[] = [];
     public projectiles: Projectile[] = [];
@@ -112,6 +114,7 @@ export class CombatSystem {
         this.scene = scene;
         this.trailGfx = scene.add.graphics().setDepth(36);
         this.fx = new FeedbackFx(scene);
+        this.blast = new BlastFx(scene);
         this.shardEmitters = ['shard-square', 'shard-tri'].map((texture) =>
             scene.add
                 .particles(0, 0, texture, {
@@ -156,6 +159,10 @@ export class CombatSystem {
         this.updateClusterBombs(dt, runState);
         this.updateScorchZones(dt, runState);
         this.updateEnemies(dt, hero, citadel, walls, turrets, barricades, callbacks);
+        if (this.blast.hasBurning()) {
+            for (const e of this.enemies) this.blast.trackBurning(e, e.x, e.y, e.alive);
+        }
+        this.blast.update(dt);
         this.updatePickups(dt, hero, runState, callbacks);
         this.cleanupDeadEntities(runState, callbacks);
         this.drawTrails();
@@ -965,13 +972,7 @@ export class CombatSystem {
     }
 
     private spawnScorchZone(x: number, y: number, radius: number, dps: number, duration: number): void {
-        const gfx = this.scene.add.graphics().setDepth(11);
-        gfx.fillStyle(PALETTE.mortarClay, 0.16);
-        gfx.fillCircle(x, y, radius);
-        gfx.fillStyle(PALETTE.enemyHeavy, 0.14);
-        gfx.fillCircle(x, y, radius * 0.62);
-        gfx.lineStyle(2, PALETTE.mortarClay, 0.48);
-        gfx.strokeCircle(x, y, radius);
+        const field = this.blast.addFireField(x, y, radius, duration);
 
         this.scorchZones.push({
             x,
@@ -981,7 +982,7 @@ export class CombatSystem {
             remaining: duration,
             duration,
             tickAccum: 0.15,
-            gfx,
+            field,
         });
     }
 
@@ -992,23 +993,20 @@ export class CombatSystem {
             z.remaining -= dt;
             z.tickAccum += dt;
 
-            if (z.remaining < 0.6) {
-                z.gfx.setAlpha(Math.max(0, z.remaining / 0.6));
-            }
-
             if (z.tickAccum >= tickInterval) {
                 z.tickAccum -= tickInterval;
                 const tickDmg = Math.max(1, Math.round(z.dps * tickInterval));
                 for (const e of this.enemies) {
                     if (!e.alive || e.isFlying) continue;
                     if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.radius) {
+                        this.blast.setBurning(e, e.x, e.y, e.radius);
                         this.applyDamageToEnemy(e, tickDmg, runState, 'mortar');
                     }
                 }
             }
 
             if (z.remaining <= 0) {
-                z.gfx.destroy();
+                this.blast.removeFireField(z.field);
                 this.scorchZones.splice(i, 1);
             }
         }
@@ -1140,17 +1138,8 @@ export class CombatSystem {
 
     /** Multi-layered Morandi paper-cut artillery explosion (no neon/glow/flashing). */
     private playMortarBlastVfx(x: number, y: number, radius: number): void {
-        // 1. Subtle paper scorch mark on the ground
-        const scorch = this.scene.add
-            .circle(x, y, Math.min(28, radius * 0.3), PALETTE.slateDark, 0.13)
-            .setDepth(11);
-        this.scene.tweens.add({
-            targets: scorch,
-            alpha: 0,
-            duration: 1200,
-            ease: 'Quad.easeIn',
-            onComplete: () => scorch.destroy(),
-        });
+        // 1. Torn-paper crater, folding paper petals and smoke puffs (BlastFx)
+        this.blast.mortarBlast(x, y, radius);
 
         // 2. Warm clay core burst expanding cleanly
         const core = this.scene.add.circle(x, y, 12, PALETTE.mortarClay, 0.52).setDepth(39);
@@ -1858,7 +1847,7 @@ export class CombatSystem {
         for (const e of this.enemies) e.destroy();
         for (const p of this.projectiles) p.destroy();
         for (const pk of this.pickups) pk.destroy();
-        for (const z of this.scorchZones) z.gfx.destroy();
+        this.blast.destroyAll();
         for (const b of this.clusterBombs) b.shape.destroy();
         this.enemies = [];
         this.projectiles = [];

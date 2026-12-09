@@ -13,7 +13,11 @@ This document defines the modular architecture, responsibilities, and engineerin
 - **Scene Lifecycle**: Reset all mutable scene state in `init()` (never only in `constructor()`). Unsubscribe all DOM, keyboard, and event listeners in `this.events.once('shutdown', ...)` so restarts finish in < 1 second with zero memory leaks.
 - **Framerate Independence**: All movement, cooldowns, timers, and projectile steps must derive from `dt = Math.min(delta, 50) / 1000` inside `update(time, delta)`.
 
-## 2. Visual & Platform Standards
+## 2. Theme, Visual & Platform Standards
+- **Theme & Backstory (Midnight Desk Origami / 午夜书桌折纸大作战)**:
+  - **Everything is origami / folded craft cardstock** — the hero, turrets, walls, Citadel, pickups, and every enemy.
+  - **Core premise**: A kid built a miniature Morandi cardstock castle at the center of a craft cutting mat (the map's grid/tiles) and lined both sides with a red origami army folded for fun (paper darts, paper kites, paper cranes, siege rams, giant paper monsters). At midnight, the desk comes alive — the sage-green origami heroes must build paper turrets, refold weapons at the Forge, and defend the central paper bastion until dawn.
+  - **Creative guideline for new content**: Keep all new enemies, heroes, towers, cards, SFX, VFX, and copy grounded in tactile paper-craft / tabletop stationery imagery (folded cardstock, translucent tracing paper, paper tears, cardboard thuds, craft tools) — playful, crisp, and handmade rather than dark fantasy or sci-fi.
 - **Palette (Morandi Paper-Cut — *Mini Motorways* style)**:
   - Canvas background: `#F5F2EB`, grid lines: `#E8E3D9` (1px, 40px spacing).
   - Architecture / Walls / Gate: `#2F3542` with `#57606F` accents.

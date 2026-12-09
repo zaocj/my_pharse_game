@@ -8,6 +8,15 @@ banked at the end of a run buys permanent talents.
 单屏 Roguelite 塔防：坚守地图中央的主堡，抵御从左右两侧来袭的敌军。在城墙上建造和升级炮塔、修理城防，
 并操控英雄从城门出击、拾取掉落。每次升级三选一构筑卡组，每局结束的库存金币可购买永久天赋。
 
+## Theme & Setting（世界观与美术主题）
+
+**Midnight Desk Origami（午夜书桌折纸大作战）** — Everything in the game is folded craft paper: the hero, the towers, the walls, the Citadel, and every enemy.
+
+- On a kid's craft cutting mat (the battlefield grid), a miniature Morandi cardstock fortress sits in the center, flanked on both sides by a sprawling red origami army folded for fun—paper darts, paper kites, paper cranes, siege rams, and giant paper colossi.
+- When the clock strikes midnight, the whole desk comes alive. The sage-green origami defenders must fold turrets on the fly, refold weapons at the Forge, and hold the central paper bastion until dawn.
+
+**中文设定**：小学生在手工切割垫（地图上的网格线）上用莫兰迪手工卡纸折了一座迷你城堡，两侧摆满了他随手折的红色折纸敌军（纸镖、纸鸢、纸鹤、攻城车、巨型折纸怪）。午夜十二点钟声一响，整张书桌活了过来——青绿折纸小人们必须现场搭炮台、换武器，守住书桌中央的纸堡直到天亮！
+
 - **Goal:** survive 15 waves (three chapters, each ending in a Boss wave). After victory you may continue in endless mode.
 - **Bosses:** Paper Colossus (wave 5), Kite Mothership (wave 10, flying), Siege Tower (wave 15, shells towers); the cycle repeats in endless.
 - **Beacon Levels:** winning unlocks difficulty tiers 1-5 (chosen on the main menu). Each adds a rule and banks more gold.

@@ -24,11 +24,11 @@ export function endlessHpMult(wave: number): number {
 /**
  * Mid-game HP ramp (jack 2026-12-09): from `midHpGrowthStartWave` HP compounds by `midHpGrowth` per wave,
  * so card stacking doesn't outpace the linear curve before endless. Frozen at the victory wave (endless has its own growth).
- * 1 up to and including the start wave; wave 15 = 1.06^7 ≈ 1.50.
+ * Elites (not Bosses) use `midHpGrowthElite`. 1 up to and including the start wave; wave 15 = 1.1^7 ≈ 1.95 (elites 1.3^7 ≈ 6.27).
  */
-export function midHpMult(wave: number): number {
+export function midHpMult(wave: number, elite = false): number {
     const steps = Math.min(wave, BALANCE.victoryWave) - BALANCE.midHpGrowthStartWave;
-    return steps > 0 ? Math.pow(BALANCE.midHpGrowth, steps) : 1;
+    return steps > 0 ? Math.pow(elite ? BALANCE.midHpGrowthElite : BALANCE.midHpGrowth, steps) : 1;
 }
 
 /** Endless mode: enemy damage compounds per extra wave too, so a fully built defense still takes hits. */
@@ -63,7 +63,7 @@ export function scaledEnemyStats(
     const summonXpMult = isSummon ? 0.5 : 1;
     const endlessHp = endlessHpMult(wave);
     const mods = heatModifiers(heat);
-    const hpMult = endlessHp * midHpMult(wave) * mods.enemyHpMult;
+    const hpMult = endlessHp * midHpMult(wave, elite) * mods.enemyHpMult;
 
     return {
         // Boss uses a dedicated HP progression formula

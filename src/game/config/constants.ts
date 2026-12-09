@@ -231,7 +231,9 @@ export const BALANCE = {
     bankGoldRate: 0.15,
     /** Mid-game HP ramp: from this wave on, enemy & Boss HP multiply by `midHpGrowth` per wave (compounding, frozen after victoryWave) */
     midHpGrowthStartWave: 8,
-    midHpGrowth: 1.06,
+    midHpGrowth: 1.1,
+    /** Elites ramp faster from the same start wave (jack 2026-12-09): wave 15 = 1.3^7 ≈ x6.27 on top of the elite x2.3 */
+    midHpGrowthElite: 1.3,
     /** Lone Bastion card at full ratio (no towers, no walls): hero damage +100%, fire rate +60% */
     loneHeroDmgBonus: 1.0,
     loneHeroRateBonus: 0.6,

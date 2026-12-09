@@ -42,6 +42,13 @@ describe('EnemyScaling', () => {
         const atVictory = BALANCE.midHpGrowth ** (BALANCE.victoryWave - s);
         expect(midHpMult(BALANCE.victoryWave)).toBeCloseTo(atVictory);
         expect(midHpMult(BALANCE.victoryWave + 5)).toBeCloseTo(atVictory);
+        // Elites ramp faster; Bosses follow the regular ramp
+        expect(midHpMult(BALANCE.victoryWave, true)).toBeCloseTo(BALANCE.midHpGrowthElite ** (BALANCE.victoryWave - s));
+        const regular = scaledEnemyStats('infantry', 12, false).maxHp;
+        expect(scaledEnemyStats('infantry', 12, true).maxHp).toBe(
+            Math.round(ENEMY_CONFIGS.infantry.maxHp * (1 + 11 * 0.22) * 2.3 * midHpMult(12, true))
+        );
+        expect(regular).toBe(Math.round(ENEMY_CONFIGS.infantry.maxHp * (1 + 11 * 0.22) * midHpMult(12)));
     });
 
     it('compounds HP only after the victory wave (endless mode)', () => {

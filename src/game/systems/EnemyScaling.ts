@@ -24,7 +24,7 @@ export function endlessHpMult(wave: number): number {
 /**
  * Mid-game HP ramp (jack 2026-12-09): from `midHpGrowthStartWave` HP compounds by `midHpGrowth` per wave,
  * so card stacking doesn't outpace the linear curve before endless. Frozen at the victory wave (endless has its own growth).
- * Elites (not Bosses) use `midHpGrowthElite`. 1 up to and including the start wave; wave 15 = 1.1^7 ≈ 1.95 (elites 1.3^7 ≈ 6.27).
+ * Elites (not Bosses) use `midHpGrowthElite`. 1 up to and including the start wave; wave 15 = 1.1^7 ≈ 1.95 (elites 1.2^7 ≈ 3.58).
  */
 export function midHpMult(wave: number, elite = false): number {
     const steps = Math.min(wave, BALANCE.victoryWave) - BALANCE.midHpGrowthStartWave;

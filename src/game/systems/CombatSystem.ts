@@ -4,7 +4,7 @@ import { FeedbackFx } from './FeedbackFx';
 import { shakeCamera } from './ScreenShake';
 import { distanceToSegment, leadAimPoint } from './Aiming';
 import { LAST_STAND, WEAPON_STATS } from '../config/heroes';
-import { FRONTS, PALETTE, Side } from '../config/constants';
+import { BALANCE, FRONTS, PALETTE, Side } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
 import { panFromX } from '../audio/SoundMath';
 import { t } from '../i18n/I18nManager';
@@ -588,7 +588,7 @@ export class CombatSystem {
                     if (!t.turretType) continue;
                     const dtT = Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y);
                     if (dtT <= 20 + p.radius) {
-                        t.takeDamage(p.damage);
+                        t.takeDamage(p.damage * BALANCE.spearTurretDamageMult);
                         this.sound.play('wallHit', panFromX(t.x));
                         p.alive = false;
                         break;
@@ -1631,16 +1631,12 @@ export class CombatSystem {
     }
 
     private findSpearTarget(e: Enemy, hero: Hero, turrets: TurretSlot[]): { x: number; y: number } | null {
+        // The Hero in range always comes first; towers only when the Hero is out of reach
+        if (!hero.isDead && Phaser.Math.Distance.Between(e.x, e.y, hero.x, hero.y) <= e.attackRange) {
+            return { x: hero.x, y: hero.y };
+        }
         let best: { x: number; y: number } | null = null;
         let bestDist = e.attackRange;
-
-        if (!hero.isDead) {
-            const dh = Phaser.Math.Distance.Between(e.x, e.y, hero.x, hero.y);
-            if (dh <= bestDist) {
-                bestDist = dh;
-                best = { x: hero.x, y: hero.y };
-            }
-        }
         for (const t of turrets) {
             if (!t.turretType) continue;
             const dt = Phaser.Math.Distance.Between(e.x, e.y, t.x, t.y);

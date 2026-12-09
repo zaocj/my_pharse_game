@@ -42,14 +42,20 @@ export function bossTypeForWave(wave: number): EnemyType {
     return BOSS_ROTATION[idx];
 }
 
+/** Head-count multiplier for a wave: ramps up over the first waves (`earlyCountMults`), then `enemyCountMult`. */
+export function countMultForWave(wave: number): number {
+    return BALANCE.earlyCountMults[wave - 1] ?? BALANCE.enemyCountMult;
+}
+
 /**
  * Regular (non-elite, non-kite, non-boss) enemies in a wave; Boss waves trim 30% to keep pacing fair.
  * Endless waves (after the victory wave) also grow the head count by `endlessCountGrowth` per extra wave.
  */
 export function regularCount(wave: number): number {
     const extra = Math.max(0, wave - BALANCE.victoryWave);
-    const raw = Math.round((6 + wave * 3) * BALANCE.enemyCountMult * Math.pow(BALANCE.endlessCountGrowth, extra));
-    return isBossWave(wave) ? Math.max(4 * BALANCE.enemyCountMult, Math.round(raw * 0.7)) : raw;
+    const mult = countMultForWave(wave);
+    const raw = Math.round((6 + wave * 3) * mult * Math.pow(BALANCE.endlessCountGrowth, extra));
+    return isBossWave(wave) ? Math.max(Math.round(4 * mult), Math.round(raw * 0.7)) : raw;
 }
 
 /**
@@ -89,8 +95,8 @@ export function craneFlockSize(wave: number): number {
 }
 
 export function baseSpawnInterval(wave: number): number {
-    // Gaps shrink with `enemyCountMult` so a doubled wave arrives in the same time (twice as dense)
-    return (Math.max(0.38, 1.05 - wave * 0.055) * BALANCE.twoSidedSpawnDelayMult) / BALANCE.enemyCountMult;
+    // Gaps shrink with the head-count multiplier so a bigger wave arrives in the same time (denser)
+    return (Math.max(0.38, 1.05 - wave * 0.055) * BALANCE.twoSidedSpawnDelayMult) / countMultForWave(wave);
 }
 
 export function elitePool(wave: number): EnemyType[] {

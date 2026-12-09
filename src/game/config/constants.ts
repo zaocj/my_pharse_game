@@ -206,6 +206,10 @@ export const BALANCE = {
     bossGoldMult: 2.5,
     /** Regular enemies per wave are multiplied by this (spawn gaps shrink by the same factor, so waves last as long) */
     enemyCountMult: 2,
+    /** Early ramp of `enemyCountMult` (jack 2026-12-09): waves 1-3 x1.4, waves 4-5 x1.7, wave 6+ full */
+    earlyCountMults: [1.4, 1.4, 1.4, 1.7, 1.7] as readonly number[],
+    /** Spear throwers deal this share of their damage to towers (they also prefer the Hero when in range) */
+    spearTurretDamageMult: 0.5,
     /** XP per regular (non-elite, non-Boss) kill, so doubled head counts don't double the card flow */
     regularXpMult: 0.5,
     /** Enemy gold drops grow +2% per wave (was 3%: late runs banked 2000-3000 unspent gold) */

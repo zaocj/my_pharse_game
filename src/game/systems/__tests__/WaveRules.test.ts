@@ -8,8 +8,7 @@ import {
     PatternHistory,
     regularCount,
     rollRegularType,
-    Rng,
-} from '../WaveRules';
+    Rng, countMultForWave } from '../WaveRules';
 
 function mulberry32(seed: number): Rng {
     return () => {
@@ -86,6 +85,17 @@ describe('WaveRules: composition', () => {
         expect(bosses).toHaveLength(1);
         expect(bosses[0].side).toBe('left');
         expect(q10.some((e) => e.side === 'left') && q10.some((e) => e.side === 'right')).toBe(true);
+    });
+
+    it('ramps the head count over the first waves, then uses the full multiplier', () => {
+        expect(countMultForWave(1)).toBe(1.4);
+        expect(countMultForWave(3)).toBe(1.4);
+        expect(countMultForWave(4)).toBe(1.7);
+        expect(countMultForWave(5)).toBe(1.7);
+        expect(countMultForWave(6)).toBe(BALANCE.enemyCountMult);
+        expect(regularCount(1)).toBe(Math.round(9 * 1.4));
+        expect(regularCount(4)).toBe(Math.round(18 * 1.7));
+        expect(regularCount(6)).toBe(24 * BALANCE.enemyCountMult);
     });
 
     it('trims regular units by 30% on Boss waves and caps elites at 6 until victory, then raises the cap every endless wave', () => {

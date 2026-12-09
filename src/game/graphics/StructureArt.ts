@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { TurretType, WeaponForm } from '../config/gameData';
 import type { HeroId } from '../config/heroes';
+import { drawOrigamiHero, drawOrigamiSentryBase, drawOrigamiSentryHead, drawOrigamiWeapon } from './OrigamiArt';
 import {
     circle,
     ellipse,
@@ -24,204 +25,18 @@ const C = TONES;
 
 // ---------------------------------------------------------------- hero
 
-/** Hero body at design radius 17, facing right: red cape, sage body, deep-green hood, eyes. */
+/** Hero body at design radius 17, facing right (v3 origami art in OrigamiArt.ts). */
 export const HERO_DESIGN_RADIUS = 17;
 
 export function drawHeroBody(g: G, hero: HeroId = 'ranger'): void {
-    if (hero === 'vanguard') {
-        drawVanguardBody(g);
-        return;
-    }
-    if (hero === 'engineer') {
-        drawEngineerBody(g);
-        return;
-    }
-    const r = HERO_DESIGN_RADIUS;
-    g.clear();
-    groundShadow(g, 2, r + 7, r * 1.15);
-    // red cape: dark underside, cloth, one light fold
-    const cape = PaperPath.at(-r * 0.75, -r * 0.55)
-        .quad(-(r + 16), r * 0.2, -(r + 12), r + 9)
-        .quad(-(r + 2), r + 4, -r * 0.55, r + 8)
-        .quad(-r * 0.2, r * 0.4, -r * 0.75, -r * 0.55);
-    fillPath(g, cape, C.cape[2], 1, 0, 4);
-    fillPath(g, cape, C.cape[1]);
-    strokePath(g, PaperPath.at(-r * 0.85, -r * 0.2).quad(-(r + 8), r * 0.4, -(r + 7), r + 3), 2.6, C.cape[0], 0.8);
-    slabCircle(g, 0, 0, r, C.sage);
-    // hood
-    fillPath(
-        g,
-        PaperPath.at(-r, -1)
-            .quad(-r * 0.6, -r * 1.5, r * 0.3, -r * 1.1)
-            .quad(r, -r * 0.6, r, -2)
-            .quad(0, -r * 0.8, -r, -1),
-        C.sage[2]
-    );
-    eyes(g, 3, 1, 1, 8, 3.3);
-    // gold cape clasp
-    circle(g, -r * 0.86, r * 0.05, 3, C.gold[1]);
-    circle(g, -r * 0.86, r * 0.05, 1.3, C.gold[2]);
-}
-
-/** Vanguard: sage body, steel helmet with red crest, round wooden shield on the back. */
-function drawVanguardBody(g: G): void {
-    const r = HERO_DESIGN_RADIUS;
-    g.clear();
-    groundShadow(g, 2, r + 7, r * 1.2);
-    // round shield slung on the back
-    circle(g, -r * 0.9, r * 0.3 + 4, 10.5, C.wood[2]);
-    circle(g, -r * 0.9, r * 0.3, 10.5, C.wood[1]);
-    circle(g, -r * 0.9, r * 0.3, 10.5 - 2.4, C.wood[0], 0.35);
-    circle(g, -r * 0.9, r * 0.3, 3.4, C.stone[2]);
-    circle(g, -r * 0.9 - 0.6, r * 0.3 - 0.6, 1.8, C.stone[0]);
-    slabCircle(g, 0, 0, r, C.sage);
-    // red crest sweeping back from the helmet
-    const crest = PaperPath.at(-1, -r * 1.02)
-        .quad(-6, -r * 1.75, -(r + 6), -r * 1.05)
-        .quad(-10, -r * 1.12, -1, -r * 1.02);
-    fillPath(g, crest, C.cape[2], 1, 0, 3);
-    fillPath(g, crest, C.cape[1]);
-    strokePath(g, PaperPath.at(-3, -r * 1.25).quad(-8, -r * 1.5, -r, -r * 1.12), 1.8, C.cape[0], 0.8);
-    // steel helmet: dark rim, face plate, light sliver, nose guard
-    const helm = PaperPath.at(-r, -2)
-        .quad(-r * 0.75, -r * 1.3, r * 0.15, -r * 1.12)
-        .quad(r, -r * 0.75, r, -3)
-        .quad(0, -r * 0.62, -r, -2);
-    fillPath(g, helm, C.slate[1], 1, 0, 2);
-    fillPath(g, helm, C.stone[1]);
-    strokePath(g, PaperPath.at(-r * 0.6, -r * 0.72).quad(-r * 0.2, -r * 1.05, r * 0.35, -r * 0.92), 2.4, C.stone[0], 0.9);
-    stroke(g, 3, -r * 0.62, 3, -1, 2.2, C.slate[0]);
-    eyes(g, 3, 2, 1, 9, 3.2);
-}
-
-/** Engineer: sage body, gold hard hat, frost goggles, tool pack with a wrench on the back. */
-function drawEngineerBody(g: G): void {
-    const r = HERO_DESIGN_RADIUS;
-    g.clear();
-    groundShadow(g, 2, r + 7, r * 1.15);
-    // tool pack + wrench on the back
-    rrect(g, -r - 6, -6 + 4, 12, 18, 3.5, C.wood[2]);
-    rrect(g, -r - 6, -6, 12, 18, 3.5, C.wood[1]);
-    rrect(g, -r - 4, -4, 8, 5, 2, C.wood[0], 0.5);
-    stroke(g, -r - 2, -r * 0.9, -r + 4, 4, 3.2, C.slate[0]);
-    circle(g, -r - 2.5, -r * 0.95, 3.6, C.slate[0]);
-    circle(g, -r - 2.5, -r * 0.95, 1.6, C.stone[1]);
-    slabCircle(g, 0, 0, r, C.sage);
-    // hard hat: brim + dome + ridge
-    const dome = PaperPath.at(-r * 0.92, -r * 0.42)
-        .quad(-r * 0.8, -r * 1.35, r * 0.1, -r * 1.25)
-        .quad(r * 0.95, -r * 1.05, r * 0.92, -r * 0.42)
-        .quad(0, -r * 0.55, -r * 0.92, -r * 0.42);
-    fillPath(g, dome, C.gold[2], 1, 0, 2.5);
-    fillPath(g, dome, C.gold[1]);
-    rrect(g, -r * 1.05, -r * 0.5, r * 2.25, 4.2, 2, C.gold[2]);
-    stroke(g, -r * 0.2, -r * 1.22, -r * 0.05, -r * 0.52, 2.4, C.gold[0], 0.9);
-    // goggles over the eyes
-    rrect(g, -6, -1.5, 20, 3, 1.5, C.slate[1]);
-    eyes(g, 4, 2, 1, 9, 3.3);
+    drawOrigamiHero(g, hero);
 }
 
 export type HeroWeapon = WeaponForm;
 
-/** A straight paper blade along +x from `x0`, with guard and grip. */
-function blade(g: G, x0: number, y: number, len: number, w: number): void {
-    rrect(g, x0 - 7, y - 2, 8, 4, 1.5, C.wood[2]);
-    rrect(g, x0 - 0.5, y - w - 2.5, 3.5, (w + 2.5) * 2, 1.4, C.gold[2]);
-    const pts = (dy: number): [number, number][] => [
-        [x0 + 3, y - w + dy],
-        [x0 + len - 5, y - w + dy],
-        [x0 + len, y + dy],
-        [x0 + len - 5, y + w + dy],
-        [x0 + 3, y + w + dy],
-    ];
-    poly(g, pts(1.6), C.stone[2]);
-    poly(g, pts(0), C.stone[1]);
-    stroke(g, x0 + 4, y - w * 0.35, x0 + len - 6, y - w * 0.35, 1.2, C.stone[0], 0.95);
-}
-
 /** Rotating weapon, pointing +x from the hero center (world px, hero radius ~16). */
 export function drawHeroWeapon(g: G, form: HeroWeapon): void {
-    g.clear();
-    if (form === 'sword') {
-        blade(g, 16, 0, 26, 2.8);
-        return;
-    }
-    if (form === 'twinblades') {
-        blade(g, 15, -7, 17, 2.3);
-        blade(g, 13, 7, 17, 2.3);
-        return;
-    }
-    if (form === 'nailgun') {
-        rrect(g, 9, -3.2 + 1.6, 18, 7, 2.2, C.slate[2]);
-        rrect(g, 9, -3.2, 18, 7, 2.2, C.slate[1]);
-        rrect(g, 11, -2.2, 12, 2, 1, C.gold[1]);
-        rrect(g, 26, -1.6, 6, 3.2, 1.2, C.stone[2]);
-        rrect(g, 12, 3, 4.5, 7, 1.5, C.wood[2]);
-        return;
-    }
-    if (form === 'scattergun') {
-        rrect(g, 8, -4.5 + 1.8, 20, 9, 2.6, C.slate[2]);
-        rrect(g, 8, -4.5, 20, 9, 2.6, C.slate[1]);
-        rrect(g, 27, -5.5, 6, 11, 2, C.stone[2]);
-        rrect(g, 27, -5.5, 6, 3, 1.4, C.stone[0], 0.8);
-        rrect(g, 11, -3.4, 10, 2, 1, C.gold[1]);
-        rrect(g, 11, 4, 5, 7, 1.5, C.wood[2]);
-        return;
-    }
-    if (form === 'rivetcannon') {
-        rrect(g, 6, -5.5 + 2, 26, 11, 3.5, C.slate[2]);
-        rrect(g, 6, -5.5, 26, 11, 3.5, C.slate[1]);
-        circle(g, 32, 0, 5.5, C.gold[2]);
-        circle(g, 32, 0, 3, C.slate[2]);
-        for (const bx of [12, 19, 26]) circle(g, bx, -2.5, 1.3, C.gold[1]);
-        rrect(g, 10, 5, 5, 7, 1.5, C.wood[2]);
-        return;
-    }
-    if (form === 'greataxe') {
-        stroke(g, 4, 1.5, 42, 1.5, 3.6, C.wood[2]);
-        stroke(g, 4, 0, 42, 0, 3.4, C.wood[1]);
-        const head = (dy: number): [number, number][] => [
-            [31, -3 + dy],
-            [37, -15 + dy],
-            [45, -13 + dy],
-            [42, 0 + dy],
-            [45, 13 + dy],
-            [37, 15 + dy],
-            [31, 3 + dy],
-        ];
-        poly(g, head(2), C.stone[2]);
-        poly(g, head(0), C.stone[1]);
-        stroke(g, 38, -12, 43.5, -11, 1.4, C.stone[0], 0.95);
-        rrect(g, 28, -3.5, 4, 7, 1.4, C.gold[2]);
-        return;
-    }
-    if (form === 'crossbow') {
-        rrect(g, 6, -3.5, 18, 7, 2.5, C.wood[2]);
-        rrect(g, 13, -12, 4.5, 24, 2, C.slate[1]);
-        stroke(g, 15, -11, 9, 0, 1.2, C.paper[2]);
-        stroke(g, 15, 11, 9, 0, 1.2, C.paper[2]);
-        circle(g, 15, 0, 3, C.gold[1]);
-        return;
-    }
-    const bowTone = form === 'triple' ? C.gold[2] : C.wood[2];
-    const span = form === 'triple' ? 17 : 15;
-    stroke(g, 17, -span, 17, span, 1.1, C.paper[2]);
-    strokePath(g, PaperPath.at(17, -span).quad(29, 0, 17, span), form === 'triple' ? 3.8 : 3.4, bowTone);
-    // arrow
-    stroke(g, 10, 0, 26, 0, 2, C.wood[2]);
-    poly(
-        g,
-        [
-            [26, -3.2],
-            [31, 0],
-            [26, 3.2],
-        ],
-        C.stone[2]
-    );
-    if (form === 'triple') {
-        stroke(g, 12, -5, 24, -7, 1.6, C.wood[2], 0.8);
-        stroke(g, 12, 5, 24, 7, 1.6, C.wood[2], 0.8);
-    }
+    drawOrigamiWeapon(g, form);
 }
 
 // ---------------------------------------------------------------- towers
@@ -610,25 +425,12 @@ export { eyes };
 
 // ---------------------------------------------------------------- engineer sentry
 
-/** Sentry tripod base (origin at its center, design radius ~14) */
+/** Sentry base: binder clip (origin at its center, design radius ~14) */
 export function drawSentryBase(g: G): void {
-    g.clear();
-    groundShadow(g, 2, 13, 15, 5);
-    for (const [x2, y2] of [
-        [-13, 12],
-        [13, 12],
-        [0, 14],
-    ] as const) {
-        stroke(g, 0, 2, x2, y2, 3.4, C.wood[2]);
-    }
-    slabCircle(g, 0, 0, 9, C.slate, 3);
+    drawOrigamiSentryBase(g);
 }
 
-/** Sentry head, barrel along +x (rotates) */
+/** Sentry head: pencil barrel along +x (rotates) */
 export function drawSentryHead(g: G): void {
-    g.clear();
-    rrect(g, 2, -2.6, 15, 5.2, 2, C.slate[2]);
-    rrect(g, 14, -3.2, 4, 6.4, 1.4, C.gold[2]);
-    slabCircle(g, 0, 0, 6.5, C.gold, 2);
-    circle(g, 0, -0.5, 2.2, C.slate[1]);
+    drawOrigamiSentryHead(g);
 }

@@ -6,6 +6,8 @@ import { distanceToSegment, leadAimPoint } from './Aiming';
 import { LAST_STAND, WEAPON_STATS } from '../config/heroes';
 import { FRONTS, PALETTE, Side } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
+import { panFromX } from '../audio/SoundMath';
+import { t } from '../i18n/I18nManager';
 import { CitadelCore, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Enemy } from '../entities/Enemy';
 import { AFFIX_TUNING, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
@@ -57,11 +59,14 @@ interface ClusterBomb {
 }
 
 const DAMAGE_NUMBER_POOL = 28;
+const CALLOUT_POOL = 6;
+const POSITIVE_HIT_STOP_COOLDOWN = 0.16;
 const DAMAGE_NUMBER_COLORS = {
     melee: '#2F3542',
     mortar: '#C0563E',
     crossbow: '#B9852E',
     shatter: '#4B9AE8',
+    execute: '#C0563E',
 } as const;
 
 const HERO_ARROW_SPEED = 580;
@@ -88,6 +93,12 @@ export class CombatSystem {
     /** Recycled floating damage numbers, shown only for big hits (mortar, heavy crossbow, glacial shatter) */
     private damageTexts: Phaser.GameObjects.Text[] = [];
     private damageTextCursor = 0;
+    /** Recycled crisp impact callout tags (BREAK!, SHATTER!, EXECUTE!) */
+    private calloutTexts: Phaser.GameObjects.Text[] = [];
+    private calloutCursor = 0;
+    /** Optional hit-stop callback for positive impact punctuation (25ms on shatter/break/execute) */
+    public onHitStop: ((ms: number) => void) | null = null;
+    private positiveHitStopCd = 0;
     /** Melee swing arcs, recycled */
     private slashGfx: Phaser.GameObjects.Graphics[] = [];
     private slashCursor = 0;
@@ -137,6 +148,7 @@ export class CombatSystem {
         this.runStateRef = runState;
         if (!hero.onHurt) hero.onHurt = () => this.onHeroHurt();
         this.bulwarkCooldown = Math.max(0, this.bulwarkCooldown - dt);
+        this.positiveHitStopCd = Math.max(0, this.positiveHitStopCd - dt);
         if (runState.isMelee) this.updateHeroMelee(hero, runState);
         else this.updateHeroFiring(hero, runState);
         this.updateTurretFiring(dt, turrets, runState);
@@ -194,7 +206,7 @@ export class CombatSystem {
                 const off = (i - (pellets - 1) / 2) * spread;
                 this.spawnHeroProjectile(hero.x, hero.y, targetAngle + off, speed, damage, pierce, kind, w.shotKnockback ?? 0);
             }
-            this.sound.play(w.sound ?? 'shoot');
+            this.sound.play(w.sound ?? 'shoot', panFromX(hero.x));
         }
     }
 
@@ -236,13 +248,15 @@ export class CombatSystem {
         hero.fireCooldown = interval;
         hero.playSwing(arc, Math.min(170, interval * 1000 * 0.55));
         this.showSlash(hero.x, hero.y, targetAngle, reach, arc);
-        this.sound.play('slash');
+        this.sound.play('slash', panFromX(hero.x));
 
         const baseDmg = runState.getHeroDamage() * runState.getBloodRageMult(hero.hp / Math.max(1, hero.maxHp));
         const knock = runState.getMeleeKnockback();
         const executioner = runState.hasEvolution('executioner');
+        const isGreataxe = runState.weaponForm === 'greataxe';
         let totalDealt = 0;
         let anyBlocked = false;
+        let executedEnemy: Enemy | null = null;
         for (const e of hits) {
             let dmg = baseDmg;
             if (e.isFlying) dmg *= runState.airDamageMult;
@@ -255,19 +269,49 @@ export class CombatSystem {
                 dmg *= 1 - reduction;
                 if (reduction > 0.05) anyBlocked = true;
             }
+            let executed = false;
             if (executioner) {
-                if (!e.isBoss && e.hp / e.maxHp <= 0.25) dmg = Math.max(dmg, e.hp);
-                else if (e.isBoss) dmg *= 1.3;
+                if (!e.isBoss && e.hp / e.maxHp <= 0.25) {
+                    dmg = Math.max(dmg, e.hp);
+                    executed = true;
+                } else if (e.isBoss) {
+                    dmg *= 1.3;
+                }
             }
-            const dealt = this.applyDamageToEnemy(e, Math.max(1, Math.round(dmg)), runState, 'hero', runState.lastStandActive);
+            const dealt = this.applyDamageToEnemy(
+                e,
+                Math.max(1, Math.round(dmg)),
+                runState,
+                'hero',
+                runState.lastStandActive,
+                ux,
+                uy,
+                isGreataxe || executed
+            );
             totalDealt += dealt;
-            if (e.alive) this.spawnShards(e.x - ux * e.radius * 0.6, e.y - uy * e.radius * 0.6, e.color, 2);
+            if (executed) {
+                executedEnemy = e;
+                this.spawnShards(e.x, e.y, PALETTE.enemyHeavy, 6);
+                this.showImpactCallout(e.x, e.y - e.radius - 10, t('fx.execute'), DAMAGE_NUMBER_COLORS.execute);
+            } else if (e.alive) {
+                this.spawnShards(e.x - ux * e.radius * 0.6, e.y - uy * e.radius * 0.6, e.color, 2);
+            }
             if (knock > 0 && !e.isBoss) e.knockback(ux * knock, uy * knock);
-            if (runState.weaponForm === 'greataxe') {
+            if (isGreataxe) {
                 this.showDamageNumber(e.x, e.y - e.radius, dealt, DAMAGE_NUMBER_COLORS.melee);
             }
         }
-        if (hits.length > 0) this.sound.play(anyBlocked ? 'block' : 'hit');
+        if (executedEnemy) {
+            this.sound.play('execute', panFromX(executedEnemy.x));
+            this.triggerPositiveHitStop(25);
+            shakeCamera(this.scene, 65, 0.0015);
+        } else if (hits.length > 0) {
+            this.sound.play(anyBlocked ? 'block' : 'hit', panFromX(hero.x));
+            if (isGreataxe && hits.length >= 3) {
+                this.triggerPositiveHitStop(22);
+                shakeCamera(this.scene, 60, 0.0014);
+            }
+        }
 
         let heal = totalDealt * runState.getHeroLifesteal();
         if (hits.length >= 3 && runState.hasEvolution('crimson_tempest')) heal += hero.maxHp * 0.04;
@@ -355,14 +399,14 @@ export class CombatSystem {
         for (const e of this.enemies) {
             if (!e.alive) continue;
             if (Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) - e.radius > 85) continue;
-            this.applyDamageToEnemy(e, dmg, rs, 'hero');
+            this.applyDamageToEnemy(e, dmg, rs, 'hero', false, e.x - hero.x, e.y - hero.y, true);
             this.spawnShards(e.x, e.y, PALETTE.heroSage, 2);
         }
         for (let i = 0; i < 8; i++) {
             const a = (i / 8) * Phaser.Math.TAU;
             this.spawnShards(hero.x + Math.cos(a) * 30, hero.y + Math.sin(a) * 30, PALETTE.heroSageDark, 1);
         }
-        this.sound.play('mortarHit');
+        this.sound.play('mortarHit', panFromX(hero.x));
     }
 
     private spawnHeroProjectile(
@@ -458,7 +502,7 @@ export class CombatSystem {
                         })
                     );
                 }
-                this.sound.play('shoot');
+                this.sound.play('shoot', panFromX(slot.x));
             } else if (slot.turretType === 'frost') {
                 this.projectiles.push(
                     new Projectile(this.scene, {
@@ -476,7 +520,7 @@ export class CombatSystem {
                         maxLife: 1.5,
                     })
                 );
-                this.sound.play('frost');
+                this.sound.play('frost', panFromX(slot.x));
             } else {
                 const mortarDmg = Math.round(baseDmg * runState.mortarDamageMult);
                 const mortarSplash = Math.round((stats.splashRadius ?? 90) * runState.mortarSplashMult);
@@ -495,7 +539,7 @@ export class CombatSystem {
                         targetY: target.y,
                     })
                 );
-                this.sound.play('mortar');
+                this.sound.play('mortar', panFromX(slot.x));
             }
         }
     }
@@ -535,7 +579,7 @@ export class CombatSystem {
                     const dh = Phaser.Math.Distance.Between(p.x, p.y, hero.x, hero.y);
                     if (dh <= hero.radius + p.radius) {
                         hero.takeDamage(p.damage);
-                        this.sound.play('hit');
+                        this.sound.play('hit', panFromX(hero.x));
                         p.alive = false;
                         continue;
                     }
@@ -545,7 +589,7 @@ export class CombatSystem {
                     const dtT = Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y);
                     if (dtT <= 20 + p.radius) {
                         t.takeDamage(p.damage);
-                        this.sound.play('wallHit');
+                        this.sound.play('wallHit', panFromX(t.x));
                         p.alive = false;
                         break;
                     }
@@ -609,6 +653,9 @@ export class CombatSystem {
                                 triggeredShieldShatter = true;
                                 this.spawnShards(e.x, e.y, PALETTE.slateDark, 8);
                                 this.spawnShards(e.x, e.y, PALETTE.goldMustard, 4);
+                                this.showImpactCallout(e.x, e.y - e.radius - 10, t('fx.break'), DAMAGE_NUMBER_COLORS.crossbow);
+                                this.triggerPositiveHitStop(25);
+                                shakeCamera(this.scene, 75, 0.0018);
                                 this.detonateSplash(
                                     e.x,
                                     e.y,
@@ -646,7 +693,16 @@ export class CombatSystem {
                             wasBlocked = reduction > 0.05;
                         }
 
-                        const dealt = this.applyDamageToEnemy(e, dmg, runState, sourceForProjectile(p.kind));
+                        const dealt = this.applyDamageToEnemy(
+                            e,
+                            dmg,
+                            runState,
+                            sourceForProjectile(p.kind),
+                            false,
+                            p.vx,
+                            p.vy,
+                            p.kind === 'heroBolt' || triggeredShieldShatter
+                        );
                         // paper chips fly off on every direct hit (pooled particles, cheap)
                         if (dealt > 0 && e.alive) this.spawnShards(p.x, p.y, e.color, 2);
 
@@ -667,10 +723,10 @@ export class CombatSystem {
                                 e.blockFxCooldown = 0.08;
                                 const face = e.getFaceDir();
                                 this.spawnShards(e.x + face * (e.radius + 4), e.y, PALETTE.slateMid, 3);
-                                this.sound.play('block');
+                                this.sound.play('block', panFromX(e.x));
                             }
                         } else {
-                            this.sound.play(triggeredShieldShatter ? 'mortarHit' : 'hit');
+                            this.sound.play(triggeredShieldShatter ? 'shatter' : 'hit', panFromX(e.x));
                         }
 
                         // Ricochet Arrows (Archer Tower)
@@ -700,12 +756,18 @@ export class CombatSystem {
     }
 
     /** Hero skill damage entry point (same Brittle Frost rules as everything else). */
-    public dealSkillDamage(e: Enemy, damage: number, runState: RunState): number {
-        return this.applyDamageToEnemy(e, damage, runState, 'skill');
+    public dealSkillDamage(e: Enemy, damage: number, runState: RunState, hitDirX = 0, hitDirY = 0, heavy = true): number {
+        return this.applyDamageToEnemy(e, damage, runState, 'skill', false, hitDirX, hitDirY, heavy);
     }
 
     public addProjectile(p: Projectile): void {
         this.projectiles.push(p);
+    }
+
+    private triggerPositiveHitStop(ms: number): void {
+        if (this.positiveHitStopCd > 0 || !this.onHitStop) return;
+        this.positiveHitStopCd = POSITIVE_HIT_STOP_COOLDOWN;
+        this.onHitStop(ms);
     }
 
     /**
@@ -718,7 +780,10 @@ export class CombatSystem {
         rawDamage: number,
         runState: RunState,
         source: DamageSource,
-        splitLastStand = false
+        splitLastStand = false,
+        hitDirX = 0,
+        hitDirY = 0,
+        heavy = false
     ): number {
         if (!e.alive) return 0;
         const brittleMult = e.isSlowed && runState.brittleFrostBonus > 0 ? 1 + runState.brittleFrostBonus : 1;
@@ -726,7 +791,7 @@ export class CombatSystem {
         const final = e.mitigate(dealt);
         const effective = Math.min(e.hp, final);
         e.lastHitSource = source;
-        e.takeDamage(dealt);
+        e.takeDamage(dealt, hitDirX, hitDirY, heavy);
         if (effective > 0) {
             if (splitLastStand && source === 'hero' && LAST_STAND.damageMult > 1) {
                 const skillShare = Math.round(effective * (1 - 1 / LAST_STAND.damageMult));
@@ -737,6 +802,43 @@ export class CombatSystem {
             }
         }
         return final;
+    }
+
+    /** Crisp paper-outlined callout badge for high-impact events (BREAK!, SHATTER!, EXECUTE!). */
+    private showImpactCallout(x: number, y: number, label: string, color: string): void {
+        let txt = this.calloutTexts[this.calloutCursor];
+        if (!txt) {
+            txt = this.scene.add
+                .text(0, 0, '', {
+                    fontFamily: 'system-ui, -apple-system, sans-serif',
+                    fontSize: '13px',
+                    fontStyle: 'bold',
+                    stroke: PALETTE.bgHex,
+                    strokeThickness: 4,
+                    letterSpacing: 0.8,
+                })
+                .setOrigin(0.5)
+                .setDepth(45);
+            this.calloutTexts[this.calloutCursor] = txt;
+        }
+        this.calloutCursor = (this.calloutCursor + 1) % CALLOUT_POOL;
+
+        this.scene.tweens.killTweensOf(txt);
+        txt.setText(label)
+            .setColor(color)
+            .setPosition(x, y)
+            .setAlpha(1)
+            .setScale(0.75)
+            .setVisible(true);
+        this.scene.tweens.add({
+            targets: txt,
+            y: y - 28,
+            scale: 1.08,
+            alpha: 0,
+            duration: 680,
+            ease: 'Cubic.easeOut',
+            onComplete: () => txt.setVisible(false),
+        });
     }
 
     /** Small paper-white-outlined number that drifts up and fades. Pooled, so a big blast can't flood the scene. */
@@ -990,10 +1092,10 @@ export class CombatSystem {
         slowedBonusMult = 1,
         damageNumberColor?: string,
         source: DamageSource = 'mortar'
-    ): void {
+    ): { hits: number; kills: number } {
         if (isMortarBlast) {
             this.playMortarBlastVfx(x, y, radius);
-            this.sound.play('mortarHit');
+            this.sound.play('mortarHit', panFromX(x));
         } else {
             const ring = this.scene.add.circle(x, y, 10, color, 0.16).setStrokeStyle(2.5, color, 0.7).setDepth(34);
             this.scene.tweens.add({
@@ -1007,19 +1109,24 @@ export class CombatSystem {
             this.spawnShards(x, y, color, 5);
         }
 
+        let hits = 0;
+        let kills = 0;
+        const heavy = isMortarBlast || slowedBonusMult > 1;
         for (const e of this.enemies) {
             if (!e.alive) continue;
             if (!hitsAir && e.isFlying) continue;
             const d = Phaser.Math.Distance.Between(x, y, e.x, e.y);
             if (d <= radius + e.radius) {
+                hits += 1;
                 const effDmg = e.isSlowed && slowedBonusMult > 1 ? Math.round(damage * slowedBonusMult) : damage;
                 let dealt = effDmg;
                 if (runState) {
-                    dealt = this.applyDamageToEnemy(e, effDmg, runState, source);
+                    dealt = this.applyDamageToEnemy(e, effDmg, runState, source, false, e.x - x, e.y - y, heavy);
                 } else {
                     dealt = e.mitigate(effDmg);
-                    e.takeDamage(effDmg);
+                    e.takeDamage(effDmg, e.x - x, e.y - y, heavy);
                 }
+                if (!e.alive) kills += 1;
                 if (damageNumberColor) {
                     this.showDamageNumber(e.x, e.y - e.radius, dealt, damageNumberColor);
                 }
@@ -1028,6 +1135,7 @@ export class CombatSystem {
                 }
             }
         }
+        return { hits, kills };
     }
 
     /** Multi-layered Morandi paper-cut artillery explosion (no neon/glow/flashing). */
@@ -1221,7 +1329,7 @@ export class CombatSystem {
                         this.playStrike(e, prey.x, prey.y);
                         prey.takeDamage(e.damage * e.turretDamageMult);
                         this.spawnShards(prey.x, prey.y, PALETTE.slateMid, 2);
-                        this.sound.play('wallHit');
+                        this.sound.play('wallHit', panFromX(prey.x));
                     }
                     continue;
                 }
@@ -1235,7 +1343,7 @@ export class CombatSystem {
                         e.attackCooldown = e.beginAttack();
                         this.playStrike(e, citadel.x, citadel.y);
                         const destroyed = citadel.takeDamage(e.damage);
-                        this.sound.play('wallHit');
+                        this.sound.play('wallHit', panFromX(citadel.x));
                         if (destroyed) {
                             callbacks.onCitadelDestroyed();
                             return;
@@ -1279,7 +1387,7 @@ export class CombatSystem {
                     e.attackCooldown = e.beginAttack();
                     this.playStrike(e, blockingBarricade.x, e.y);
                     blockingBarricade.takeDamage(e.damage * e.wallDamageMult);
-                    this.sound.play('wallHit');
+                    this.sound.play('wallHit', panFromX(blockingBarricade.x));
                 }
                 continue;
             }
@@ -1332,7 +1440,7 @@ export class CombatSystem {
                         e.attackCooldown = e.beginAttack();
                         this.playStrike(e, citadel.x, citadel.y);
                         const destroyed = citadel.takeDamage(e.damage);
-                        this.sound.play('wallHit');
+                        this.sound.play('wallHit', panFromX(citadel.x));
                         if (destroyed) {
                             callbacks.onCitadelDestroyed();
                             return;
@@ -1370,7 +1478,7 @@ export class CombatSystem {
                     this.playStrike(e, tower.x, tower.y);
                     tower.takeDamage(e.damage * e.turretDamageMult);
                     this.spawnShards(tower.x, tower.y, PALETTE.mortarClay, 2);
-                    this.sound.play('wallHit');
+                    this.sound.play('wallHit', panFromX(tower.x));
                 }
                 continue;
             }
@@ -1385,7 +1493,7 @@ export class CombatSystem {
                 e.attackCooldown = e.beginAttack();
                 this.playStrike(e, targetWall.x, e.y);
                 targetWall.takeDamage(e.damage * e.wallDamageMult);
-                this.sound.play('wallHit');
+                this.sound.play('wallHit', panFromX(targetWall.x));
             }
         }
     }
@@ -1399,7 +1507,7 @@ export class CombatSystem {
             // Powder Keg: the strike IS the blast (damage is applied by the caller right after), then it's gone
             const ang = Math.atan2(ty - e.y, tx - e.x);
             this.playMortarBlastVfx(e.x + Math.cos(ang) * e.radius, e.y + Math.sin(ang) * e.radius, 62);
-            this.sound.play('mortarHit');
+            this.sound.play('mortarHit', panFromX(e.x));
             shakeCamera(this.scene, 80, 0.0016);
             e.expend();
             return;
@@ -1463,7 +1571,7 @@ export class CombatSystem {
             this.applyDamageToEnemy(e, Math.max(1, Math.round(rs.getHeroDamage() * rs.heroThornsMult)), rs, 'hero');
             this.spawnShards(e.x, e.y, PALETTE.heroSage, 2);
         }
-        this.sound.play('hit');
+        this.sound.play('hit', panFromX(hero.x));
     }
 
     /**
@@ -1500,7 +1608,7 @@ export class CombatSystem {
                 this.playStrike(e, tower.x, tower.y);
                 tower.takeDamage(e.damage * e.turretDamageMult);
                 this.spawnShards(tower.x, tower.y, PALETTE.slateMid, 2);
-                this.sound.play('wallHit');
+                this.sound.play('wallHit', panFromX(tower.x));
             }
             return false;
         }
@@ -1513,7 +1621,7 @@ export class CombatSystem {
             e.attackCooldown = e.beginAttack();
             this.playStrike(e, citadel.x, citadel.y);
             const destroyed = citadel.takeDamage(e.damage);
-            this.sound.play('wallHit');
+            this.sound.play('wallHit', panFromX(citadel.x));
             if (destroyed) {
                 callbacks.onCitadelDestroyed();
                 return true;
@@ -1580,12 +1688,13 @@ export class CombatSystem {
 
     private creditPickup(p: Pickup, runState: RunState, callbacks: CombatCallbacks): void {
         this.fx.flyToHud(p.kind, p.x, p.y);
+        const pan = panFromX(p.x);
         if (p.kind === 'gold') {
             runState.addGold(p.value, true);
-            this.sound.play('coin');
+            this.sound.play('coin', pan);
         } else {
             const levelsGained = runState.addXp(p.value);
-            this.sound.play('xp');
+            this.sound.play('xp', pan);
             if (levelsGained > 0) {
                 this.sound.play('levelup');
                 for (let l = 0; l < levelsGained; l++) callbacks.onLevelUp();
@@ -1633,6 +1742,8 @@ export class CombatSystem {
                         DAMAGE_NUMBER_COLORS.shatter,
                         e.lastHitSource ?? 'hero'
                     );
+                    this.triggerPositiveHitStop(25);
+                    shakeCamera(this.scene, 80, 0.0018);
                 }
                 const hero = this.heroRef;
                 if (runState.hasBattleTrance && hero && !hero.isDead && Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) < 170) {
@@ -1657,7 +1768,7 @@ export class CombatSystem {
                     }
                     callbacks.onBossKilled(e);
                 } else {
-                    this.sound.play('kill');
+                    this.sound.play('kill', panFromX(e.x));
                     this.spawnShards(e.x, e.y, e.color, e.isElite ? 6 : 5);
                     const gold = rollKillGold(e.goldReward, e.isElite, false, runState.luckStacks);
                     if (gold > 0) this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, gold));
@@ -1666,7 +1777,7 @@ export class CombatSystem {
                 // Glacial Shatter: slowed enemies burst on death, splashing frost damage & chill
                 if (runState.hasShatterFrost && e.isSlowed) {
                     const shatterDmg = Math.min(180, Math.round(22 + e.maxHp * 0.25));
-                    this.detonateSplash(
+                    const res = this.detonateSplash(
                         e.x,
                         e.y,
                         95,
@@ -1681,7 +1792,14 @@ export class CombatSystem {
                         DAMAGE_NUMBER_COLORS.shatter,
                         'frost'
                     );
-                    this.sound.play('frost');
+                    if (res.kills > 0 || res.hits >= 3) {
+                        this.sound.play('shatter', panFromX(e.x));
+                        this.showImpactCallout(e.x, e.y - e.radius - 10, t('fx.shatter'), DAMAGE_NUMBER_COLORS.shatter);
+                        this.triggerPositiveHitStop(25);
+                        shakeCamera(this.scene, 70, 0.0015);
+                    } else {
+                        this.sound.play('frost', panFromX(e.x));
+                    }
                 }
 
                 // Splitting elites break into smaller summons (no gold, half XP; they don't split again)
@@ -1757,6 +1875,13 @@ export class CombatSystem {
         }
         this.damageTexts = [];
         this.damageTextCursor = 0;
+        for (const txt of this.calloutTexts) {
+            this.scene.tweens.killTweensOf(txt);
+            txt.destroy();
+        }
+        this.calloutTexts = [];
+        this.calloutCursor = 0;
+        this.onHitStop = null;
         for (const g of this.slashGfx) {
             this.scene.tweens.killTweensOf(g);
             g.destroy();

@@ -242,6 +242,8 @@ export class Game extends Scene {
         this.interaction = new InteractionSystem(this);
         this.aimOverlayGfx = this.add.graphics().setDepth(33);
         this.bossController.onHitStop = (ms) => this.requestHitStop(ms);
+        this.combat.onHitStop = (ms) => this.requestHitStop(ms);
+        this.soundSynth.resetCombos();
         this.lastCitadelHp = this.citadel.hp;
         this.wallWasIntact = this.walls.map((w) => w.isIntact);
         this.createLowHpBorder();
@@ -285,6 +287,8 @@ export class Game extends Scene {
             this.lowHpTween = null;
             this.bossController.onHitStop = null;
             this.bossController.destroy();
+            this.combat.onHitStop = null;
+            this.soundSynth.resetCombos();
             this.tweens.resumeAll();
             this.skills.destroy();
             this.combat.destroyAll();

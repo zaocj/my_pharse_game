@@ -3,6 +3,7 @@ import { MAP, PALETTE } from '../config/constants';
 import { SkillId } from '../config/heroes';
 import type { TranslationKey } from '../i18n/I18nManager';
 import { SoundSynth } from '../audio/SoundSynth';
+import { panFromX } from '../audio/SoundMath';
 import { Enemy } from '../entities/Enemy';
 import { Hero } from '../entities/Hero';
 import { Projectile } from '../entities/Projectile';
@@ -138,7 +139,7 @@ export class HeroSkillSystem {
                 break;
         }
         if (ok) this.cooldown = runState.getSkillCooldown();
-        else this.sound.play('block');
+        else this.sound.play('block', panFromX(hero.x));
         return ok;
     }
 
@@ -175,7 +176,7 @@ export class HeroSkillSystem {
         });
         const gfx = this.scene.add.graphics().setDepth(31);
         this.rains.push({ x: tx, y: ty, radius, damage, elapsed: 0, struck: false, gfx, streaks });
-        this.sound.play('shoot');
+        this.sound.play('shoot', panFromX(hero.x));
         hero.playShootRecoil();
         return true;
     }
@@ -224,10 +225,10 @@ export class HeroSkillSystem {
                     if (!e.alive) continue;
                     if (Phaser.Math.Distance.Between(r.x, r.y, e.x, e.y) - e.radius * 0.5 > r.radius) continue;
                     const dmg = e.isFlying ? Math.round(r.damage * runState.airDamageMult) : r.damage;
-                    this.combat.dealSkillDamage(e, dmg, runState);
+                    this.combat.dealSkillDamage(e, dmg, runState, e.x - r.x, e.y - r.y, true);
                     this.combat.spawnShards(e.x, e.y, e.color, 2);
                 }
-                this.sound.play('mortarHit');
+                this.sound.play('mortarHit', panFromX(r.x));
             }
         }
         // Clear finished rains
@@ -246,7 +247,7 @@ export class HeroSkillSystem {
         runState.lastStandTimer = runState.getLastStandDuration();
         hero.deathless = true;
         if (!this.standGfx) this.standGfx = this.scene.add.graphics().setDepth(34);
-        this.sound.play('slam');
+        this.sound.play('slam', panFromX(hero.x));
         shakeCamera(this.scene, 90, 0.002);
         this.combat.spawnShards(hero.x, hero.y, PALETTE.enemyCoral, 6);
         return true;
@@ -293,7 +294,7 @@ export class HeroSkillSystem {
             const y = Phaser.Math.Clamp(hero.y + ay * 34 + ax * side, MAP.playTopY + 20, 700);
             this.sentries.push(new Sentry(this.scene, x, y, runState.getSentryDuration()));
         }
-        this.sound.play('build');
+        this.sound.play('build', panFromX(hero.x));
         return true;
     }
 
@@ -332,7 +333,7 @@ export class HeroSkillSystem {
                     maxLife: 1.1,
                 })
             );
-            this.sound.play('shoot', Phaser.Math.Clamp((s.x - 640) / 640, -1, 1) * 0.5);
+            this.sound.play('shoot', panFromX(s.x));
         }
         for (let i = this.sentries.length - 1; i >= 0; i--) {
             if (this.sentries[i].life <= 0) {

@@ -491,4 +491,9 @@ export const zh: Record<TranslationKey, string> = {
     'dmg.source.frost': '冰塔',
     'dmg.source.mortar': '迫击炮',
     'dmg.source.sentry': '哨塔',
+
+    // Impact callouts
+    'fx.break': '破盾!',
+    'fx.shatter': '冰碎!',
+    'fx.execute': '处决!',
 };

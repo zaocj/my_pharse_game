@@ -3,6 +3,7 @@ import { WEAPON_STATS } from '../config/heroes';
 import { BALANCE, PALETTE } from '../config/constants';
 import { TOWER_BRANCHES, TowerBranch, TURRET_CONFIGS, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
+import { panFromX } from '../audio/SoundMath';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
 import { Hero } from '../entities/Hero';
 import { I18nManager, t } from '../i18n/I18nManager';
@@ -242,7 +243,7 @@ export class InteractionSystem {
                             if (runState.spendGold(cost)) {
                                 runState.unlockedExtraSlotsCount += 1;
                                 slot.unlock();
-                                this.sound.play('build');
+                                this.sound.play('build', panFromX(slot.x));
                             }
                         },
                     },
@@ -276,7 +277,7 @@ export class InteractionSystem {
                         execute: () => {
                             if (runState.spendGold(buildCost)) {
                                 slot.build(type, runState.structureHpMult);
-                                this.sound.play('build');
+                                this.sound.play('build', panFromX(slot.x));
                             }
                         },
                     };
@@ -305,7 +306,7 @@ export class InteractionSystem {
                     execute: () => {
                         if (slot.level !== 2 || !runState.spendGold(upCost)) return;
                         slot.upgrade(runState.structureHpMult, branch);
-                        this.sound.play('build');
+                        this.sound.play('build', panFromX(slot.x));
                     },
                 });
             });
@@ -322,7 +323,7 @@ export class InteractionSystem {
                 execute: () => {
                     if (runState.spendGold(upCost)) {
                         slot.upgrade(runState.structureHpMult);
-                        this.sound.play('build');
+                        this.sound.play('build', panFromX(slot.x));
                     }
                 },
             });
@@ -342,7 +343,7 @@ export class InteractionSystem {
                     if (slot.isOverclockMaxed()) return;
                     if (runState.spendGold(ocCost)) {
                         slot.overclock(runState.structureHpMult);
-                        this.sound.play('build');
+                        this.sound.play('build', panFromX(slot.x));
                     }
                 },
             });
@@ -361,7 +362,7 @@ export class InteractionSystem {
                 execute: () => {
                     if (runState.spendGold(repairCost)) {
                         slot.repairFull();
-                        this.sound.play('repair');
+                        this.sound.play('repair', panFromX(slot.x));
                     }
                 },
             });
@@ -386,7 +387,7 @@ export class InteractionSystem {
                 if (gained > 0) {
                     runState.refundGold(gained);
                 }
-                this.sound.play('coin');
+                this.sound.play('coin', panFromX(slot.x));
             }),
         });
 
@@ -432,7 +433,7 @@ export class InteractionSystem {
                     execute: () => {
                         if (runState.spendGold(cost)) {
                             wall.repairFull();
-                            this.sound.play('repair');
+                            this.sound.play('repair', panFromX(wall.x));
                         }
                     },
                 },
@@ -459,7 +460,7 @@ export class InteractionSystem {
                         execute: () => {
                             if (runState.spendGold(cost)) {
                                 bar.build(runState.structureHpMult);
-                                this.sound.play('build');
+                                this.sound.play('build', panFromX(bar.x));
                             }
                         },
                     },
@@ -483,7 +484,7 @@ export class InteractionSystem {
                     execute: () => {
                         if (runState.spendGold(cost)) {
                             bar.repairFull();
-                            this.sound.play('repair');
+                            this.sound.play('repair', panFromX(bar.x));
                         }
                     },
                 },

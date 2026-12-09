@@ -98,6 +98,15 @@ export class Enemy {
     private lungeDirX = 0;
     private lungeDirY = 0;
     private lungeAmp = 0;
+    /** Hit squash-and-stretch + directional flinch (timer-driven on bodyImg so HP bar stays crisp) */
+    private hitFxTimer = 0;
+    private hitFxDuration = 0;
+    private hitDirX = 0;
+    private hitDirY = 0;
+    private hitAmp = 0;
+    private hitSquashStrength = 0;
+    private baseBodyScaleX = 1;
+    private baseBodyScaleY = 1;
     private hpBg: Phaser.GameObjects.Rectangle;
     private hpFill: Phaser.GameObjects.Rectangle;
 
@@ -292,14 +301,16 @@ export class Enemy {
         this.bodyImg.setTexture(tex.body);
         // Textures are baked facing right at design size x ENEMY_TEXTURE_RES: scale to the real radius, mirror for left-facing units
         const k = this.radius / DESIGN_RADIUS[this.type] / ENEMY_TEXTURE_RES;
-        this.bodyImg.setScale(face * k, k);
-        this.shadowImg.setScale(face * k, k);
+        this.baseBodyScaleX = face * k;
+        this.baseBodyScaleY = k;
+        this.bodyImg.setScale(this.baseBodyScaleX, this.baseBodyScaleY);
+        this.shadowImg.setScale(this.baseBodyScaleX, this.baseBodyScaleY);
         this.chillImg.setScale(k);
     }
 
-    /** Current on-screen scale of the body image (sign = facing). */
+    /** Current on-screen base scale of the body image (sign = facing), unaffected by transient hit squash. */
     public getBodyScale(): { x: number; y: number } {
-        return { x: this.bodyImg.scaleX, y: this.bodyImg.scaleY };
+        return { x: this.baseBodyScaleX, y: this.baseBodyScaleY };
     }
 
     public get isSlowed(): boolean {
@@ -353,11 +364,51 @@ export class Enemy {
             this.lungeTimer = Math.max(0, this.lungeTimer - dt);
             off = this.lungeOffset() * this.lungeAmp;
         }
+        let recoilX = 0;
+        let recoilY = 0;
+        let recoilTilt = 0;
+        let sxMult = 1;
+        let syMult = 1;
+        if (this.hitFxTimer > 0 && this.hitFxDuration > 0) {
+            this.hitFxTimer = Math.max(0, this.hitFxTimer - dt);
+            const p = 1 - this.hitFxTimer / this.hitFxDuration;
+            if (p < 0.38) {
+                // Fast impact squash & pushback
+                const q = Math.sin((p / 0.38) * (Math.PI / 2));
+                sxMult = 1 + this.hitSquashStrength * q;
+                syMult = 1 - this.hitSquashStrength * 0.78 * q;
+                recoilX = this.hitDirX * this.hitAmp * q;
+                recoilY = this.hitDirY * this.hitAmp * q;
+                recoilTilt = this.hitDirX * 0.14 * q;
+            } else {
+                // Springy rebound (slight vertical stretch overshoot before settling cleanly at 1.0)
+                const q = (p - 0.38) / 0.62;
+                const wave = Math.cos(q * Math.PI * 1.15) * (1 - q);
+                sxMult = 1 + this.hitSquashStrength * wave;
+                syMult = 1 - this.hitSquashStrength * 0.78 * wave;
+                const flinchDecay = (1 - q) * (1 - q);
+                recoilX = this.hitDirX * this.hitAmp * flinchDecay;
+                recoilY = this.hitDirY * this.hitAmp * flinchDecay;
+                recoilTilt = this.hitDirX * 0.14 * flinchDecay;
+            }
+            if (this.hitFxTimer <= 0) {
+                sxMult = 1;
+                syMult = 1;
+                recoilX = 0;
+                recoilY = 0;
+                recoilTilt = 0;
+            }
+        }
         const bob = this.isFlying ? Math.sin(this.flyAge * 5.2 + this.flyPhase) * 3 : 0;
-        this.bodyImg.x = this.lungeDirX * off;
-        this.bodyImg.y = bob + this.lungeDirY * off;
-        // Lean into the strike: forward tilt follows the horizontal part of the lunge
-        this.bodyImg.rotation = this.lungeAmp === 0 ? 0 : (off / Math.abs(this.lungeAmp)) * 0.22 * this.lungeDirX;
+        const bodyX = this.lungeDirX * off + recoilX;
+        const bodyY = bob + this.lungeDirY * off + recoilY;
+        this.bodyImg.setPosition(bodyX, bodyY);
+        this.bodyImg.setScale(this.baseBodyScaleX * sxMult, this.baseBodyScaleY * syMult);
+        this.chillImg.setPosition(bodyX, bodyY);
+        this.chillImg.setScale(Math.abs(this.baseBodyScaleX) * sxMult, this.baseBodyScaleY * syMult);
+        // Lean into the strike or flinch slightly away from impact
+        const lungeTilt = this.lungeAmp === 0 ? 0 : (off / Math.abs(this.lungeAmp)) * 0.22 * this.lungeDirX;
+        this.bodyImg.rotation = lungeTilt + recoilTilt;
     }
 
     public getCurrentSpeed(): number {
@@ -370,7 +421,7 @@ export class Enemy {
         return this.auraDamageMult < 1 ? Math.max(1, Math.round(amount * this.auraDamageMult)) : amount;
     }
 
-    public takeDamage(amount: number): boolean {
+    public takeDamage(amount: number, hitDirX = 0, hitDirY = 0, heavy = false): boolean {
         if (!this.alive) return false;
         this.hp -= this.mitigate(amount);
         if (!this.frenzied && this.hasAffix('frenzy') && this.hp > 0 && this.hp <= this.maxHp * AFFIX_TUNING.frenzyHpRatio) {
@@ -378,20 +429,25 @@ export class Enemy {
             this.bodyImg.setTint(0xffb09c);
         }
 
-        // Restart the hit feedback instead of stacking tweens: with fast attacks, overlapping yoyo tweens
-        // each start from a mid-squash scale and can leave the enemy permanently stretched.
+        // Crisp paper-hit flash + timer-driven squash-and-stretch & directional flinch on bodyImg
+        // (keeps HP bar & shadow rock-steady and never stacks overlapping tweens under rapid fire).
         this.scene.tweens.killTweensOf(this.flashOverlay);
-        this.scene.tweens.killTweensOf(this.container);
-        this.container.setScale(1);
-        this.flashOverlay.setAlpha(0.7);
-        this.scene.tweens.add({ targets: this.flashOverlay, alpha: 0, duration: 70 });
-        this.scene.tweens.add({
-            targets: this.container,
-            scaleX: this.isBoss ? 1.05 : 1.15,
-            scaleY: this.isBoss ? 0.96 : 0.87,
-            duration: 55,
-            yoyo: true,
-        });
+        this.flashOverlay.setAlpha(heavy ? 0.85 : 0.68);
+        this.scene.tweens.add({ targets: this.flashOverlay, alpha: 0, duration: heavy ? 85 : 65 });
+
+        const mag = Math.hypot(hitDirX, hitDirY);
+        if (mag > 0.001) {
+            this.hitDirX = hitDirX / mag;
+            this.hitDirY = hitDirY / mag;
+        } else {
+            // Default subtle recoil away from the Citadel (back toward own front)
+            this.hitDirX = -this.getFaceDir();
+            this.hitDirY = 0;
+        }
+        this.hitFxDuration = heavy ? 0.145 : 0.115;
+        this.hitFxTimer = this.hitFxDuration;
+        this.hitSquashStrength = this.isBoss ? (heavy ? 0.11 : 0.07) : heavy ? 0.3 : 0.22;
+        this.hitAmp = this.isBoss ? (heavy ? 2.5 : 1.5) : heavy ? 5.5 : 3.2;
 
         // Boss displays HP via top DOM Boss bar; non-bosses show floating micro HP bar
         if (!this.isBoss) {

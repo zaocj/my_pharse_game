@@ -489,6 +489,11 @@ export const en = {
     'dmg.source.frost': 'Frost Tower',
     'dmg.source.mortar': 'Mortar Tower',
     'dmg.source.sentry': 'Sentry',
+
+    // Impact callouts
+    'fx.break': 'BREAK!',
+    'fx.shatter': 'SHATTER!',
+    'fx.execute': 'EXECUTE!',
 } as const;
 
 export type TranslationKey = keyof typeof en;

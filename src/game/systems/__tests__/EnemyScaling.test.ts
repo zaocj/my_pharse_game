@@ -39,11 +39,14 @@ describe('EnemyScaling', () => {
         const s = BALANCE.midHpGrowthStartWave;
         expect(midHpMult(s)).toBe(1);
         expect(midHpMult(s + 1)).toBeCloseTo(BALANCE.midHpGrowth);
-        const atVictory = BALANCE.midHpGrowth ** (BALANCE.victoryWave - s);
+        const l = BALANCE.lateHpGrowthStartWave;
+        expect(midHpMult(l + 1) / midHpMult(l)).toBeCloseTo(BALANCE.midHpGrowth * BALANCE.lateHpGrowth);
+        const late = BALANCE.lateHpGrowth ** (BALANCE.victoryWave - BALANCE.lateHpGrowthStartWave);
+        const atVictory = BALANCE.midHpGrowth ** (BALANCE.victoryWave - s) * late;
         expect(midHpMult(BALANCE.victoryWave)).toBeCloseTo(atVictory);
         expect(midHpMult(BALANCE.victoryWave + 5)).toBeCloseTo(atVictory);
         // Elites ramp faster; Bosses follow the regular ramp
-        expect(midHpMult(BALANCE.victoryWave, true)).toBeCloseTo(BALANCE.midHpGrowthElite ** (BALANCE.victoryWave - s));
+        expect(midHpMult(BALANCE.victoryWave, true)).toBeCloseTo(BALANCE.midHpGrowthElite ** (BALANCE.victoryWave - s) * late);
         const regular = scaledEnemyStats('infantry', 12, false).maxHp;
         expect(scaledEnemyStats('infantry', 12, true).maxHp).toBe(
             Math.round(ENEMY_CONFIGS.infantry.maxHp * (1 + 11 * 0.22) * 2.3 * midHpMult(12, true))

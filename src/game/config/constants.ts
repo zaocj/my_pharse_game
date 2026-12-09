@@ -234,6 +234,9 @@ export const BALANCE = {
     midHpGrowth: 1.1,
     /** Elites ramp faster from the same start wave (jack 2026-12-09): wave 15 = 1.2^7 ≈ x3.58 on top of the elite x2.3 */
     midHpGrowthElite: 1.2,
+    /** Late HP ramp (jack 2026-12-09): from this wave on, every enemy & Boss HP is additionally x`lateHpGrowth` per wave (on top of midHpGrowth, frozen after victoryWave) */
+    lateHpGrowthStartWave: 10,
+    lateHpGrowth: 1.4,
     /** Lone Bastion card at full ratio (no towers, no walls): hero damage +100%, fire rate +60% */
     loneHeroDmgBonus: 1.0,
     loneHeroRateBonus: 0.6,

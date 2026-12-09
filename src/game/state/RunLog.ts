@@ -4,6 +4,8 @@
  * from the pause / settlement screens in dev builds (or with ?log in the URL) for number tuning.
  */
 
+import type { DamageTotals } from './DamageStats';
+
 export const RUN_LOG_STORAGE_KEY = 'bastion_and_beyond_runlogs_v1';
 export const RUN_LOG_VERSION = 1;
 const MAX_RUNS = 30;
@@ -23,6 +25,8 @@ export interface RunSnapshot {
     /** e.g. ["archer3", "frost2", "mortar3+1"] */
     turrets: string[];
     cardsTotal: number;
+    /** Effective enemy damage dealt so far, grouped by source */
+    damageBySource?: DamageTotals;
 }
 
 export interface WaveLog {

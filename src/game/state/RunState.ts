@@ -13,6 +13,7 @@ import {
     evolutionsForHero,
 } from '../config/gameData';
 import { HERO_DEFS, HeroDef, HeroId, LAST_STAND, SKILL_DEFS, SkillDef, WEAPON_STATS } from '../config/heroes';
+import { createEmptyDamageTotals, DamageSource, DamageTotals } from './DamageStats';
 import { MetaSaveData } from './MetaSaveManager';
 
 /** In-tier draw weight of hero-exclusive cards (shared cards weigh 1). */
@@ -26,6 +27,8 @@ export class RunState {
     public level: number;
     public wave: number;
     public kills: number;
+    /** Effective enemy damage dealt this run, grouped by source (no overkill inflation) */
+    public damageBySource: DamageTotals;
 
     // Hero identity
     public readonly heroId: HeroId;
@@ -137,6 +140,7 @@ export class RunState {
         this.level = 1;
         this.wave = 0;
         this.kills = 0;
+        this.damageBySource = createEmptyDamageTotals();
 
         this.weaponForm = this.heroDef.weapons[0];
         this.unlockedWeapons = new Set<WeaponForm>([this.weaponForm]);
@@ -219,6 +223,11 @@ export class RunState {
         if (this.gold < cost) return false;
         this.gold -= cost;
         return true;
+    }
+
+    public recordDamage(source: DamageSource, amount: number): void {
+        if (amount <= 0 || !Number.isFinite(amount)) return;
+        this.damageBySource[source] += Math.round(amount);
     }
 
     /** XP required to go from `level` to `level + 1` (linear curve). */

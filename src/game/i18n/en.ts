@@ -477,6 +477,18 @@ export const en = {
     'meta.scholar.name': 'War College',
     'meta.scholar.desc': 'Gain more XP from every gem.',
     'meta.scholar.effect': '+{val}% XP',
+
+    // Damage breakdown
+    'dmg.header': 'DAMAGE BREAKDOWN',
+    'dmg.total': 'Total {val}',
+    'dmg.mvp': 'MVP · {name} ({pct})',
+    'dmg.empty': 'No damage dealt yet — starts tracking once battle begins.',
+    'dmg.source.hero': 'Hero Attacks',
+    'dmg.source.skill': 'Active Skill',
+    'dmg.source.archer': 'Archer Tower',
+    'dmg.source.frost': 'Frost Tower',
+    'dmg.source.mortar': 'Mortar Tower',
+    'dmg.source.sentry': 'Sentry',
 } as const;
 
 export type TranslationKey = keyof typeof en;

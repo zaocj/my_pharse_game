@@ -1580,3 +1580,120 @@ html, body {
     box-shadow: 0 -8px 14px -10px rgba(45, 52, 54, 0.25);
     border-radius: 0 0 inherit inherit;
 }
+
+/* ---------- DAMAGE BREAKDOWN (Build & Settlement modals) ---------- */
+.bb-dmg-panel {
+    background: var(--paper-bg);
+    border: 1.5px solid var(--paper-grid);
+    border-radius: 12px;
+    padding: 10px 13px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.bb-dmg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.bb-dmg-head-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.bb-dmg-panel .bb-section-title {
+    margin: 0;
+}
+
+.bb-dmg-total {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--slate-mid);
+}
+
+.bb-dmg-mvp {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 9px;
+    border-radius: 99px;
+    background: rgba(253, 203, 110, 0.34);
+    border: 1px solid rgba(214, 158, 46, 0.55);
+    color: #8A5D0A;
+}
+
+.bb-dmg-bar {
+    height: 14px;
+    border-radius: 99px;
+    background: var(--paper-grid);
+    padding: 2px;
+    display: flex;
+    gap: 2px;
+    overflow: hidden;
+    box-shadow: inset 0 1px 2px rgba(47, 53, 66, 0.08);
+}
+
+.bb-dmg-seg {
+    min-width: 4px;
+    height: 100%;
+    border-radius: 4px;
+    transition: flex-grow 0.2s ease;
+}
+
+.bb-dmg-seg:first-child {
+    border-top-left-radius: 99px;
+    border-bottom-left-radius: 99px;
+}
+
+.bb-dmg-seg:last-child {
+    border-top-right-radius: 99px;
+    border-bottom-right-radius: 99px;
+}
+
+.bb-dmg-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
+
+.bb-dmg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--slate-mid);
+}
+
+.bb-dmg-item.is-mvp {
+    color: var(--slate-dark);
+}
+
+.bb-dmg-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 3px;
+    flex-shrink: 0;
+}
+
+.bb-dmg-name {
+    font-weight: 700;
+}
+
+.bb-dmg-pct {
+    font-weight: 800;
+    color: var(--slate-dark);
+}
+
+.bb-dmg-val {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.78;
+}

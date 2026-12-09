@@ -42,6 +42,7 @@ import {
 import { BALANCE } from '../config/constants';
 import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
+import { buildDamageBreakdown, DAMAGE_SOURCE_META, DamageTotals, formatDamage } from '../state/DamageStats';
 import { RunState } from '../state/RunState';
 import { BossHudSnapshot } from '../systems/BossController';
 import type { SkillHudSnapshot } from '../systems/HeroSkills';
@@ -72,6 +73,8 @@ export interface SettlementStats {
     heatUnlocked?: number;
     /** The player ended the run from the pause menu (settled like a game over, different header) */
     quit?: boolean;
+    /** Effective enemy damage dealt this run, grouped by source */
+    damageBySource?: DamageTotals;
 }
 
 /** What ending the run from the pause menu would settle right now (shown in the confirm step). */
@@ -1066,6 +1069,8 @@ export class DomOverlay {
                             </div>
                         </div>
 
+                        ${this.renderDamageBreakdown(runState.damageBySource, true)}
+
                         <div class="bb-section-title">${t('build.evolutionsHeader')}</div>
                         <div class="bb-evo-grid">
                             ${evolutionsForHero(runState.heroId).map((evo) => {
@@ -1306,6 +1311,8 @@ export class DomOverlay {
                             }
                         </div>
 
+                        ${stats.damageBySource ? this.renderDamageBreakdown(stats.damageBySource, false) : ''}
+
                         <div class="bb-section-title">${t('gameover.upgradeTalents')}</div>
                         <div class="bb-meta-grid">
                             ${this.renderMetaUpgradeCards(meta, metaMgr)}
@@ -1349,6 +1356,71 @@ export class DomOverlay {
         this.activeModalRerender = null;
         const slot = document.getElementById('hud-modal-slot');
         if (slot) slot.innerHTML = '';
+    }
+
+    /** Morandi paper-cut stacked damage bar + MVP badge, shared by the Build (B) and Settlement modals. */
+    private renderDamageBreakdown(totals: DamageTotals, showEmpty: boolean): string {
+        const bd = buildDamageBreakdown(totals);
+        if (bd.total <= 0) {
+            if (!showEmpty) return '';
+            return `
+                <div class="bb-dmg-panel">
+                    <div class="bb-dmg-head">
+                        <span class="bb-section-title">${t('dmg.header')}</span>
+                    </div>
+                    <div class="bb-build-empty">${t('dmg.empty')}</div>
+                </div>
+            `;
+        }
+
+        const mvp = bd.mvp!;
+        const mvpMeta = DAMAGE_SOURCE_META[mvp.source];
+        const mvpPct = mvp.percent > 0 ? `${mvp.percent}%` : '<1%';
+
+        const segments = bd.entries
+            .map((entry) => {
+                const meta = DAMAGE_SOURCE_META[entry.source];
+                const pct = entry.percent > 0 ? `${entry.percent}%` : '<1%';
+                const title = `${t(meta.labelKey)}: ${formatDamage(entry.amount)} (${pct})`;
+                return `<div class="bb-dmg-seg" style="flex: ${entry.amount} 0 0%; background: ${meta.color}" title="${title}"></div>`;
+            })
+            .join('');
+
+        const legend = bd.entries
+            .map((entry) => {
+                const meta = DAMAGE_SOURCE_META[entry.source];
+                const pct = entry.percent > 0 ? `${entry.percent}%` : '<1%';
+                return `
+                    <span class="bb-dmg-item ${entry.isMvp ? 'is-mvp' : ''}">
+                        <span class="bb-dmg-dot" style="background: ${meta.color}"></span>
+                        <span class="bb-dmg-name">${t(meta.labelKey)}</span>
+                        <span class="bb-dmg-pct">${pct}</span>
+                        <span class="bb-dmg-val">${formatDamage(entry.amount)}</span>
+                    </span>
+                `;
+            })
+            .join('');
+
+        return `
+            <div class="bb-dmg-panel">
+                <div class="bb-dmg-head">
+                    <div class="bb-dmg-head-left">
+                        <span class="bb-section-title">${t('dmg.header')}</span>
+                        <span class="bb-dmg-total">${t('dmg.total', { val: formatDamage(bd.total) })}</span>
+                    </div>
+                    <span class="bb-dmg-mvp">
+                        <span class="bb-dmg-dot" style="background: ${mvpMeta.color}"></span>
+                        ${t('dmg.mvp', { name: t(mvpMeta.labelKey), pct: mvpPct })}
+                    </span>
+                </div>
+                <div class="bb-dmg-bar" role="img" aria-label="${t('dmg.header')}">
+                    ${segments}
+                </div>
+                <div class="bb-dmg-legend">
+                    ${legend}
+                </div>
+            </div>
+        `;
     }
 
     private renderMetaUpgradeCards(meta: MetaSaveData, metaMgr: MetaSaveManager): string {

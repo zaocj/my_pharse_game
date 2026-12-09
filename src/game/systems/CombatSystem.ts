@@ -3,7 +3,7 @@ import { rollKillGold } from './EnemyScaling';
 import { FeedbackFx } from './FeedbackFx';
 import { shakeCamera } from './ScreenShake';
 import { distanceToSegment, leadAimPoint } from './Aiming';
-import { WEAPON_STATS } from '../config/heroes';
+import { LAST_STAND, WEAPON_STATS } from '../config/heroes';
 import { FRONTS, PALETTE, Side } from '../config/constants';
 import { SoundSynth } from '../audio/SoundSynth';
 import { CitadelCore, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
@@ -11,7 +11,8 @@ import { Enemy } from '../entities/Enemy';
 import { AFFIX_TUNING, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
 import { Hero } from '../entities/Hero';
 import { Pickup } from '../entities/Pickup';
-import { Projectile } from '../entities/Projectile';
+import { Projectile, ProjectileKind } from '../entities/Projectile';
+import type { DamageSource } from '../state/DamageStats';
 import { RunState } from '../state/RunState';
 import {
     innerEdgeX,
@@ -258,7 +259,7 @@ export class CombatSystem {
                 if (!e.isBoss && e.hp / e.maxHp <= 0.25) dmg = Math.max(dmg, e.hp);
                 else if (e.isBoss) dmg *= 1.3;
             }
-            const dealt = this.applyDamageToEnemy(e, Math.max(1, Math.round(dmg)), runState);
+            const dealt = this.applyDamageToEnemy(e, Math.max(1, Math.round(dmg)), runState, 'hero', runState.lastStandActive);
             totalDealt += dealt;
             if (e.alive) this.spawnShards(e.x - ux * e.radius * 0.6, e.y - uy * e.radius * 0.6, e.color, 2);
             if (knock > 0 && !e.isBoss) e.knockback(ux * knock, uy * knock);
@@ -354,7 +355,7 @@ export class CombatSystem {
         for (const e of this.enemies) {
             if (!e.alive) continue;
             if (Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) - e.radius > 85) continue;
-            this.applyDamageToEnemy(e, dmg, rs);
+            this.applyDamageToEnemy(e, dmg, rs, 'hero');
             this.spawnShards(e.x, e.y, PALETTE.heroSage, 2);
         }
         for (let i = 0; i < 8; i++) {
@@ -571,7 +572,10 @@ export class CombatSystem {
                             p.slowDuration,
                             true,
                             false,
-                            runState
+                            runState,
+                            1,
+                            undefined,
+                            'frost'
                         );
                         p.alive = false;
                         break;
@@ -615,7 +619,10 @@ export class CombatSystem {
                                     0,
                                     true,
                                     false,
-                                    runState
+                                    runState,
+                                    1,
+                                    undefined,
+                                    'hero'
                                 );
                             }
                         }
@@ -639,7 +646,7 @@ export class CombatSystem {
                             wasBlocked = reduction > 0.05;
                         }
 
-                        const dealt = this.applyDamageToEnemy(e, dmg, runState);
+                        const dealt = this.applyDamageToEnemy(e, dmg, runState, sourceForProjectile(p.kind));
                         // paper chips fly off on every direct hit (pooled particles, cheap)
                         if (dealt > 0 && e.alive) this.spawnShards(p.x, p.y, e.color, 2);
 
@@ -694,19 +701,41 @@ export class CombatSystem {
 
     /** Hero skill damage entry point (same Brittle Frost rules as everything else). */
     public dealSkillDamage(e: Enemy, damage: number, runState: RunState): number {
-        return this.applyDamageToEnemy(e, damage, runState);
+        return this.applyDamageToEnemy(e, damage, runState, 'skill');
     }
 
     public addProjectile(p: Projectile): void {
         this.projectiles.push(p);
     }
 
-    /** Applies damage (with Brittle Frost) and returns the amount actually dealt. */
-    private applyDamageToEnemy(e: Enemy, rawDamage: number, runState: RunState): number {
+    /**
+     * Applies damage (with Brittle Frost), records effective (non-overkill) damage by source,
+     * and returns the mitigated hit amount. When Vanguard's Last Stand is active, the bonus
+     * portion of melee damage is credited to `skill`.
+     */
+    private applyDamageToEnemy(
+        e: Enemy,
+        rawDamage: number,
+        runState: RunState,
+        source: DamageSource,
+        splitLastStand = false
+    ): number {
+        if (!e.alive) return 0;
         const brittleMult = e.isSlowed && runState.brittleFrostBonus > 0 ? 1 + runState.brittleFrostBonus : 1;
         const dealt = Math.max(1, Math.round(rawDamage * brittleMult));
         const final = e.mitigate(dealt);
+        const effective = Math.min(e.hp, final);
+        e.lastHitSource = source;
         e.takeDamage(dealt);
+        if (effective > 0) {
+            if (splitLastStand && source === 'hero' && LAST_STAND.damageMult > 1) {
+                const skillShare = Math.round(effective * (1 - 1 / LAST_STAND.damageMult));
+                runState.recordDamage('skill', skillShare);
+                runState.recordDamage('hero', effective - skillShare);
+            } else {
+                runState.recordDamage(source, effective);
+            }
+        }
         return final;
     }
 
@@ -804,7 +833,8 @@ export class CombatSystem {
             true,
             runState,
             hasThermalShock ? 1.45 : 1,
-            DAMAGE_NUMBER_COLORS.mortar
+            DAMAGE_NUMBER_COLORS.mortar,
+            'mortar'
         );
 
         if (hasThermalShock) {
@@ -870,7 +900,7 @@ export class CombatSystem {
                 for (const e of this.enemies) {
                     if (!e.alive || e.isFlying) continue;
                     if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.radius) {
-                        this.applyDamageToEnemy(e, tickDmg, runState);
+                        this.applyDamageToEnemy(e, tickDmg, runState, 'mortar');
                     }
                 }
             }
@@ -935,7 +965,10 @@ export class CombatSystem {
                     0,
                     false,
                     true,
-                    runState
+                    runState,
+                    1,
+                    undefined,
+                    'mortar'
                 );
                 b.shape.destroy();
                 this.clusterBombs.splice(i, 1);
@@ -955,7 +988,8 @@ export class CombatSystem {
         isMortarBlast = false,
         runState?: RunState,
         slowedBonusMult = 1,
-        damageNumberColor?: string
+        damageNumberColor?: string,
+        source: DamageSource = 'mortar'
     ): void {
         if (isMortarBlast) {
             this.playMortarBlastVfx(x, y, radius);
@@ -981,7 +1015,7 @@ export class CombatSystem {
                 const effDmg = e.isSlowed && slowedBonusMult > 1 ? Math.round(damage * slowedBonusMult) : damage;
                 let dealt = effDmg;
                 if (runState) {
-                    dealt = this.applyDamageToEnemy(e, effDmg, runState);
+                    dealt = this.applyDamageToEnemy(e, effDmg, runState, source);
                 } else {
                     dealt = e.mitigate(effDmg);
                     e.takeDamage(effDmg);
@@ -1426,7 +1460,7 @@ export class CombatSystem {
         const taken = hero.takeDamage(e.damage);
         const rs = this.runStateRef;
         if (taken > 0 && rs && rs.heroThornsMult > 0) {
-            this.applyDamageToEnemy(e, Math.max(1, Math.round(rs.getHeroDamage() * rs.heroThornsMult)), rs);
+            this.applyDamageToEnemy(e, Math.max(1, Math.round(rs.getHeroDamage() * rs.heroThornsMult)), rs, 'hero');
             this.spawnShards(e.x, e.y, PALETTE.heroSage, 2);
         }
         this.sound.play('hit');
@@ -1583,8 +1617,22 @@ export class CombatSystem {
             if (!e.alive) {
                 runState.kills += 1;
                 if (e.selfDestruct) {
-                    // Shot-down Powder Keg bursts among its own ranks
-                    this.detonateSplash(e.x, e.y, 72, Math.round(e.damage * 1.6), PALETTE.mortarClay, 1, 0, false, true, runState, 1, DAMAGE_NUMBER_COLORS.shatter);
+                    // Shot-down Powder Keg bursts among its own ranks (credits whoever shot it down)
+                    this.detonateSplash(
+                        e.x,
+                        e.y,
+                        72,
+                        Math.round(e.damage * 1.6),
+                        PALETTE.mortarClay,
+                        1,
+                        0,
+                        false,
+                        true,
+                        runState,
+                        1,
+                        DAMAGE_NUMBER_COLORS.shatter,
+                        e.lastHitSource ?? 'hero'
+                    );
                 }
                 const hero = this.heroRef;
                 if (runState.hasBattleTrance && hero && !hero.isDead && Phaser.Math.Distance.Between(hero.x, hero.y, e.x, e.y) < 170) {
@@ -1630,7 +1678,8 @@ export class CombatSystem {
                         false,
                         runState,
                         1,
-                        DAMAGE_NUMBER_COLORS.shatter
+                        DAMAGE_NUMBER_COLORS.shatter,
+                        'frost'
                     );
                     this.sound.play('frost');
                 }
@@ -1716,5 +1765,20 @@ export class CombatSystem {
         this.heroRef = null;
         this.runStateRef = null;
         this.trailGfx.clear();
+    }
+}
+
+function sourceForProjectile(kind: ProjectileKind): DamageSource {
+    switch (kind) {
+        case 'archerArrow':
+            return 'archer';
+        case 'frostOrb':
+            return 'frost';
+        case 'mortarShell':
+            return 'mortar';
+        case 'sentryShot':
+            return 'sentry';
+        default:
+            return 'hero';
     }
 }

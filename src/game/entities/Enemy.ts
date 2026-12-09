@@ -5,6 +5,7 @@ import { TranslationKey } from '../i18n/I18nManager';
 import { scaledEnemyStats } from '../systems/EnemyScaling';
 import { DESIGN_RADIUS, drawAffixPip, drawAuraRing, ENEMY_TEXTURE_RES, ensureEnemyTextures } from '../graphics/EnemyArt';
 import { AFFIX_TUNING, EliteAffix, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
+import type { DamageSource } from '../state/DamageStats';
 
 export class Enemy {
     public readonly type: EnemyType;
@@ -38,6 +39,8 @@ export class Enemy {
     public readonly selfDestruct: boolean;
     /** Set when the unit removed itself (Powder Keg blast): no kill credit, no drops */
     public noReward = false;
+    /** Most recent friendly damage source that hit this enemy (credits Powder Keg chain blasts) */
+    public lastHitSource: DamageSource | null = null;
     /** Mender: heal pulse reach / period / share of max HP, and time to the next pulse */
     public readonly healRadius: number;
     public readonly healInterval: number;

@@ -479,4 +479,16 @@ export const zh: Record<TranslationKey, string> = {
     'meta.scholar.name': '兵法学院',
     'meta.scholar.desc': '每颗经验宝石获得更多经验。',
     'meta.scholar.effect': '经验获取 +{val}%',
+
+    // Damage breakdown
+    'dmg.header': '输出占比',
+    'dmg.total': '总伤害 {val}',
+    'dmg.mvp': 'MVP · {name}（{pct}）',
+    'dmg.empty': '暂无输出记录，开战后自动统计。',
+    'dmg.source.hero': '英雄普攻',
+    'dmg.source.skill': '主动技能',
+    'dmg.source.archer': '箭塔',
+    'dmg.source.frost': '冰塔',
+    'dmg.source.mortar': '迫击炮',
+    'dmg.source.sentry': '哨塔',
 };

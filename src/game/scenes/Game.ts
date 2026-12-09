@@ -13,6 +13,7 @@ import { Enemy } from '../entities/Enemy';
 import { Hero } from '../entities/Hero';
 import { I18nManager, t } from '../i18n/I18nManager';
 import { MetaSaveManager } from '../state/MetaSaveManager';
+import { cloneDamageTotals } from '../state/DamageStats';
 import { RunState } from '../state/RunState';
 import { BossController } from '../systems/BossController';
 import { CombatSystem } from '../systems/CombatSystem';
@@ -915,6 +916,7 @@ export class Game extends Scene {
                 victoryBonus,
                 heat: this.heat,
                 heatUnlocked,
+                damageBySource: cloneDamageTotals(this.runState.damageBySource),
             },
             () => this.scene.restart(),
             () => this.scene.start('MainMenu'),
@@ -1041,6 +1043,7 @@ export class Game extends Scene {
                 isNewBest: result.isNewBest,
                 heat: this.heat,
                 quit: true,
+                damageBySource: cloneDamageTotals(this.runState.damageBySource),
             },
             () => this.scene.restart(),
             () => this.scene.start('MainMenu')
@@ -1369,6 +1372,7 @@ export class Game extends Scene {
                 bankedAdded: result.bankedAdded,
                 isNewBest: result.isNewBest,
                 heat: this.heat,
+                damageBySource: cloneDamageTotals(this.runState.damageBySource),
             },
             () => {
                 this.scene.restart();
@@ -1407,6 +1411,7 @@ export class Game extends Scene {
             wallHpRatio: wallMax > 0 ? wallHp / wallMax : 0,
             turrets,
             cardsTotal: this.runState.getTotalPickedCards(),
+            damageBySource: cloneDamageTotals(this.runState.damageBySource),
         };
     }
 

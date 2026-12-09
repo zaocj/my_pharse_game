@@ -21,6 +21,12 @@ export function endlessHpMult(wave: number): number {
     return extra > 0 ? Math.pow(BALANCE.endlessHpGrowth, extra) : 1;
 }
 
+/** Endless mode: enemy damage compounds per extra wave too, so a fully built defense still takes hits. */
+export function endlessDmgMult(wave: number): number {
+    const extra = wave - BALANCE.victoryWave;
+    return extra > 0 ? Math.pow(BALANCE.endlessDmgGrowth, extra) : 1;
+}
+
 /** Late-wave reward taper for kill gold & XP: 1 before `lateRewardStartWave`, then down to the floor. */
 export function lateRewardMult(wave: number): number {
     const over = wave - BALANCE.lateRewardStartWave + 1;
@@ -59,7 +65,7 @@ export function scaledEnemyStats(
                       hpMult
               )
             : Math.round(cfg.maxHp * waveHpScale * (isElite ? 2.3 : 1) * hpMult),
-        damage: Math.round(cfg.damage * waveDmgScale * (elite ? 1.45 : 1) * mods.enemyDmgMult),
+        damage: Math.round(cfg.damage * waveDmgScale * (elite ? 1.45 : 1) * mods.enemyDmgMult * endlessDmgMult(wave)),
         speed: cfg.speed * (elite ? 0.94 : 1),
         radius: Math.round(cfg.radius * (elite ? 1.26 : 1)),
         goldReward: Math.round(cfg.goldReward * (elite ? 2.4 : 1) * waveGoldScale * summonGoldMult * lateMult),

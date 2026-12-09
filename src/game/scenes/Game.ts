@@ -20,7 +20,7 @@ import { HeroSkillSystem } from '../systems/HeroSkills';
 import { clampHeat, heatModifiers } from '../systems/HeatLevels';
 import { InteractionSystem } from '../systems/InteractionSystem';
 import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
-import { DomOverlay } from '../ui/DomOverlay';
+import { DomOverlay, QuitPreview } from '../ui/DomOverlay';
 import { HeroId, isHeroId } from '../config/heroes';
 
 /** Ignore level-up picks / rerolls / banishes this long after the modal opens, so hotkeys pressed mid-combat don't pick a card by accident. */
@@ -978,15 +978,9 @@ export class Game extends Scene {
             this.hero.onPointerUp();
             this.overlay.showPauseModal(
                 () => this.toggleManualPause(),
-                () => {
-                    this.settleRunOnQuit();
-                    this.scene.restart();
-                },
-                () => {
-                    this.settleRunOnQuit();
-                    this.scene.start('MainMenu');
-                },
-                () => I18nManager.getInstance().toggleLocale()
+                () => this.endRunFromPause(),
+                () => I18nManager.getInstance().toggleLocale(),
+                () => this.getQuitPreview()
             );
         } else {
             this.tweens.resumeAll();
@@ -994,22 +988,62 @@ export class Game extends Scene {
         }
     }
 
+    /** A run where nothing has happened yet pays nothing, so instant restarts can't farm the minimum payout. */
+    private hasRunProgress(): boolean {
+        return this.runState.totalGoldEarned > 0 || this.runState.kills > 0;
+    }
+
+    /** What ending the run right now would settle (shown in the pause menu's confirm step). */
+    private getQuitPreview(): QuitPreview {
+        const waveReached = Math.max(1, this.waves.currentWave);
+        const bankedAdded = this.hasRunProgress()
+            ? Math.max(
+                  0,
+                  MetaSaveManager.runBankReward(waveReached, this.runState.totalGoldEarned, heatModifiers(this.heat).bankMult) -
+                      this.alreadyBanked
+              )
+            : 0;
+        return { waveReached, bankedAdded, bestWave: MetaSaveManager.getInstance().getData().bestWave };
+    }
+
     /**
-     * Quitting from the pause menu settles the run like a game over (banked gold + best wave), so leaving
-     * early, or leaving endless mode after a victory, never throws away what was earned. A run where
-     * nothing has happened yet pays nothing, so instant restarts can't farm the minimum payout.
+     * "End run" from the pause menu (after its confirm step): settles the run like a game over (banked gold,
+     * best wave, hero best wave), then shows the settlement screen so the player sees what was kept.
+     * Leaving endless mode after a victory only banks what is new since the victory payout.
      */
-    private settleRunOnQuit(): void {
+    private endRunFromPause(): void {
         if (this.isGameOver) return;
         this.isGameOver = true;
+        this.isManualPaused = false;
+        this.isBuildModalOpen = false;
         this.runLog.finish(this.victoryReached ? 'victory' : 'quit', this.makeRunSnapshot());
-        if (this.runState.totalGoldEarned === 0 && this.runState.kills === 0) return;
-        MetaSaveManager.getInstance().recordHeroWave(this.runState.heroId, Math.max(1, this.waves.currentWave));
-        MetaSaveManager.getInstance().recordRunResult(
-            Math.max(1, this.waves.currentWave),
-            this.runState.totalGoldEarned,
-            this.alreadyBanked,
-            heatModifiers(this.heat).bankMult
+
+        const waveReached = Math.max(1, this.waves.currentWave);
+        const meta = MetaSaveManager.getInstance();
+        let result = { isNewBest: false, bankedAdded: 0 };
+        if (this.hasRunProgress()) {
+            meta.recordHeroWave(this.runState.heroId, waveReached);
+            result = meta.recordRunResult(
+                waveReached,
+                this.runState.totalGoldEarned,
+                this.alreadyBanked,
+                heatModifiers(this.heat).bankMult
+            );
+        }
+
+        this.overlay.updateContextPanel(null);
+        this.overlay.showGameOverModal(
+            {
+                waveReached,
+                kills: this.runState.kills,
+                goldEarned: this.runState.totalGoldEarned,
+                bankedAdded: result.bankedAdded,
+                isNewBest: result.isNewBest,
+                heat: this.heat,
+                quit: true,
+            },
+            () => this.scene.restart(),
+            () => this.scene.start('MainMenu')
         );
     }
 

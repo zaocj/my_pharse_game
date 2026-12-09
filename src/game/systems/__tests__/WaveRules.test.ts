@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../../config/constants';
 import {
     bossTypeForWave,
     buildWaveQueue,
@@ -87,15 +88,20 @@ describe('WaveRules: composition', () => {
         expect(q10.some((e) => e.side === 'left') && q10.some((e) => e.side === 'right')).toBe(true);
     });
 
-    it('trims regular units by 30% on Boss waves and caps elites at 4 until victory, then raises the cap in endless', () => {
+    it('trims regular units by 30% on Boss waves and caps elites at 6 until victory, then raises the cap every endless wave', () => {
         expect(regularCount(9)).toBe(33);
         expect(regularCount(10)).toBe(Math.round(36 * 0.7));
+        expect(regularCount(15)).toBe(Math.round(51 * 0.7));
+        // Endless: head count compounds per extra wave
+        expect(regularCount(18)).toBe(Math.round(60 * BALANCE.endlessCountGrowth ** 3));
         expect(eliteCount(1)).toBe(0);
         expect(eliteCount(6)).toBe(3);
-        expect(eliteCount(15)).toBe(4);
-        expect(eliteCount(17)).toBe(5);
-        expect(eliteCount(20)).toBe(6);
-        expect(eliteCount(60)).toBe(10);
+        expect(eliteCount(12)).toBe(6);
+        expect(eliteCount(15)).toBe(6);
+        expect(eliteCount(16)).toBe(7);
+        expect(eliteCount(17)).toBe(8);
+        expect(eliteCount(20)).toBe(11);
+        expect(eliteCount(60)).toBe(BALANCE.eliteCapEndless);
     });
 
     it('introduces Shieldbearers only from wave 6 and Kites only from wave 7', () => {
@@ -147,7 +153,7 @@ describe('WaveRules: composition', () => {
 
     it('adds Beacon Level extra elites on top of the cap', () => {
         expect(eliteCount(1, 1)).toBe(0);
-        expect(eliteCount(10, 1)).toBe(5);
+        expect(eliteCount(10, 1)).toBe(6);
         const base = buildWaveQueue(10, 'right', 0, null, mulberry32(2)).filter((e) => e.isElite).length;
         const hot = buildWaveQueue(10, 'right', 0, null, mulberry32(2), 1).filter((e) => e.isElite).length;
         expect(hot).toBe(base + 1);

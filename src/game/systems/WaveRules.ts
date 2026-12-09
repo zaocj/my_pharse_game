@@ -42,18 +42,26 @@ export function bossTypeForWave(wave: number): EnemyType {
     return BOSS_ROTATION[idx];
 }
 
-/** Regular (non-elite, non-kite, non-boss) enemies in a wave; Boss waves trim 30% to keep pacing fair. */
+/**
+ * Regular (non-elite, non-kite, non-boss) enemies in a wave; Boss waves trim 30% to keep pacing fair.
+ * Endless waves (after the victory wave) also grow the head count by `endlessCountGrowth` per extra wave.
+ */
 export function regularCount(wave: number): number {
-    const raw = 6 + wave * 3;
+    const extra = Math.max(0, wave - BALANCE.victoryWave);
+    const raw = Math.round((6 + wave * 3) * Math.pow(BALANCE.endlessCountGrowth, extra));
     return isBossWave(wave) ? Math.max(4, Math.round(raw * 0.7)) : raw;
 }
 
-/** Elites per wave: capped at `eliteCapBase` through the victory wave, then +1 every 2 endless waves. */
+/**
+ * Elites per wave: wave/2 (rounded down), capped at `eliteCapBase` through the victory wave. In endless the
+ * cap rises by `eliteCapEndlessPerWave` per extra wave (up to `eliteCapEndless`) and the count follows it.
+ */
 export function eliteCount(wave: number, extraElites = 0): number {
     if (wave < 2) return 0;
-    const endlessBonus = Math.max(0, Math.floor((wave - BALANCE.victoryWave) / 2));
-    const cap = Math.min(BALANCE.eliteCapEndless, BALANCE.eliteCapBase + endlessBonus);
-    return Math.min(cap, Math.floor(wave / 2)) + extraElites;
+    const extra = Math.max(0, wave - BALANCE.victoryWave);
+    if (extra === 0) return Math.min(BALANCE.eliteCapBase, Math.floor(wave / 2)) + extraElites;
+    const cap = Math.min(BALANCE.eliteCapEndless, BALANCE.eliteCapBase + extra * BALANCE.eliteCapEndlessPerWave);
+    return Math.min(cap, Math.floor(wave / 2) + extra) + extraElites;
 }
 
 /** Infiltrator squad on the wave before each Boss (4, 9, 14, ...): 2 at first, +1 per chapter. */

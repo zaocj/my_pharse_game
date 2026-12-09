@@ -129,12 +129,17 @@ interface Build {
 /** Rough number of enemies an area hit lands on (frost & mortar splash) */
 const SPLASH_TARGETS: Partial<Record<TurretType, number>> = { frost: 2, mortar: 2.5 };
 
+/** Mirrors TurretSlot.overclockCostAt (that module pulls in Phaser) */
+function overclockCost(level: number): number {
+    return Math.round((BALANCE.overclockBaseCost * Math.pow(BALANCE.overclockCostGrowth, level)) / 5) * 5;
+}
+
 function towerDps(t: TowerSpec, towerDmgMult: number): number {
     if (t.level < 1) return 0;
     const st = TURRET_CONFIGS[t.type].levels[t.level - 1];
     const oc = t.overclock ?? 0;
-    const dmg = st.damage * towerDmgMult * (1 + oc * 0.22) * (SPLASH_TARGETS[t.type] ?? 1);
-    return dmg / (st.fireInterval / (1 + oc * 0.08));
+    const dmg = st.damage * towerDmgMult * (1 + oc * BALANCE.overclockDamagePerLevel) * (SPLASH_TARGETS[t.type] ?? 1);
+    return dmg / (st.fireInterval / (1 + oc * BALANCE.overclockRatePerLevel));
 }
 
 function heroDps(b: Build): number {
@@ -158,7 +163,7 @@ function buildCost(b: Build): number {
         const cfg = TURRET_CONFIGS[t.type];
         gold += cfg.buildCost;
         for (let l = 1; l < t.level; l++) gold += cfg.levels[l - 1].upgradeCost;
-        for (let o = 0; o < (t.overclock ?? 0); o++) gold += 130 + o * 65;
+        for (let o = 0; o < (t.overclock ?? 0); o++) gold += overclockCost(o);
     }
     for (let i = 0; i < b.forgeTiers; i++) gold += RunState.globalUpgradeCost(BALANCE.forgeTowerDmgBaseCost, i);
     for (let i = 0; i < b.temperTiers; i++) gold += RunState.globalUpgradeCost(BALANCE.temperHeroBaseCost, i);
@@ -199,7 +204,7 @@ const BUILDS: Build[] = [
  * Effective DPS = hero + towers * (engaged share), with engaged share 0.5 for one-sided waves and 1 for two-sided.
  */
 function effectiveDps(b: Build, singleSideShare: number): number {
-    const towerMult = 1 + b.forgeTiers * 0.25;
+    const towerMult = 1 + b.forgeTiers * BALANCE.forgeTowerDmgPerTier;
     const towers = b.towers.reduce((s, t) => s + towerDps(t, towerMult), 0);
     const engaged = singleSideShare * 0.5 + (1 - singleSideShare) * 1;
     return heroDps(b) + towers * engaged;
@@ -301,11 +306,11 @@ class AutoBuilder {
                 continue;
             }
             // Shopping list done: overclock maxed towers round-robin
-            const maxed = this.build.towers.filter((t) => t.level === 3);
+            const maxed = this.build.towers.filter((t) => t.level === 3 && (t.overclock ?? 0) < BALANCE.overclockMaxLevel);
             if (maxed.length === 0) return;
             const t = maxed[this.nextOverclock % maxed.length];
             const oc = t.overclock ?? 0;
-            const cost = 130 + oc * 65;
+            const cost = overclockCost(oc);
             if (this.gold < cost) return;
             this.gold -= cost;
             t.overclock = oc + 1;

@@ -328,15 +328,18 @@ export class InteractionSystem {
             });
         } else {
             const ocCost = runState.priceBuild(slot.getOverclockCost());
+            const ocMaxed = slot.isOverclockMaxed();
             actions.push({
                 id: 'overclock-turret',
-                label: t('interact.overclockTower', { oc: slot.overclockLevel + 1 }),
+                label: t('interact.overclockTower', { oc: Math.min(slot.overclockLevel + 1, BALANCE.overclockMaxLevel) }),
                 cost: ocCost,
                 hotkey: '1',
                 skipPrimaryHotkey: true,
                 accent: 'gold',
-                canAfford: runState.gold >= ocCost,
+                canAfford: !ocMaxed && runState.gold >= ocCost,
+                disabledReason: ocMaxed ? t('common.maxTag') : undefined,
                 execute: () => {
+                    if (slot.isOverclockMaxed()) return;
                     if (runState.spendGold(ocCost)) {
                         slot.overclock(runState.structureHpMult);
                         this.sound.play('build');
@@ -657,7 +660,7 @@ export class InteractionSystem {
                 if (runState.isForgeTowerDmgMaxed()) return;
                 if (runState.spendGold(towerDmgCost)) {
                     runState.forgeTurretDamageLevel += 1;
-                    runState.turretDamageBonus += 0.25;
+                    runState.turretDamageBonus += BALANCE.forgeTowerDmgPerTier;
                     this.sound.play('build');
                 }
             },

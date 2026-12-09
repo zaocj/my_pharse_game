@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { BALANCE } from '../../config/constants';
 import { cardsForHero, LEVEL_UP_CARDS } from '../../config/gameData';
 import { HERO_DEFS, HERO_ORDER, LAST_STAND, SKILL_DEFS, WEAPON_STATS } from '../../config/heroes';
 import { MetaSaveData, MetaSaveManager } from '../MetaSaveManager';
@@ -227,7 +228,7 @@ describe('Forge Fortify', () => {
         const c0 = rs.getFortifyCost();
         rs.fortifyLevel = 3;
         expect(rs.getFortifyCost()).toBeGreaterThan(c0);
-        expect(rs.turretDamageMult).toBeCloseTo(base * 1.06 ** 3);
+        expect(rs.turretDamageMult).toBeCloseTo(base * BALANCE.fortifyDamageMult ** 3);
         rs.fortifyLevel = 30;
         expect(Number.isFinite(rs.getFortifyCost())).toBe(true);
     });

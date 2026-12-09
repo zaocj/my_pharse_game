@@ -671,7 +671,7 @@ export class CombatSystem {
                             const nextTarget = this.findRicochetTarget(e.x, e.y, 185, p.hitEnemies, preferAir);
                             if (nextTarget) {
                                 p.bouncesLeft -= 1;
-                                p.damage = Math.max(1, Math.round(p.damage * 0.65));
+                                p.damage = Math.max(1, Math.round(p.damage * 0.5));
                                 const ang = Phaser.Math.Angle.Between(p.x, p.y, nextTarget.x, nextTarget.y);
                                 p.redirectTo(Math.cos(ang) * 560, Math.sin(ang) * 560, 0.7);
                                 this.spawnShards(e.x, e.y, PALETTE.heroSage, 3);

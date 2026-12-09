@@ -67,8 +67,8 @@ export const TOWER_BRANCHES: Record<TurretType, Record<TowerBranch, TowerBranchD
     archer: {
         // Piercer: heavy bolts that go through the front line
         a: { ...BRANCH_DEFAULTS, nameKey: 'branch.archer.a.name', descKey: 'branch.archer.a.desc', damageMult: 1.25, pierce: 2 },
-        // Volley: much faster, lighter arrows (about +30% single-target DPS)
-        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.archer.b.name', descKey: 'branch.archer.b.desc', damageMult: 0.8, intervalMult: 0.62 },
+        // Volley: faster, lighter arrows (about +14% single-target DPS; was +30%)
+        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.archer.b.name', descKey: 'branch.archer.b.desc', damageMult: 0.8, intervalMult: 0.7 },
     },
     frost: {
         // Deep Freeze: stronger, longer, wider slow
@@ -115,9 +115,10 @@ export const TURRET_CONFIGS: Record<TurretType, TurretConfig> = {
         buildCost: 45,
         accentColor: PALETTE.heroSage,
         levels: [
-            { damage: 18, range: 280, fireInterval: 0.56, upgradeCost: 55 },
-            { damage: 28, range: 325, fireInterval: 0.44, upgradeCost: 85 },
-            { damage: 42, range: 370, fireInterval: 0.34, upgradeCost: 0 },
+            { damage: 18, range: 280, fireInterval: 0.56, upgradeCost: 60 },
+            // Lv.2/3 nerfed after run logs (8 Lv.3 archers held waves 5-15 alone): Lv.3 DPS 124 -> 95
+            { damage: 26, range: 325, fireInterval: 0.46, upgradeCost: 95 },
+            { damage: 36, range: 360, fireInterval: 0.38, upgradeCost: 0 },
         ],
     },
     frost: {
@@ -128,8 +129,8 @@ export const TURRET_CONFIGS: Record<TurretType, TurretConfig> = {
         accentColor: PALETTE.frostBlue,
         levels: [
             { damage: 11, range: 235, fireInterval: 1.05, upgradeCost: 65, splashRadius: 92, slowFactor: 0.6, slowDuration: 2.4 },
-            { damage: 18, range: 270, fireInterval: 0.90, upgradeCost: 95, splashRadius: 112, slowFactor: 0.6, slowDuration: 3.0 },
-            { damage: 27, range: 305, fireInterval: 0.76, upgradeCost: 0, splashRadius: 132, slowFactor: 0.55, slowDuration: 3.6 },
+            { damage: 16, range: 270, fireInterval: 0.90, upgradeCost: 100, splashRadius: 112, slowFactor: 0.6, slowDuration: 3.0 },
+            { damage: 23, range: 305, fireInterval: 0.80, upgradeCost: 0, splashRadius: 132, slowFactor: 0.55, slowDuration: 3.6 },
         ],
     },
     mortar: {
@@ -141,8 +142,8 @@ export const TURRET_CONFIGS: Record<TurretType, TurretConfig> = {
         levels: [
             // Nerfed after play logs: enemies bunch up at the walls, so each shell landed on ~3.3 enemies (2x Archer value per gold)
             { damage: 46, range: 320, fireInterval: 2.05, upgradeCost: 80, splashRadius: 74 },
-            { damage: 72, range: 360, fireInterval: 1.75, upgradeCost: 115, splashRadius: 88 },
-            { damage: 110, range: 400, fireInterval: 1.48, upgradeCost: 0, splashRadius: 104 },
+            { damage: 68, range: 360, fireInterval: 1.75, upgradeCost: 125, splashRadius: 88 },
+            { damage: 98, range: 400, fireInterval: 1.55, upgradeCost: 0, splashRadius: 104 },
         ],
     },
 };
@@ -904,8 +905,15 @@ export interface MetaUpgradeDef {
     effectKey: TranslationKey;
     effectPerLevel: number;
     maxLevel: number;
+    /** Price of the first level */
     baseCost: number;
-    costStep: number;
+    /** Each further level costs this many times the previous one (geometric, so the last levels take several runs) */
+    costGrowth: number;
+}
+
+/** Talent price for buying level `level + 1` (geometric, rounded to 5g). */
+export function metaUpgradeCost(def: MetaUpgradeDef, level: number): number {
+    return Math.round((def.baseCost * Math.pow(def.costGrowth, level)) / 5) * 5;
 }
 
 export const META_UPGRADES: MetaUpgradeDef[] = [
@@ -916,8 +924,8 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.startingGold.effect',
         effectPerLevel: 25,
         maxLevel: 5,
-        baseCost: 50,
-        costStep: 110,
+        baseCost: 70,
+        costGrowth: 2.0,
     },
     {
         id: 'heroMight',
@@ -926,8 +934,8 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.heroMight.effect',
         effectPerLevel: 12,
         maxLevel: 5,
-        baseCost: 60,
-        costStep: 140,
+        baseCost: 80,
+        costGrowth: 2.0,
     },
     {
         id: 'wallArmor',
@@ -936,8 +944,8 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.wallArmor.effect',
         effectPerLevel: 15,
         maxLevel: 5,
-        baseCost: 55,
-        costStep: 125,
+        baseCost: 75,
+        costGrowth: 2.0,
     },
     {
         id: 'extraSlot',
@@ -946,8 +954,8 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.extraSlot.effect',
         effectPerLevel: 1,
         maxLevel: 2,
-        baseCost: 120,
-        costStep: 300,
+        baseCost: 200,
+        costGrowth: 3.0,
     },
     {
         id: 'heroVitality',
@@ -956,8 +964,8 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.heroVitality.effect',
         effectPerLevel: 15,
         maxLevel: 5,
-        baseCost: 50,
-        costStep: 110,
+        baseCost: 70,
+        costGrowth: 2.0,
     },
     {
         id: 'scholar',
@@ -966,8 +974,8 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.scholar.effect',
         effectPerLevel: 6,
         maxLevel: 5,
-        baseCost: 60,
-        costStep: 125,
+        baseCost: 80,
+        costGrowth: 2.0,
     },
 ];
 

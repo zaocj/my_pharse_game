@@ -1,6 +1,6 @@
 import { BALANCE } from '../config/constants';
 import { EliteAffix, isEliteAffix } from '../config/eliteAffixes';
-import { EnemyType, META_UPGRADES } from '../config/gameData';
+import { EnemyType, META_UPGRADES, metaUpgradeCost } from '../config/gameData';
 import { clampHeat, MAX_HEAT } from '../systems/HeatLevels';
 import { HERO_DEFS, HeroId, isHeroId } from '../config/heroes';
 
@@ -337,7 +337,7 @@ export class MetaSaveManager {
         if (!def) return 9999;
         const level = this.data.talents[id];
         if (level >= def.maxLevel) return 0;
-        return def.baseCost + level * def.costStep;
+        return metaUpgradeCost(def, level);
     }
 
     public purchaseUpgrade(id: TalentId): boolean {

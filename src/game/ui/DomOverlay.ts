@@ -70,6 +70,15 @@ export interface SettlementStats {
     heat?: number;
     /** Beacon Level newly unlocked by this victory (0/undefined = none) */
     heatUnlocked?: number;
+    /** The player ended the run from the pause menu (settled like a game over, different header) */
+    quit?: boolean;
+}
+
+/** What ending the run from the pause menu would settle right now (shown in the confirm step). */
+export interface QuitPreview {
+    waveReached: number;
+    bankedAdded: number;
+    bestWave: number;
 }
 
 export interface LevelUpModalState {
@@ -1144,11 +1153,52 @@ export class DomOverlay {
         render();
     }
 
-    public showPauseModal(onResume: () => void, onRestart: () => void, onMainMenu: () => void, onToggleLocale: () => void): void {
+    /**
+     * Pause menu. "End run" first asks for confirmation and shows what will be settled (wave reached,
+     * banked gold), so a run is never thrown away silently; confirming hands over to `onEndRun`.
+     */
+    public showPauseModal(
+        onResume: () => void,
+        onEndRun: () => void,
+        onToggleLocale: () => void,
+        getQuitPreview: () => QuitPreview
+    ): void {
         const slot = document.getElementById('hud-modal-slot');
         if (!slot) return;
+        let confirming = false;
+
+        const renderConfirm = () => {
+            const p = getQuitPreview();
+            slot.innerHTML = `
+                <div class="bb-modal-backdrop">
+                    <div class="bb-paper-card bb-pause-card">
+                        <div class="bb-badge bb-badge-coral">${t('pause.confirmBadge')}</div>
+                        <h2 class="bb-modal-title">${t('pause.confirmTitle')}</h2>
+                        <p class="bb-modal-sub">${t('pause.confirmBody', { wave: p.waveReached, gold: p.bankedAdded })}</p>
+                        ${p.waveReached > p.bestWave ? `<p class="bb-modal-sub bb-gold-text">${t('pause.confirmNewBest', { wave: p.waveReached })}</p>` : ''}
+                        <div class="bb-pause-actions">
+                            <button class="bb-btn bb-btn-primary" data-action="back">${t('pause.confirmBack')}</button>
+                            <button class="bb-btn bb-btn-gold" data-action="end">${t('pause.confirmEnd')}</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            slot.querySelector('[data-action="back"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                confirming = false;
+                render();
+            });
+            slot.querySelector('[data-action="end"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onEndRun();
+            });
+        };
 
         const render = () => {
+            if (confirming) {
+                renderConfirm();
+                return;
+            }
             slot.innerHTML = `
                 <div class="bb-modal-backdrop">
                     <div class="bb-paper-card bb-pause-card">
@@ -1157,10 +1207,9 @@ export class DomOverlay {
                         <p class="bb-modal-sub">${t('pause.subtitle')}</p>
                         <div class="bb-pause-actions">
                             <button class="bb-btn bb-btn-primary" data-action="resume">${t('pause.resume')}</button>
-                            <button class="bb-btn bb-btn-gold" data-action="restart">${t('pause.restart')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="settings">${t('settings.open')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="lang">${t('lang.toggle')}</button>
-                            <button class="bb-btn bb-btn-ghost" data-action="menu">${t('pause.menu')}</button>
+                            <button class="bb-btn bb-btn-gold" data-action="endrun">${t('pause.endRun')}</button>
                             ${runLogExportButton()}
                         </div>
                     </div>
@@ -1171,9 +1220,10 @@ export class DomOverlay {
                 e.stopPropagation();
                 onResume();
             });
-            slot.querySelector('[data-action="restart"]')?.addEventListener('click', (e) => {
+            slot.querySelector('[data-action="endrun"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                onRestart();
+                confirming = true;
+                render();
             });
             slot.querySelector('[data-action="lang"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -1182,10 +1232,6 @@ export class DomOverlay {
             slot.querySelector('[data-action="settings"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 openSettingsPanel(slot);
-            });
-            slot.querySelector('[data-action="menu"]')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                onMainMenu();
             });
             bindRunLogExport(slot);
         };
@@ -1214,7 +1260,7 @@ export class DomOverlay {
                             isVictory
                                 ? `<div class="bb-badge bb-badge-mint">${t('victory.badge')}</div>
                         <h2 class="bb-modal-title">${t('victory.title', { goal: BALANCE.victoryWave })}</h2>`
-                                : `<div class="bb-badge bb-badge-coral">${stats.isNewBest ? t('gameover.newBest') : t('gameover.fallen')}</div>
+                                : `<div class="bb-badge ${stats.quit ? 'bb-badge-slate' : 'bb-badge-coral'}">${stats.isNewBest ? t('gameover.newBest') : stats.quit ? t('gameover.quit') : t('gameover.fallen')}</div>
                         <h2 class="bb-modal-title">${t('gameover.title')}</h2>`
                         }
                         <div class="bb-stats-row">

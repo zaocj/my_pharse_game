@@ -393,12 +393,21 @@ export class TurretSlot {
         return true;
     }
 
+    /** Overclock price for going from `level` to `level + 1` (grows x1.6, rounded to 5g). */
+    public static overclockCostAt(level: number): number {
+        return Math.round((BALANCE.overclockBaseCost * Math.pow(BALANCE.overclockCostGrowth, level)) / 5) * 5;
+    }
+
     public getOverclockCost(): number {
-        return 130 + this.overclockLevel * 65;
+        return TurretSlot.overclockCostAt(this.overclockLevel);
+    }
+
+    public isOverclockMaxed(): boolean {
+        return this.overclockLevel >= BALANCE.overclockMaxLevel;
     }
 
     public overclock(structureHpMult: number): boolean {
-        if (!this.turretType || this.level < 3) return false;
+        if (!this.turretType || this.level < 3 || this.isOverclockMaxed()) return false;
         this.overclockLevel += 1;
         this.maxHp += Math.round(35 * structureHpMult);
         this.hp = this.maxHp;
@@ -408,11 +417,11 @@ export class TurretSlot {
     }
 
     public getEffectiveDamageMult(): number {
-        return 1 + this.overclockLevel * 0.22;
+        return 1 + this.overclockLevel * BALANCE.overclockDamagePerLevel;
     }
 
     public getEffectiveFireRateMult(): number {
-        return 1 + this.overclockLevel * 0.08;
+        return 1 + this.overclockLevel * BALANCE.overclockRatePerLevel;
     }
 
     public getCurrentStats(): TurretLevelStat | null {
@@ -462,7 +471,7 @@ export class TurretSlot {
         if (this.level >= 2) invested += cfg.levels[0].upgradeCost;
         if (this.level >= 3) invested += cfg.levels[1].upgradeCost;
         for (let i = 0; i < this.overclockLevel; i++) {
-            invested += 130 + i * 65;
+            invested += TurretSlot.overclockCostAt(i);
         }
         return Math.round(invested * 0.6);
     }

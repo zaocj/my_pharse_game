@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../config/constants';
-import { CARD_RARITY_WEIGHTS, CardRarity, LEVEL_UP_CARDS } from '../../config/gameData';
+import { CARD_RARITY_WEIGHTS, CardRarity, LEVEL_UP_CARDS, META_UPGRADES, metaUpgradeCost } from '../../config/gameData';
 import { MetaSaveData, MetaSaveManager } from '../MetaSaveManager';
 import { RunState } from '../RunState';
 
@@ -127,5 +127,26 @@ describe('Beacon Level unlocks', () => {
 
     it('multiplies banked gold by the Beacon Level bonus', () => {
         expect(MetaSaveManager.runBankReward(15, 1000, 1.3)).toBe(Math.floor(MetaSaveManager.runBankReward(15, 1000) * 1.3));
+    });
+});
+
+describe('Permanent talents take several runs to max', () => {
+    it('prices levels geometrically', () => {
+        for (const def of META_UPGRADES) {
+            for (let l = 1; l < def.maxLevel; l++) {
+                expect(metaUpgradeCost(def, l)).toBeGreaterThanOrEqual(metaUpgradeCost(def, l - 1) * 1.8);
+            }
+        }
+    });
+
+    it('a heat-0 victory (about 7500 gold earned) buys well under a fifth of all talent levels', () => {
+        const total = META_UPGRADES.reduce((s, d) => {
+            for (let l = 0; l < d.maxLevel; l++) s += metaUpgradeCost(d, l);
+            return s;
+        }, 0);
+        const oneWin = MetaSaveManager.runBankReward(BALANCE.victoryWave, 7500) + BALANCE.victoryBankBonus;
+        expect(BALANCE.bankGoldRate).toBeGreaterThanOrEqual(0.15);
+        expect(BALANCE.bankGoldRate).toBeLessThanOrEqual(0.2);
+        expect(oneWin / total).toBeLessThan(0.15);
     });
 });

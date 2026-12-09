@@ -188,6 +188,14 @@ export const BALANCE = {
     globalUpgradeCostGrowth: 1.6,
     temperHeroBaseCost: 80,
     forgeTowerDmgBaseCost: 75,
+    /** Forge "All Tower DMG": additive tower damage per tier (was +25%: towers carried runs, the hero didn't matter) */
+    forgeTowerDmgPerTier: 0.15,
+    /** Lv.3 tower Overclock: capped (was uncapped: one Archer reached +9 = ~5x DPS), price grows per level */
+    overclockMaxLevel: 3,
+    overclockBaseCost: 150,
+    overclockCostGrowth: 1.6,
+    overclockDamagePerLevel: 0.15,
+    overclockRatePerLevel: 0.05,
     /** Enemy gold drops grow +2% per wave (was 3%: late runs banked 2000-3000 unspent gold) */
     goldRewardPerWave: 0.02,
     /** From this wave on, kill gold & XP taper by `lateRewardTaper` per wave, down to `lateRewardFloor` */
@@ -197,19 +205,24 @@ export const BALANCE = {
     /** Forge "Fortify" (repeatable gold sink): towers +6% damage, structures +5% max HP per tier */
     fortifyBaseCost: 180,
     fortifyCostGrowth: 1.25,
-    fortifyDamageMult: 1.06,
+    fortifyDamageMult: 1.04,
     fortifyHpMult: 1.05,
 
     /** Clearing this wave wins the run (the player may continue in endless mode) */
     victoryWave: 15,
     victoryBankBonus: 150,
     /** Share of a run's earned gold that is banked for permanent talents (plus 10 per wave reached) */
-    bankGoldRate: 0.18,
-    /** Endless mode (waves after victoryWave): enemy & Boss HP multiply by this per extra wave */
-    endlessHpGrowth: 1.12,
-    /** Elite cap per wave up to victoryWave; endless adds 1 more every 2 waves, up to the endless cap */
-    eliteCapBase: 4,
-    eliteCapEndless: 10,
+    bankGoldRate: 0.15,
+    /** Endless mode (waves after victoryWave): enemy & Boss HP multiply by this per extra wave (compounding) */
+    endlessHpGrowth: 1.18,
+    /** Endless mode: enemy damage multiplies by this per extra wave (compounding) */
+    endlessDmgGrowth: 1.06,
+    /** Endless mode: regular enemy count multiplies by this per extra wave (compounding) */
+    endlessCountGrowth: 1.04,
+    /** Elite cap per wave up to victoryWave; endless adds `eliteCapEndlessPerWave` per extra wave, up to the endless cap */
+    eliteCapBase: 6,
+    eliteCapEndlessPerWave: 1,
+    eliteCapEndless: 24,
     /** Every Nth wave (the Boss wave) closes a chapter and pays a gold bonus */
     chapterWaves: 5,
     chapterGoldBase: 50,

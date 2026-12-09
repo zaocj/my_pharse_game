@@ -411,7 +411,7 @@ export class RunState {
     }
 
     public getLoneHeroDamageBonusPct(): number {
-        return Math.round(this.loneHeroRatio * 180);
+        return Math.round(this.loneHeroRatio * BALANCE.loneHeroDmgBonus * 100);
     }
 
     /** Tax Caravan payout: grows with the wave so the card stays relevant late in the run. */
@@ -526,7 +526,7 @@ export class RunState {
 
     public getHeroFireInterval(): number {
         const base = WEAPON_STATS[this.weaponForm].interval;
-        const loneRateMult = 1 + this.loneHeroRatio * 1.1;
+        const loneRateMult = 1 + this.loneHeroRatio * BALANCE.loneHeroRateBonus;
         const tranceMult = 1 + this.tranceStacks * 0.06;
         const standMult = this.lastStandActive ? LAST_STAND.attackSpeedMult : 1;
         return Math.max(0.08, base / (this.heroFireRateMult * loneRateMult * this.getOverdriveSpeedMult() * tranceMult * standMult));
@@ -534,7 +534,7 @@ export class RunState {
 
     public getHeroDamage(): number {
         const base = this.heroDef.baseDamage * WEAPON_STATS[this.weaponForm].damageMult;
-        const loneDmgMult = 1 + this.loneHeroRatio * 1.8;
+        const loneDmgMult = 1 + this.loneHeroRatio * BALANCE.loneHeroDmgBonus;
         const goldDmgMult = 1 + this.getGoldenBastionBonus();
         const standMult = this.lastStandActive ? LAST_STAND.damageMult : 1;
         return Math.round(base * this.heroDamageMult * loneDmgMult * goldDmgMult * standMult);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../config/constants';
 import { ENEMY_CONFIGS } from '../../config/gameData';
-import { scaledEnemyStats } from '../EnemyScaling';
+import { scaledEnemyStats, midHpMult } from '../EnemyScaling';
 import { clampHeat, heatModifiers, MAX_HEAT } from '../HeatLevels';
 
 describe('Beacon Levels', () => {
@@ -24,7 +24,7 @@ describe('Beacon Levels', () => {
     });
 
     it('gives each Boss type its own HP share', () => {
-        const curve = BALANCE.bossBaseHp + 5 * BALANCE.bossHpPerWave;
+        const curve = (BALANCE.bossBaseHp + 5 * BALANCE.bossHpPerWave) * midHpMult(10);
         expect(scaledEnemyStats('mothership', 10, false).maxHp).toBe(Math.round(curve * 0.75));
         expect(scaledEnemyStats('siegeTower', 10, false).maxHp).toBe(Math.round(curve * 1.15));
     });

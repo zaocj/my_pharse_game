@@ -149,15 +149,15 @@ describe('RunState roguelite card pool, evolutions, reroll/banish & Lone Hero', 
         // No turrets, all 10 walls intact => 8/18 solitude
         rs.updateLoneHeroRatio(10, 10, 0, 8);
         expect(rs.loneHeroRatio).toBeCloseTo(8 / 18, 5);
-        expect(rs.getHeroDamage()).toBe(Math.round(BALANCE.heroBaseDamage * (1 + (8 / 18) * 1.8)));
+        expect(rs.getHeroDamage()).toBe(Math.round(BALANCE.heroBaseDamage * (1 + (8 / 18) * BALANCE.loneHeroDmgBonus)));
         expect(rs.getHeroSpeed()).toBeCloseTo(BALANCE.heroBaseSpeed * (1 + (8 / 18) * 0.22), 5);
 
         // No turrets, 0 intact walls => 100% solitude (max boost)
         rs.updateLoneHeroRatio(0, 10, 0, 8);
         expect(rs.loneHeroRatio).toBe(1);
-        expect(rs.getLoneHeroDamageBonusPct()).toBe(180);
-        expect(rs.getHeroDamage()).toBe(Math.round(BALANCE.heroBaseDamage * 2.8));
-        expect(rs.getHeroFireInterval()).toBeCloseTo(baseInterval / 2.1, 5);
+        expect(rs.getLoneHeroDamageBonusPct()).toBe(100);
+        expect(rs.getHeroDamage()).toBe(Math.round(BALANCE.heroBaseDamage * 2.0));
+        expect(rs.getHeroFireInterval()).toBeCloseTo(baseInterval / 1.6, 5);
         expect(rs.getHeroRange()).toBe(baseRange + 120);
         expect(rs.getHeroMaxHp()).toBe(baseHp + 180);
         expect(rs.getHeroBonusRegen()).toBe(14);

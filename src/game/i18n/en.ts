@@ -264,7 +264,7 @@ export const en = {
     'card.ricochet_arrows.title': 'Ricochet Arrows',
     'card.ricochet_arrows.desc': 'Archer Tower arrows bounce to +1 nearby enemy on hit for 50% damage.',
     'card.lone_hero.title': 'Lone Bastion',
-    'card.lone_hero.desc': 'Fewer towers & intact walls vastly boost Hero DMG (up to +180%), Fire Rate (+110%), Range, HP & Regen (Move Speed capped at +22%).',
+    'card.lone_hero.desc': 'Fewer towers & intact walls vastly boost Hero DMG (up to +100%), Fire Rate (+60%), Range, HP & Regen (Move Speed capped at +22%).',
     'card.golden_bastion.title': 'Golden Bastion',
     'card.golden_bastion.desc': 'Every 100 Gold held grants +6% damage to Hero and all towers (up to +42% at 700g).',
 

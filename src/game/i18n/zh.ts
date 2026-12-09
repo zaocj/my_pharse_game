@@ -266,7 +266,7 @@ export const zh: Record<TranslationKey, string> = {
     'card.ricochet_arrows.title': '跳弹箭矢',
     'card.ricochet_arrows.desc': '箭塔箭矢命中敌人后向附近 +1 个目标弹射，造成 50% 伤害。',
     'card.lone_hero.title': '孤胆英雄',
-    'card.lone_hero.desc': '场上炮塔与完好城墙越少，英雄全属性大幅提升：最高伤害 +180%、攻速 +110%、射程 +120、生命 +180 与持续回血（移速上限 +22%）。',
+    'card.lone_hero.desc': '场上炮塔与完好城墙越少，英雄全属性大幅提升：最高伤害 +100%、攻速 +60%、射程 +120、生命 +180 与持续回血（移速上限 +22%）。',
     'card.golden_bastion.title': '黄金壁垒',
     'card.golden_bastion.desc': '每持有 100 金币，英雄与全体炮塔伤害 +6%（700 金币达上限 +42%）。',
 

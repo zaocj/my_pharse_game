@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../config/constants';
 import { ENEMY_CONFIGS } from '../../config/gameData';
-import { endlessDmgMult, endlessHpMult, expectedKillGold, goldDropChance, lateRewardMult, rollKillGold, scaledEnemyStats } from '../EnemyScaling';
+import { endlessDmgMult, endlessHpMult, expectedKillGold, goldDropChance, lateRewardMult, midHpMult, rollKillGold, scaledEnemyStats } from '../EnemyScaling';
 
 describe('EnemyScaling', () => {
     it('scales regular HP +22% per wave and elites x2.3', () => {
         expect(scaledEnemyStats('infantry', 1, false).maxHp).toBe(ENEMY_CONFIGS.infantry.maxHp);
-        expect(scaledEnemyStats('infantry', 11, false).maxHp).toBe(Math.round(ENEMY_CONFIGS.infantry.maxHp * 3.2));
+        expect(scaledEnemyStats('infantry', 7, false).maxHp).toBe(Math.round(ENEMY_CONFIGS.infantry.maxHp * 2.32));
+        expect(scaledEnemyStats('infantry', 11, false).maxHp).toBe(Math.round(ENEMY_CONFIGS.infantry.maxHp * 3.2 * midHpMult(11)));
         expect(scaledEnemyStats('infantry', 1, true).maxHp).toBe(Math.round(ENEMY_CONFIGS.infantry.maxHp * 2.3));
     });
 
     it('uses the dedicated Boss HP formula', () => {
         expect(scaledEnemyStats('colossus', 5, false).maxHp).toBe(BALANCE.bossBaseHp);
-        expect(scaledEnemyStats('colossus', 10, false).maxHp).toBe(BALANCE.bossBaseHp + 5 * BALANCE.bossHpPerWave);
+        expect(scaledEnemyStats('colossus', 10, false).maxHp).toBe(Math.round((BALANCE.bossBaseHp + 5 * BALANCE.bossHpPerWave) * midHpMult(10)));
     });
 
     it('grows gold drops per wave, then tapers kill gold & XP late', () => {
@@ -34,14 +35,23 @@ describe('EnemyScaling', () => {
         expect(summon.maxHp).toBe(normal.maxHp);
     });
 
+    it('ramps HP from midHpGrowthStartWave and freezes the ramp at the victory wave', () => {
+        const s = BALANCE.midHpGrowthStartWave;
+        expect(midHpMult(s)).toBe(1);
+        expect(midHpMult(s + 1)).toBeCloseTo(BALANCE.midHpGrowth);
+        const atVictory = BALANCE.midHpGrowth ** (BALANCE.victoryWave - s);
+        expect(midHpMult(BALANCE.victoryWave)).toBeCloseTo(atVictory);
+        expect(midHpMult(BALANCE.victoryWave + 5)).toBeCloseTo(atVictory);
+    });
+
     it('compounds HP only after the victory wave (endless mode)', () => {
         const v = BALANCE.victoryWave;
         expect(endlessHpMult(v)).toBe(1);
         expect(endlessHpMult(v + 2)).toBeCloseTo(BALANCE.endlessHpGrowth ** 2);
         const linear = ENEMY_CONFIGS.infantry.maxHp * (1 + (v + 1) * 0.22);
-        expect(scaledEnemyStats('infantry', v + 2, false).maxHp).toBe(Math.round(linear * BALANCE.endlessHpGrowth ** 2));
+        expect(scaledEnemyStats('infantry', v + 2, false).maxHp).toBe(Math.round(linear * BALANCE.endlessHpGrowth ** 2 * midHpMult(v)));
         const bossLinear = BALANCE.bossBaseHp + (v + 5 - 5) * BALANCE.bossHpPerWave;
-        expect(scaledEnemyStats('colossus', v + 5, false).maxHp).toBe(Math.round(bossLinear * BALANCE.endlessHpGrowth ** 5));
+        expect(scaledEnemyStats('colossus', v + 5, false).maxHp).toBe(Math.round(bossLinear * BALANCE.endlessHpGrowth ** 5 * midHpMult(v)));
     });
 
     it('compounds damage only after the victory wave (endless mode)', () => {

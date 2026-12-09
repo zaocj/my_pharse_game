@@ -225,6 +225,12 @@ export const BALANCE = {
     victoryBankBonus: 150,
     /** Share of a run's earned gold that is banked for permanent talents (plus 10 per wave reached) */
     bankGoldRate: 0.15,
+    /** Mid-game HP ramp: from this wave on, enemy & Boss HP multiply by `midHpGrowth` per wave (compounding, frozen after victoryWave) */
+    midHpGrowthStartWave: 8,
+    midHpGrowth: 1.06,
+    /** Lone Bastion card at full ratio (no towers, no walls): hero damage +100%, fire rate +60% */
+    loneHeroDmgBonus: 1.0,
+    loneHeroRateBonus: 0.6,
     /** Endless mode (waves after victoryWave): enemy & Boss HP multiply by this per extra wave (compounding) */
     endlessHpGrowth: 1.18,
     /** Endless mode: enemy damage multiplies by this per extra wave (compounding) */

@@ -13,10 +13,10 @@
  * Usage: npm run sim -- [maxWave] [--heat=N] [--card-gain=1.06] [--repair-share=0.15]
  */
 import { BALANCE } from '../src/game/config/constants';
-import { EnemyType, TURRET_CONFIGS, TurretType } from '../src/game/config/gameData';
+import { ENEMY_CONFIGS, EnemyType, TURRET_CONFIGS, TurretType } from '../src/game/config/gameData';
 import { heatModifiers } from '../src/game/systems/HeatLevels';
 import { RunState } from '../src/game/state/RunState';
-import { scaledEnemyStats } from '../src/game/systems/EnemyScaling';
+import { expectedKillGold, scaledEnemyStats } from '../src/game/systems/EnemyScaling';
 import {
     bossTypeForWave,
     buildWaveQueue,
@@ -85,7 +85,7 @@ function averageWave(wave: number, samples: number, heat: number): WaveStats {
             enemies += 1;
             totalHp += st.maxHp;
             spawnSeconds += e.delay;
-            gold += st.goldReward;
+            gold += expectedKillGold(st.goldReward, e.isElite, Boolean(ENEMY_CONFIGS[e.type].isBoss));
             xp += st.xpReward;
         }
     }

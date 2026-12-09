@@ -272,6 +272,9 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
         wallDamageMult: 0,
         color: PALETTE.enemyScout,
         isFlying: true,
+        // Frost can't slow it: Deep Freeze towers next to the walls left Kites crawling at the wall,
+        // which read as "blocked". It flies straight to the Citadel; only towers and the hero can hit it.
+        slowFloor: 1,
     },
     sapper: {
         type: 'sapper',
@@ -488,6 +491,14 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         titleKey: 'card.war_chest.title',
         tagKeys: ['card.tag.citadel', 'card.tag.goldRepair'],
         descKey: 'card.war_chest.desc',
+    },
+    {
+        id: 'lucky_charm',
+        rarity: 'rare',
+        maxStacks: 3,
+        titleKey: 'card.lucky_charm.title',
+        tagKeys: ['card.tag.goldRepair', 'card.tag.luck'],
+        descKey: 'card.lucky_charm.desc',
     },
     {
         id: 'sharpshooter',

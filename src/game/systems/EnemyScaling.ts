@@ -68,7 +68,37 @@ export function scaledEnemyStats(
         damage: Math.round(cfg.damage * waveDmgScale * (elite ? 1.45 : 1) * mods.enemyDmgMult * endlessDmgMult(wave)),
         speed: cfg.speed * (elite ? 0.94 : 1),
         radius: Math.round(cfg.radius * (elite ? 1.26 : 1)),
-        goldReward: Math.round(cfg.goldReward * (elite ? 2.4 : 1) * waveGoldScale * summonGoldMult * lateMult),
-        xpReward: Math.round(cfg.xpReward * (elite ? 2.3 : 1) * summonXpMult * lateMult),
+        goldReward: Math.round(
+            cfg.goldReward * (elite ? BALANCE.eliteGoldMult : 1) * (isBoss ? BALANCE.bossGoldMult : 1) * waveGoldScale * summonGoldMult * lateMult
+        ),
+        xpReward: Math.round(
+            cfg.xpReward * (elite ? 2.3 : isBoss ? 1 : BALANCE.regularXpMult) * summonXpMult * lateMult
+        ),
     };
+}
+
+/** Chance that a regular (non-elite, non-Boss) kill drops gold, raised by Lucky Charm stacks. */
+export function goldDropChance(luckStacks: number): number {
+    return Math.min(1, BALANCE.goldDropChance + luckStacks * BALANCE.luckDropChancePerStack);
+}
+
+/** Gold per drop multiplier from Lucky Charm stacks (applies to every kill, elites & Bosses too). */
+export function luckGoldMult(luckStacks: number): number {
+    return 1 + luckStacks * BALANCE.luckGoldMultPerStack;
+}
+
+/**
+ * Gold a kill actually drops: regular enemies only drop with `goldDropChance`, elites and Bosses always do.
+ * `rng` is injectable for tests.
+ */
+export function rollKillGold(goldReward: number, isElite: boolean, isBoss: boolean, luckStacks: number, rng: () => number = Math.random): number {
+    if (goldReward <= 0) return 0;
+    if (!isElite && !isBoss && rng() >= goldDropChance(luckStacks)) return 0;
+    return Math.round(goldReward * luckGoldMult(luckStacks));
+}
+
+/** Average gold of one kill (balance model). */
+export function expectedKillGold(goldReward: number, isElite: boolean, isBoss: boolean, luckStacks = 0): number {
+    const chance = isElite || isBoss ? 1 : goldDropChance(luckStacks);
+    return goldReward * luckGoldMult(luckStacks) * chance;
 }

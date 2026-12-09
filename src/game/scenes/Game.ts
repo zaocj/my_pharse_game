@@ -1204,6 +1204,9 @@ export class Game extends Scene {
                 this.runState.heroMaxHpBonus += 30;
                 this.hero.healFull();
                 break;
+            case 'lucky_charm':
+                this.runState.luckStacks += 1;
+                break;
             case 'war_chest':
                 this.runState.addGold(this.runState.getWarChestGold(), false);
                 this.citadel.heal(Math.round(this.citadel.maxHp * 0.15));

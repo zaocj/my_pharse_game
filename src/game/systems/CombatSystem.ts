@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { rollKillGold } from './EnemyScaling';
 import { FeedbackFx } from './FeedbackFx';
 import { shakeCamera } from './ScreenShake';
 import { distanceToSegment, leadAimPoint } from './Aiming';
@@ -1592,9 +1593,9 @@ export class CombatSystem {
                 this.fx.tear(e);
                 if (e.isBoss) {
                     // Boss drops a shower of gold & XP pickups + triggers Boss death celebration & bonus upgrade
-                    const coinPieces = 6;
+                    const coinPieces = 8;
                     const xpPieces = 5;
-                    const coinVal = Math.max(1, Math.round(e.goldReward / coinPieces));
+                    const coinVal = Math.max(1, Math.round(rollKillGold(e.goldReward, false, true, runState.luckStacks) / coinPieces));
                     const xpVal = Math.max(1, Math.round(e.xpReward / xpPieces));
                     for (let c = 0; c < coinPieces; c++) {
                         this.pickups.push(
@@ -1610,7 +1611,8 @@ export class CombatSystem {
                 } else {
                     this.sound.play('kill');
                     this.spawnShards(e.x, e.y, e.color, e.isElite ? 6 : 5);
-                    if (e.goldReward > 0) this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, e.goldReward));
+                    const gold = rollKillGold(e.goldReward, e.isElite, false, runState.luckStacks);
+                    if (gold > 0) this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, gold));
                     if (e.xpReward > 0) this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
                 }
                 // Glacial Shatter: slowed enemies burst on death, splashing frost damage & chill

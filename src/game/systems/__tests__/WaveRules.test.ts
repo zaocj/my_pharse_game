@@ -89,11 +89,12 @@ describe('WaveRules: composition', () => {
     });
 
     it('trims regular units by 30% on Boss waves and caps elites at 6 until victory, then raises the cap every endless wave', () => {
-        expect(regularCount(9)).toBe(33);
-        expect(regularCount(10)).toBe(Math.round(36 * 0.7));
-        expect(regularCount(15)).toBe(Math.round(51 * 0.7));
+        const k = BALANCE.enemyCountMult;
+        expect(regularCount(9)).toBe(33 * k);
+        expect(regularCount(10)).toBe(Math.round(36 * k * 0.7));
+        expect(regularCount(15)).toBe(Math.round(51 * k * 0.7));
         // Endless: head count compounds per extra wave
-        expect(regularCount(18)).toBe(Math.round(60 * BALANCE.endlessCountGrowth ** 3));
+        expect(regularCount(18)).toBe(Math.round(60 * k * BALANCE.endlessCountGrowth ** 3));
         expect(eliteCount(1)).toBe(0);
         expect(eliteCount(6)).toBe(3);
         expect(eliteCount(12)).toBe(6);

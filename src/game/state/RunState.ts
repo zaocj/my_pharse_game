@@ -1,3 +1,4 @@
+import { goldDropChance, luckGoldMult } from '../systems/EnemyScaling';
 import { BALANCE } from '../config/constants';
 import {
     CARD_RARITY_ORDER,
@@ -88,6 +89,8 @@ export class RunState {
 
     // Counter-card & tower-mechanic modifiers
     public airDamageMult: number;
+    /** Lucky Charm stacks: higher gold drop chance & bigger drops */
+    public luckStacks: number;
     public mortarDamageMult: number;
     public mortarSplashMult: number;
     public heroShieldIgnore: number;
@@ -154,6 +157,7 @@ export class RunState {
         this.structureHpMult = 1 + meta.talents.wallArmor * 0.15;
 
         this.airDamageMult = 1;
+        this.luckStacks = 0;
         this.mortarDamageMult = 1;
         this.mortarSplashMult = 1;
         this.heroShieldIgnore = 0;
@@ -408,7 +412,11 @@ export class RunState {
 
     /** Live numbers interpolated into card descriptions (e.g. Tax Caravan's current payout). */
     public getCardDescParams(): Record<string, number> {
-        return { gold: this.getWarChestGold() };
+        return {
+            gold: this.getWarChestGold(),
+            luckChance: Math.round(goldDropChance(this.luckStacks + 1) * 100),
+            luckGold: Math.round((luckGoldMult(this.luckStacks + 1) - 1) * 100),
+        };
     }
 
     public getGoldenBastionBonus(): number {

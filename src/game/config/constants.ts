@@ -196,6 +196,18 @@ export const BALANCE = {
     overclockCostGrowth: 1.6,
     overclockDamagePerLevel: 0.15,
     overclockRatePerLevel: 0.05,
+    /** Regular enemies drop gold only this often (jack, 2026-12-09: gold piled up 3000-4000 unspent) */
+    goldDropChance: 0.15,
+    /** "Lucky Charm" card, per stack: + drop chance for regular enemies, + gold per drop (all kills) */
+    luckDropChancePerStack: 0.08,
+    luckGoldMultPerStack: 0.3,
+    /** Elites always drop gold, this many times a regular enemy's amount; Bosses multiply their own drop */
+    eliteGoldMult: 4,
+    bossGoldMult: 2.5,
+    /** Regular enemies per wave are multiplied by this (spawn gaps shrink by the same factor, so waves last as long) */
+    enemyCountMult: 2,
+    /** XP per regular (non-elite, non-Boss) kill, so doubled head counts don't double the card flow */
+    regularXpMult: 0.5,
     /** Enemy gold drops grow +2% per wave (was 3%: late runs banked 2000-3000 unspent gold) */
     goldRewardPerWave: 0.02,
     /** From this wave on, kill gold & XP taper by `lateRewardTaper` per wave, down to `lateRewardFloor` */

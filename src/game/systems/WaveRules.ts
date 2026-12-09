@@ -48,8 +48,8 @@ export function bossTypeForWave(wave: number): EnemyType {
  */
 export function regularCount(wave: number): number {
     const extra = Math.max(0, wave - BALANCE.victoryWave);
-    const raw = Math.round((6 + wave * 3) * Math.pow(BALANCE.endlessCountGrowth, extra));
-    return isBossWave(wave) ? Math.max(4, Math.round(raw * 0.7)) : raw;
+    const raw = Math.round((6 + wave * 3) * BALANCE.enemyCountMult * Math.pow(BALANCE.endlessCountGrowth, extra));
+    return isBossWave(wave) ? Math.max(4 * BALANCE.enemyCountMult, Math.round(raw * 0.7)) : raw;
 }
 
 /**
@@ -89,7 +89,8 @@ export function craneFlockSize(wave: number): number {
 }
 
 export function baseSpawnInterval(wave: number): number {
-    return Math.max(0.38, 1.05 - wave * 0.055) * BALANCE.twoSidedSpawnDelayMult;
+    // Gaps shrink with `enemyCountMult` so a doubled wave arrives in the same time (twice as dense)
+    return (Math.max(0.38, 1.05 - wave * 0.055) * BALANCE.twoSidedSpawnDelayMult) / BALANCE.enemyCountMult;
 }
 
 export function elitePool(wave: number): EnemyType[] {

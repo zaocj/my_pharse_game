@@ -312,6 +312,8 @@ export class Enemy {
     }
 
     public applySlow(factor: number, duration: number): void {
+        // slowFloor 1 = can't be slowed (Paper Kite glides straight over the walls)
+        if (this.slowFloor >= 1) return;
         const effectiveFactor = Math.max(this.slowFloor, factor);
         this.slowFactor = Math.min(this.slowFactor, effectiveFactor);
         this.slowTimer = Math.max(this.slowTimer, duration);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../config/constants';
 import { ENEMY_CONFIGS } from '../../config/gameData';
-import { endlessDmgMult, endlessHpMult, lateRewardMult, scaledEnemyStats } from '../EnemyScaling';
+import { endlessDmgMult, endlessHpMult, expectedKillGold, goldDropChance, lateRewardMult, rollKillGold, scaledEnemyStats } from '../EnemyScaling';
 
 describe('EnemyScaling', () => {
     it('scales regular HP +22% per wave and elites x2.3', () => {
@@ -50,5 +50,22 @@ describe('EnemyScaling', () => {
         expect(endlessDmgMult(v + 4)).toBeCloseTo(BALANCE.endlessDmgGrowth ** 4);
         const linear = ENEMY_CONFIGS.infantry.damage * (1 + (v + 3) * 0.1);
         expect(scaledEnemyStats('infantry', v + 4, false).damage).toBe(Math.round(linear * BALANCE.endlessDmgGrowth ** 4));
+    });
+
+    it('regular kills drop gold only by chance, elites & Bosses always; Lucky Charm raises chance and amount', () => {
+        expect(goldDropChance(0)).toBeCloseTo(BALANCE.goldDropChance);
+        expect(goldDropChance(2)).toBeCloseTo(BALANCE.goldDropChance + 2 * BALANCE.luckDropChancePerStack);
+        // rng just under / at the chance
+        expect(rollKillGold(10, false, false, 0, () => BALANCE.goldDropChance - 0.001)).toBe(10);
+        expect(rollKillGold(10, false, false, 0, () => BALANCE.goldDropChance)).toBe(0);
+        expect(rollKillGold(10, true, false, 0, () => 0.99)).toBe(10);
+        expect(rollKillGold(100, false, true, 0, () => 0.99)).toBe(100);
+        expect(rollKillGold(10, true, false, 1, () => 0.99)).toBe(Math.round(10 * (1 + BALANCE.luckGoldMultPerStack)));
+        expect(expectedKillGold(10, false, false)).toBeCloseTo(10 * BALANCE.goldDropChance);
+        // Elites carry a big fixed multiple; regular XP is cut so doubled waves don't double level-ups
+        const reg = scaledEnemyStats('infantry', 5, false);
+        const eli = scaledEnemyStats('infantry', 5, true);
+        expect(Math.abs(eli.goldReward - reg.goldReward * BALANCE.eliteGoldMult)).toBeLessThanOrEqual(BALANCE.eliteGoldMult);
+        expect(reg.xpReward).toBe(Math.round(ENEMY_CONFIGS.infantry.xpReward * BALANCE.regularXpMult));
     });
 });

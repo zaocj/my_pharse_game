@@ -1,6 +1,6 @@
 {
   "name": "bastion-and-beyond",
-  "description": "Bastion & Beyond: a single-screen roguelite tower defense built with Phaser 4, Vite and TypeScript.",
+  "description": "Midnight Desk Wars (午夜书桌大作战): a single-screen roguelite tower defense built with Phaser 4, Vite and TypeScript.",
   "version": "0.2.0",
   "private": true,
   "license": "MIT",

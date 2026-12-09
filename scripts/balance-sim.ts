@@ -340,7 +340,7 @@ export function main(args: string[]): void {
     const costs = BUILDS.map(buildCost);
     const auto = new AutoBuilder();
 
-    console.log('\nBastion & Beyond balance model (analytic; no movement or talents)');
+    console.log('\nMidnight Desk Wars balance model (analytic; no movement or talents)');
     console.log(
         `Averages over ${SAMPLES} random wave rolls. Victory wave: ${BALANCE.victoryWave}. Beacon Level: ${heat}. ` +
             `Card gain: x${cardGain}/card. Repair share: ${Math.round(repairShare * 100)}%.`

@@ -1,6 +1,6 @@
-# AGENTS.md — *Bastion & Beyond* Architecture & Conventions
+# AGENTS.md — *Midnight Desk Wars (午夜书桌大作战)* Architecture & Conventions
 
-This document defines the modular architecture, responsibilities, and engineering conventions for **Bastion & Beyond** (Vite + TypeScript + Phaser 4.2.1). Keep responsibilities strictly separated across modules—do not mix rendering, simulation state, audio synthesis, and DOM overlays into a single class.
+This document defines the modular architecture, responsibilities, and engineering conventions for **Midnight Desk Wars (午夜书桌大作战)** (Vite + TypeScript + Phaser 4.2.1). Keep responsibilities strictly separated across modules—do not mix rendering, simulation state, audio synthesis, and DOM overlays into a single class.
 
 ---
 

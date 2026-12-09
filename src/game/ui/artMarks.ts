@@ -1,3 +1,5 @@
+import { ICON_SVG_INNER } from './iconArt';
+
 /**
  * Inline SVG marks for the DOM UI (zero external assets).
  * Shapes follow the v1 minimalist design board: a colored disc with a paper-cut
@@ -79,7 +81,7 @@ export function badgeSvg(id: string, size = 22): string {
     return `<svg class="bb-cat-badge" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" data-badge="${id}"><circle cx="21.5" cy="22.5" r="16" fill="#2F3542" opacity="0.14"/><circle cx="20" cy="20" r="16" fill="${def.color}"/>${def.glyph}</svg>`;
 }
 
-/** Bastion mark: two wall bars guarding a keep with the hero (green) and a gold forge. */
+/** Game mark: the Midnight Desk Wars icon (origami ranger under a paper moon). */
 export function logoMarkSvg(size = 56): string {
-    return `<svg class="bb-logo-mark" width="${size}" height="${size}" viewBox="0 0 132 132" aria-hidden="true"><rect x="6" y="10" width="120" height="120" rx="30" fill="#2F3542" opacity="0.14"/><rect x="2" y="4" width="120" height="120" rx="30" fill="#F5F2EB" stroke="#E8E3D9" stroke-width="2"/><rect x="22" y="26" width="14" height="76" rx="5" fill="#2F3542"/><rect x="88" y="26" width="14" height="76" rx="5" fill="#2F3542"/><rect x="44" y="40" width="36" height="36" rx="10" fill="#57606F"/><rect x="52" y="48" width="20" height="20" rx="6" fill="#FDFCF9"/><circle cx="62" cy="58" r="6" fill="#00B894"/><rect x="54" y="86" width="16" height="10" rx="3" fill="#FDCB6E"/></svg>`;
+    return `<svg class="bb-logo-mark" width="${size}" height="${size}" viewBox="0 0 512 512" aria-hidden="true">${ICON_SVG_INNER}</svg>`;
 }

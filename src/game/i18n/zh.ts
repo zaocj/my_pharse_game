@@ -1,8 +1,8 @@
 import { TranslationKey } from './en';
 
 export const zh: Record<TranslationKey, string> = {
-    'app.title': '堡垒与远方 · Bastion & Beyond',
-    'app.loading': '正在构筑城邦...',
+    'app.title': '午夜书桌大作战 · Midnight Desk Wars',
+    'app.loading': '正在铺开切割垫...',
     'lang.toggle': 'EN',
 
     // Common
@@ -22,7 +22,7 @@ export const zh: Record<TranslationKey, string> = {
 
     // Main Menu
     'menu.badge': '单屏 ROGUELITE 迷你塔防',
-    'menu.title': '堡垒与远方',
+    'menu.title': '午夜书桌大作战',
     'menu.subtitle': '筑墙建塔固守主堡，跃出城门迎击潮水般的敌军。',
     'menu.bestWave': '历史最高波次',
     'menu.bankedGold': '库存金币',

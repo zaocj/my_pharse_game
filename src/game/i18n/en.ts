@@ -1,6 +1,6 @@
 export const en = {
-    'app.title': 'Bastion & Beyond',
-    'app.loading': 'Preparing Bastion...',
+    'app.title': 'Midnight Desk Wars',
+    'app.loading': 'Unrolling the cutting mat...',
     'lang.toggle': '中文',
 
     // Common
@@ -20,7 +20,7 @@ export const en = {
 
     // Main Menu
     'menu.badge': 'SINGLE-SCREEN ROGUELITE DEFENSE',
-    'menu.title': 'Bastion & Beyond',
+    'menu.title': 'Midnight Desk Wars',
     'menu.subtitle': 'Defend the Citadel walls, build tiered towers, and sally forth beyond the gate.',
     'menu.bestWave': 'BEST WAVE',
     'menu.bankedGold': 'BANKED GOLD',

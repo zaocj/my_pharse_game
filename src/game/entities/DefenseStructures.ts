@@ -316,7 +316,7 @@ export class WallSegment {
  * Painted tower art: spritesheet `tower-<type>` (2x, 128x192 cells, foot at (64,178)),
  * frames 0 = Lv.1, 1 = Lv.2, 2 = Lv.3 branch A, 3 = Lv.3 branch B. Types without a sheet stay code-drawn.
  */
-const TOWER_ART_SCALE = 0.66;
+const TOWER_ART_SCALE = 0.52;
 const TOWER_ART_FOOT_Y = 16;
 
 function towerArtFrame(level: number, branch: TowerBranch | null): number {

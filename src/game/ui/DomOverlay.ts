@@ -1,7 +1,7 @@
 import { EliteAffix, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
 import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
 import { openSettingsPanel } from './SettingsPanel';
-import { CARD_ART, HERO_ART, HUD_ICONS } from './v2Art';
+import { CARD_ART, HUD_ICONS } from './v2Art';
 import { HERO_DEFS, HERO_ORDER, isHeroId, SKILL_DEFS } from '../config/heroes';
 import { downloadRunLogs, isRunLogExportEnabled } from '../state/RunLog';
 
@@ -31,8 +31,50 @@ function bindRunLogExport(slot: HTMLElement): void {
     });
 }
 
-function cardArtHtml(badgeId: string): string {
+/** One frame of a hero sprite sheet (6x5 cells) as a CSS-cropped div. */
+function heroSpriteHtml(heroId: string, size = 84, frame = 0): string {
+    const x = ((frame % 6) / 5) * 100;
+    const y = (Math.floor(frame / 6) / 4) * 100;
+    return `<div class="bb-sprite" style="width:${size}px;height:${size}px;background-image:url('assets/sprites/hero-${heroId}.png');background-size:600% 500%;background-position:${x}% ${y}%"></div>`;
+}
+
+/** One frame of a painted tower sheet (4 cells of 128x192). */
+function towerSpriteHtml(type: string, frame: number, height = 84): string {
+    const w = Math.round((height * 128) / 192);
+    return `<div class="bb-sprite" style="width:${w}px;height:${height}px;background-image:url('assets/sprites/tower-${type}.png');background-size:400% 100%;background-position:${(frame / 3) * 100}% 0"></div>`;
+}
+
+/** Card header art drawn from jack's paper assets (heroes, towers, castle, coins). */
+function paperCardArt(badgeId: string, heroId: string): string | null {
+    const img = (src: string, h: number) => `<img class="bb-art-img" src="${src}" style="height:${h}px" alt="" aria-hidden="true">`;
+    switch (badgeId) {
+        case 'hero':
+            return heroSpriteHtml(heroId, 92);
+        case 'melee':
+            return heroSpriteHtml('vanguard', 92);
+        case 'engineer':
+            return heroSpriteHtml('engineer', 92);
+        case 'evolution':
+            return heroSpriteHtml(heroId, 92, 12);
+        case 'archer':
+        case 'frost':
+        case 'mortar':
+            return towerSpriteHtml(badgeId, 1, 86);
+        case 'allTowers':
+            return towerSpriteHtml('archer', 0, 70) + towerSpriteHtml('frost', 0, 70) + towerSpriteHtml('mortar', 0, 70);
+        case 'economy':
+            return img('assets/ui/icon-coin.png', 40) + img('assets/ui/icon-coin.png', 54) + img('assets/ui/icon-coin.png', 40);
+        case 'fortress':
+            return img('assets/map/citadel.png', 78);
+        default:
+            return null;
+    }
+}
+
+function cardArtHtml(badgeId: string, heroId = 'ranger'): string {
     const art = CARD_ART[badgeId] ?? CARD_ART.allTowers;
+    const paper = paperCardArt(badgeId, heroId);
+    if (paper) return `<div class="bb-card-art bb-card-art-paper" style="background:${art.tint}">${paper}</div>`;
     return `<div class="bb-card-art" style="background:${art.tint}">${art.svg}</div>`;
 }
 import {
@@ -286,7 +328,7 @@ export class DomOverlay {
             return `
                 <div class="bb-hero-card ${selected ? 'is-selected' : ''} ${owned ? 'is-owned' : 'is-locked'}" ${owned ? `data-pick-hero="${id}"` : ''}>
                     <div class="bb-hero-head">
-                        <div class="bb-hero-portrait">${HERO_ART[id] ?? ''}</div>
+                        <div class="bb-hero-portrait">${heroSpriteHtml(id, 76)}</div>
                         <div>
                             <div class="bb-hero-name">${t(def.nameKey)}</div>
                             <span class="bb-hero-role">${t(def.roleKey)}</span>
@@ -954,7 +996,7 @@ export class DomOverlay {
                                     const pendingEvo = runState.getPendingEvolutionForCard(c.id);
                                     return `
                                 <div class="bb-choice-card bb-rarity-${c.rarity}" role="button" tabindex="0" data-choice="${idx}">
-                                    ${cardArtHtml(badgeIdForTag(c.tagKeys[0]))}
+                                    ${cardArtHtml(badgeIdForTag(c.tagKeys[0]), runState.heroId)}
                                     <div class="bb-choice-top">
                                         <div class="bb-choice-top-left">
                                             ${badgeSvg(badgeIdForTag(c.tagKeys[0]))}

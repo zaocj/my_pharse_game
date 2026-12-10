@@ -13,6 +13,13 @@ function setBtnLabel(btn: Element, text: string): void {
 }
 
 /** Dev / ?log builds only: a button that downloads the stored run logs as JSON. */
+/** Paper-craft UI art (public/assets/ui, from jack's generated sheet). */
+const UI_IMG = {
+    coin: '<img class="bb-ico-img" src="assets/ui/icon-coin.png" alt="" aria-hidden="true">',
+    xp: '<img class="bb-ico-img" src="assets/ui/icon-xp.png" alt="" aria-hidden="true">',
+    heart: '<img class="bb-ico-img" src="assets/ui/icon-heart.png" alt="" aria-hidden="true">',
+} as const;
+
 function runLogExportButton(): string {
     return isRunLogExportEnabled() ? `<button class="bb-btn bb-btn-ghost" data-action="export-log">${t('runlog.export')}</button>` : '';
 }
@@ -340,11 +347,11 @@ export class DomOverlay {
             <div class="bb-hud-top">
                 <div class="bb-hud-group bb-hud-left">
                     <div class="bb-pill bb-pill-gold">
-                        ${HUD_ICONS.coin}
+                        ${UI_IMG.coin}
                         <span id="hud-gold">0</span>g
                     </div>
                     <div class="bb-pill bb-pill-xp">
-                        ${HUD_ICONS.xp}
+                        ${UI_IMG.xp}
                         <span class="bb-lv-label" id="hud-level">${t('common.lvUpper', { lv: 1 })}</span>
                         <div class="bb-bar-track bb-xp-track">
                             <div class="bb-bar-fill bb-xp-fill" id="hud-xp-fill"></div>
@@ -352,7 +359,7 @@ export class DomOverlay {
                     </div>
                     ${heat > 0 ? `<div class="bb-pill bb-pill-heat" id="hud-heat-pill" data-level="${heat}">${t('hud.heatPill', { level: heat })}</div>` : ''}
                     <div class="bb-pill bb-pill-core">
-                        ${HUD_ICONS.core}
+                        ${UI_IMG.heart}
                         <span class="bb-core-label" id="hud-core-label">${t('hud.core')}</span>
                         <span id="hud-core-hp">500</span>
                     </div>

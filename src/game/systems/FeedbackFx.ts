@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Enemy } from '../entities/Enemy';
-import { PickupKind } from '../entities/Pickup';
+import { pickupArt, PickupKind } from '../entities/Pickup';
 
 /** Where the HUD pills sit in game coordinates (the DOM HUD is laid over the 1280x720 canvas). */
 const HUD_TARGET: Record<PickupKind, { x: number; y: number }> = {
@@ -92,16 +92,17 @@ export class FeedbackFx {
         this.flyerCursor = (this.flyerCursor + 1) % this.flyerPool.length;
         this.scene.tweens.killTweensOf(img);
         const target = HUD_TARGET[kind];
-        img.setTexture(kind === 'gold' ? 'pickup-gold' : 'pickup-xp')
+        const art = pickupArt(this.scene, kind);
+        img.setTexture(art.key)
             .setPosition(x, y)
-            .setScale(1)
+            .setScale(art.scale)
             .setAlpha(1)
             .setVisible(true);
         this.scene.tweens.add({
             targets: img,
             x: target.x,
             y: target.y,
-            scale: 0.55,
+            scale: 0.55 * art.scale,
             duration: 420,
             ease: 'Cubic.easeIn',
             onComplete: () => {

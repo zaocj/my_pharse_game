@@ -9,6 +9,12 @@ export class Preloader extends Scene {
         super('Preloader');
     }
 
+    preload(): void {
+        // Paper-craft UI art (ui-paper-assets): world pickups use these when present
+        this.load.image('ui-coin', 'assets/ui/icon-coin.png');
+        this.load.image('ui-xp', 'assets/ui/icon-xp.png');
+    }
+
     create(): void {
         applyCameraScale(this);
         this.cameras.main.setBackgroundColor(PALETTE.bg);

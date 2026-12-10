@@ -2,6 +2,19 @@ import Phaser from 'phaser';
 
 export type PickupKind = 'gold' | 'xp';
 
+/** Display size (game px) of the paper pickup art; the PNGs are 96px. */
+const PICKUP_ART_SIZE = 22;
+
+/** Texture + base scale for a pickup: the loaded paper art if present, else the generated 24px texture. */
+export function pickupArt(scene: Phaser.Scene, kind: PickupKind): { key: string; scale: number } {
+    const art = kind === 'gold' ? 'ui-coin' : 'ui-xp';
+    if (scene.textures.exists(art)) {
+        const f = scene.textures.getFrame(art);
+        return { key: art, scale: PICKUP_ART_SIZE / Math.max(f.width, f.height) };
+    }
+    return { key: kind === 'gold' ? 'pickup-gold' : 'pickup-xp', scale: 1 };
+}
+
 export class Pickup {
     public readonly kind: PickupKind;
     public readonly value: number;
@@ -27,14 +40,15 @@ export class Pickup {
         this.vx = Math.cos(angle) * popSpeed;
         this.vy = Math.sin(angle) * popSpeed;
 
+        const art = pickupArt(scene, kind);
         this.sprite = scene.add
-            .image(x, y, kind === 'gold' ? 'pickup-gold' : 'pickup-xp')
+            .image(x, y, art.key)
             .setDepth(24)
-            .setScale(0.2);
+            .setScale(0.2 * art.scale);
 
         scene.tweens.add({
             targets: this.sprite,
-            scale: 1,
+            scale: art.scale,
             duration: 180,
             ease: 'Back.easeOut',
         });

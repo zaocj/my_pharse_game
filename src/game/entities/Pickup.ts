@@ -5,12 +5,14 @@ export type PickupKind = 'gold' | 'xp';
 /** Display size (game px) of the paper pickup art; the PNGs are 96px. */
 const PICKUP_ART_SIZE = 22;
 
-/** Texture + base scale for a pickup: the loaded paper art if present, else the generated 24px texture. */
+/**
+ * Texture + base scale for a pickup. Gold uses the loaded paper coin if present;
+ * XP always uses the code-drawn mint gem (jack preferred it over the paper XP art).
+ */
 export function pickupArt(scene: Phaser.Scene, kind: PickupKind): { key: string; scale: number } {
-    const art = kind === 'gold' ? 'ui-coin' : 'ui-xp';
-    if (scene.textures.exists(art)) {
-        const f = scene.textures.getFrame(art);
-        return { key: art, scale: PICKUP_ART_SIZE / Math.max(f.width, f.height) };
+    if (kind === 'gold' && scene.textures.exists('ui-coin')) {
+        const f = scene.textures.getFrame('ui-coin');
+        return { key: 'ui-coin', scale: PICKUP_ART_SIZE / Math.max(f.width, f.height) };
     }
     return { key: kind === 'gold' ? 'pickup-gold' : 'pickup-xp', scale: 1 };
 }

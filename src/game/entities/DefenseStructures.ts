@@ -144,8 +144,10 @@ export class ForgePad {
 
     constructor(scene: Phaser.Scene) {
         this.container = scene.add.container(this.x, this.y).setDepth(15);
-        const g = scene.add.graphics();
-        drawForge(g);
+        // jack's paper armory (2x art, ~113px wide); code-drawn forge is the fallback
+        const g = scene.textures.exists('armory')
+            ? scene.add.image(0, 0, 'armory').setOrigin(0.5, 0.55).setScale(0.56)
+            : drawForge(scene.add.graphics());
 
         this.labelText = scene.add
             .text(0, 38, t('world.forgeArmory'), {

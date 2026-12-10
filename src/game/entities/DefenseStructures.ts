@@ -312,6 +312,18 @@ export class WallSegment {
     }
 }
 
+/**
+ * Painted tower art: spritesheet `tower-<type>` (2x, 128x192 cells, foot at (64,178)),
+ * frames 0 = Lv.1, 1 = Lv.2, 2 = Lv.3 branch A, 3 = Lv.3 branch B. Types without a sheet stay code-drawn.
+ */
+const TOWER_ART_SCALE = 0.66;
+const TOWER_ART_FOOT_Y = 16;
+
+function towerArtFrame(level: number, branch: TowerBranch | null): number {
+    if (level >= 3) return branch === 'b' ? 3 : 2;
+    return Math.max(0, level - 1);
+}
+
 export class TurretSlot {
     public readonly id: string;
     public readonly side: Side;
@@ -341,6 +353,8 @@ export class TurretSlot {
     /** Lv.3 path token (sage diamond = path A, coral chevrons = path B), opposite corner from the overclock badge */
     private branchGfx: Phaser.GameObjects.Graphics;
     private headScale = 1;
+    /** Painted tower sprite (null until a type with a sheet is built) */
+    private towerImg: Phaser.GameObjects.Sprite | null = null;
 
     constructor(
         scene: Phaser.Scene,
@@ -360,7 +374,8 @@ export class TurretSlot {
         this.labelKey = labelKey;
         this.aimAngle = side === 'left' ? Math.PI : 0;
 
-        this.container = scene.add.container(x, y).setDepth(22);
+        // lower slots draw over the slot above them, so tall painted towers overlap correctly
+        this.container = scene.add.container(x, y).setDepth(22 + y / 1000);
         this.baseGfx = scene.add.graphics();
         this.headGfx = scene.add.graphics();
         this.hpBg = scene.add.rectangle(0, 40, 36, 5, PALETTE.slateDark, 0.25).setVisible(false);
@@ -536,6 +551,20 @@ export class TurretSlot {
     }
 
     public recoil(): void {
+        const img = this.towerImg;
+        if (img?.visible) {
+            // whole painted tower squashes on its foot when it fires
+            this.scene.tweens.killTweensOf(img);
+            img.setScale(TOWER_ART_SCALE);
+            this.scene.tweens.add({
+                targets: img,
+                scaleX: TOWER_ART_SCALE * 1.06,
+                scaleY: TOWER_ART_SCALE * 0.93,
+                duration: 60,
+                yoyo: true,
+            });
+            return;
+        }
         this.scene.tweens.killTweensOf(this.headGfx);
         this.headGfx.setScale(this.headScale);
         this.scene.tweens.add({
@@ -592,6 +621,10 @@ export class TurretSlot {
 
         g.setScale(TOWER_SCALE);
         this.branchGfx.clear();
+        this.towerImg?.setVisible(false);
+        this.levelBadge.setPosition(20, -30);
+        this.hpBg.setY(40);
+        this.hpFill.setY(40);
         if (!this.unlocked || !this.turretType) {
             drawEmptySlot(g, !this.unlocked);
             this.levelBadge.setVisible(false);
@@ -600,14 +633,32 @@ export class TurretSlot {
             return;
         }
 
-        drawTowerBody(g, this.turretType, this.level);
-        const pivot = TOWER_HEAD_PIVOT[this.turretType];
-        h.setPosition(pivot.x * TOWER_SCALE, pivot.y * TOWER_SCALE);
-        this.headScale = TOWER_SCALE;
-        h.setScale(TOWER_SCALE);
-        drawTowerHead(h, this.turretType, this.level);
+        const sheet = `tower-${this.turretType}`;
+        if (this.scene.textures.exists(sheet)) {
+            if (!this.towerImg) {
+                this.towerImg = this.scene.add.sprite(0, TOWER_ART_FOOT_Y, sheet, 0).setOrigin(0.5, 178 / 192);
+                this.container.addAt(this.towerImg, 2);
+            }
+            this.scene.tweens.killTweensOf(this.towerImg);
+            this.towerImg
+                .setTexture(sheet, towerArtFrame(this.level, this.branch))
+                .setScale(TOWER_ART_SCALE)
+                .setFlipX(this.side === 'left')
+                .setVisible(true);
+            // the painting already shows level and branch; keep the overclock capsule beside the base
+            this.levelBadge.setPosition(this.side === 'left' ? -24 : 24, 8);
+            this.hpBg.setY(30);
+            this.hpFill.setY(30);
+        } else {
+            drawTowerBody(g, this.turretType, this.level);
+            const pivot = TOWER_HEAD_PIVOT[this.turretType];
+            h.setPosition(pivot.x * TOWER_SCALE, pivot.y * TOWER_SCALE);
+            this.headScale = TOWER_SCALE;
+            h.setScale(TOWER_SCALE);
+            drawTowerHead(h, this.turretType, this.level);
 
-        if (this.branch) this.drawBranchToken();
+            if (this.branch) this.drawBranchToken();
+        }
 
         // Level is shown by the tower's shape and the three pips; overclock gets a gold "+N" capsule
         if (this.overclockLevel > 0) {

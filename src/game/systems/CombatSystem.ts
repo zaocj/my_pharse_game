@@ -46,6 +46,58 @@ interface ScorchZone {
     field: FireField;
 }
 
+/** Engineer's thrown set square: out to range, then homes back to the hero; hits each enemy once per leg. */
+interface ThrownRuler {
+    x: number;
+    y: number;
+    sx: number;
+    sy: number;
+    dx: number;
+    dy: number;
+    dist: number;
+    t: number;
+    outTime: number;
+    returning: boolean;
+    speed: number;
+    retSpeed: number;
+    damage: number;
+    hitOut: Set<Enemy>;
+    hitBack: Set<Enemy>;
+    gfx: Phaser.GameObjects.Graphics;
+    spin: number;
+    life: number;
+}
+
+/** Hit radius of a thrown set square (added to the enemy radius) */
+const RULER_HIT_RADIUS = 13;
+
+/** Folded-paper 30-60-90 set square with its cut-out and tick marks, centred on its centroid. */
+function drawSetSquare(g: Phaser.GameObjects.Graphics): void {
+    const cx = -2.7;
+    const cy = 2.7;
+    const P = (x: number, y: number) => ({ x: x - cx, y: y - cy });
+    const a = P(-10, 10);
+    const b = P(13, 10);
+    const c = P(-10, -13);
+    g.fillStyle(PALETTE.slateDark, 0.18);
+    g.fillTriangle(a.x + 2, a.y + 3, b.x + 2, b.y + 3, c.x + 2, c.y + 3);
+    g.fillStyle(PALETTE.goldMustard, 1);
+    g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+    g.fillStyle(PALETTE.goldMustardDark, 1);
+    g.fillTriangle(a.x, a.y, b.x, b.y, (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3);
+    const i1 = P(-5.5, 5.5);
+    const i2 = P(3, 5.5);
+    const i3 = P(-5.5, -3);
+    g.fillStyle(PALETTE.bg, 1);
+    g.fillTriangle(i1.x, i1.y, i2.x, i2.y, i3.x, i3.y);
+    g.lineStyle(1.2, PALETTE.slateDark, 0.55);
+    g.strokeTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+    for (let k = 1; k < 6; k++) {
+        const t = P(-10 + k * 3.8, 10);
+        g.lineBetween(t.x, t.y, t.x, t.y - (k % 2 ? 2 : 3.4));
+    }
+}
+
 interface ClusterBomb {
     startX: number;
     startY: number;
@@ -92,6 +144,7 @@ export class CombatSystem {
     public projectiles: Projectile[] = [];
     public pickups: Pickup[] = [];
     private scorchZones: ScorchZone[] = [];
+    private rulers: ThrownRuler[] = [];
     private clusterBombs: ClusterBomb[] = [];
     /** Recycled floating damage numbers, shown only for big hits (mortar, heavy crossbow, glacial shatter) */
     private damageTexts: Phaser.GameObjects.Text[] = [];
@@ -158,6 +211,7 @@ export class CombatSystem {
         else this.updateHeroFiring(hero, runState);
         this.updateTurretFiring(dt, turrets, runState);
         this.updateProjectiles(dt, runState, hero, turrets);
+        this.updateRulers(dt, hero, runState);
         this.updateClusterBombs(dt, runState);
         this.updateScorchZones(dt, runState);
         this.updateEnemies(dt, hero, citadel, walls, turrets, barricades, callbacks);
@@ -214,7 +268,11 @@ export class CombatSystem {
             const spread = w.spread ?? 0;
             for (let i = 0; i < pellets; i++) {
                 const off = (i - (pellets - 1) / 2) * spread;
-                this.spawnHeroProjectile(hero.x, hero.y, targetAngle + off, speed, damage, pierce, kind, w.shotKnockback ?? 0);
+                if (w.boomerang) {
+                    this.spawnRuler(hero.x, hero.y, targetAngle + off, speed, damage, range);
+                } else {
+                    this.spawnHeroProjectile(hero.x, hero.y, targetAngle + off, speed, damage, pierce, kind, w.shotKnockback ?? 0);
+                }
             }
             this.sound.play(w.sound ?? 'shoot', panFromX(hero.x));
         }
@@ -417,6 +475,88 @@ export class CombatSystem {
             this.spawnShards(hero.x + Math.cos(a) * 30, hero.y + Math.sin(a) * 30, PALETTE.heroSageDark, 1);
         }
         this.sound.play('mortarHit', panFromX(hero.x));
+    }
+
+    private spawnRuler(x: number, y: number, angle: number, speed: number, damage: number, range: number): void {
+        const dist = Math.max(90, range);
+        const gfx = this.scene.add.graphics({ x, y }).setDepth(38);
+        drawSetSquare(gfx);
+        this.rulers.push({
+            x,
+            y,
+            sx: x,
+            sy: y,
+            dx: Math.cos(angle),
+            dy: Math.sin(angle),
+            dist,
+            t: 0,
+            // decelerating out-leg: x(u) = 1 - (1 - u)^2 starts at `speed` and stops at the far end
+            outTime: (2 * dist) / speed,
+            returning: false,
+            speed,
+            retSpeed: 0,
+            damage,
+            hitOut: new Set(),
+            hitBack: new Set(),
+            gfx,
+            spin: angle,
+            life: 0,
+        });
+    }
+
+    private updateRulers(dt: number, hero: Hero, runState: RunState): void {
+        for (let i = this.rulers.length - 1; i >= 0; i--) {
+            const r = this.rulers[i];
+            r.life += dt;
+            r.spin += dt * 17;
+            const px = r.x;
+            const py = r.y;
+            if (!r.returning) {
+                r.t += dt;
+                const u = Math.min(1, r.t / r.outTime);
+                const k = 1 - (1 - u) * (1 - u);
+                r.x = r.sx + r.dx * r.dist * k;
+                r.y = r.sy + r.dy * r.dist * k;
+                if (u >= 1) r.returning = true;
+            } else {
+                if (hero.isDead || r.life > 5) {
+                    r.gfx.destroy();
+                    this.rulers.splice(i, 1);
+                    continue;
+                }
+                r.retSpeed = Math.min(r.speed * 1.2, r.retSpeed + r.speed * 3 * dt);
+                const tx = hero.x - r.x;
+                const ty = hero.y - r.y;
+                const d = Math.hypot(tx, ty);
+                if (d < 16) {
+                    r.gfx.destroy();
+                    this.rulers.splice(i, 1);
+                    continue;
+                }
+                const step = Math.min(d, r.retSpeed * dt);
+                r.x += (tx / d) * step;
+                r.y += (ty / d) * step;
+            }
+            r.gfx.setPosition(r.x, r.y).setRotation(r.spin);
+
+            const hitSet = r.returning ? r.hitBack : r.hitOut;
+            const vx = r.x - px;
+            const vy = r.y - py;
+            for (const e of this.enemies) {
+                if (!e.alive || hitSet.has(e)) continue;
+                if (Phaser.Math.Distance.Between(r.x, r.y, e.x, e.y) > e.radius + RULER_HIT_RADIUS) continue;
+                hitSet.add(e);
+                let dmg = r.damage * (e.isFlying ? runState.airDamageMult : 1);
+                // shieldbearers still block from the front, like a nail would (shield-ignore cards apply)
+                if (e.frontalReduction > 0 && e.frontalConeDeg > 0 && isFrontalHit(e.getFaceDir(), vx, vy, e.frontalConeDeg)) {
+                    dmg *= 1 - e.frontalReduction * (1 - runState.heroShieldIgnore);
+                }
+                dmg = Math.max(1, Math.round(dmg));
+                const dealt = this.applyDamageToEnemy(e, dmg, runState, 'hero', false, vx, vy);
+                if (dealt > 0 && e.alive) this.spawnShards(e.x, e.y, e.color, 2);
+                this.sound.play('hit', panFromX(e.x));
+            }
+        }
     }
 
     private spawnHeroProjectile(
@@ -1853,6 +1993,8 @@ export class CombatSystem {
         for (const p of this.projectiles) p.destroy();
         for (const pk of this.pickups) pk.destroy();
         this.blast.destroyAll();
+        for (const r of this.rulers) r.gfx.destroy();
+        this.rulers = [];
         for (const b of this.clusterBombs) b.shape.destroy();
         this.enemies = [];
         this.projectiles = [];

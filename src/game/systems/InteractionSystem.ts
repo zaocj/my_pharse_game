@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { WEAPON_STATS } from '../config/heroes';
 import { BALANCE, PALETTE } from '../config/constants';
 import { TOWER_BRANCHES, TowerBranch, TURRET_CONFIGS, TurretType } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
@@ -624,36 +623,14 @@ export class InteractionSystem {
         const loc = I18nManager.getInstance().getLocale();
         const actions: InteractionAction[] = [];
 
-        // Weapons for this hero (the first one is the starting weapon)
-        const accents: InteractionAction['accent'][] = ['sage', 'coral'];
-        runState.heroDef.weapons.slice(1).forEach((form, i) => {
-            const stats = WEAPON_STATS[form];
-            const owned = runState.isWeaponUnlocked(form);
-            const equipped = runState.weaponForm === form;
-            const name = t(stats.nameKey);
-            actions.push({
-                id: `forge-weapon-${form}`,
-                label: equipped ? t('interact.weaponEquipped', { name }) : name,
-                cost: equipped || owned ? 0 : stats.forgeCost,
-                costLabel: !equipped && owned ? t('common.equipTag') : undefined,
-                hotkey: String(i + 1),
-                accent: accents[i % accents.length],
-                canAfford: !equipped && (owned || runState.gold >= stats.forgeCost),
-                disabledReason: equipped ? t('common.activeTag') : undefined,
-                execute: () => {
-                    if (runState.unlockAndEquipWeapon(form, stats.forgeCost)) {
-                        this.sound.play('build');
-                    }
-                },
-            });
-        });
+        // Weapons are fixed per hero now (the sprite holds one weapon); attack forms come from cards
         const towerDmgMaxed = runState.isForgeTowerDmgMaxed();
         const towerDmgCost = towerDmgMaxed ? 0 : runState.getForgeTurretUpgradeCost();
         actions.push({
             id: 'forge-tower-dmg',
             label: t('interact.towerDmg', { tier: Math.min(runState.forgeTurretDamageLevel + 1, BALANCE.globalUpgradeMaxTier) }),
             cost: towerDmgCost,
-            hotkey: '3',
+            hotkey: '1',
             accent: 'frost',
             canAfford: !towerDmgMaxed && runState.gold >= towerDmgCost,
             disabledReason: towerDmgMaxed ? t('common.maxTag') : undefined,
@@ -673,7 +650,7 @@ export class InteractionSystem {
             id: 'forge-fortify',
             label: t('interact.fortify', { tier: runState.fortifyLevel + 1 }),
             cost: fortifyCost,
-            hotkey: '4',
+            hotkey: '2',
             accent: 'gold',
             canAfford: runState.gold >= fortifyCost,
             execute: () => {

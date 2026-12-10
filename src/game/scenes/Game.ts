@@ -1184,6 +1184,7 @@ export class Game extends Scene {
             this.pendingChoices[0]?.source ?? 'level',
             this.currentLevelUpChoices.map((c) => c.id)
         );
+        if (card.weaponForm) this.runState.weaponForm = card.weaponForm;
         switch (card.id) {
             case 'rapid_fire':
                 this.runState.heroFireRateMult *= 1.25;

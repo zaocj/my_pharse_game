@@ -257,6 +257,8 @@ export class RunState {
     public isCardEligible(card: LevelUpCard): boolean {
         if (card.heroes && !card.heroes.includes(this.heroId)) return false;
         if (this.banishedCardIds.has(card.id)) return false;
+        // one weapon-form card per run: once the hero has switched form, the other form cards leave the pool
+        if (card.weaponForm && this.weaponForm !== this.heroDef.weapons[0]) return false;
         return this.getCardStacks(card.id) < card.maxStacks;
     }
 

@@ -92,7 +92,7 @@ export const HERO_DEFS: Record<HeroId, HeroDef> = {
         speedMult: 1.06,
         baseLifesteal: 0.05,
         baseDamageReduction: 0.12,
-        weapons: ['sword', 'twinblades', 'greataxe'],
+        weapons: ['sword'],
         skill: 'lastStand',
         buildCostMult: 1,
         repairCostMult: 1,
@@ -109,7 +109,7 @@ export const HERO_DEFS: Record<HeroId, HeroDef> = {
         speedMult: 1,
         baseLifesteal: 0,
         baseDamageReduction: 0.05,
-        weapons: ['nailgun', 'scattergun', 'rivetcannon'],
+        weapons: ['ruler', 'ruler3'],
         skill: 'deploySentry',
         buildCostMult: 0.85,
         repairCostMult: 0.8,
@@ -141,6 +141,8 @@ export interface WeaponStats {
     projectileSpeed?: number;
     /** Push-back per hit, px (ranged) */
     shotKnockback?: number;
+    /** Thrown set-square: flies out to range, turns and homes back to the hero, hitting everything on both legs */
+    boomerang?: boolean;
     sound?: 'shoot' | 'crossbow';
     // melee
     /** Reach from the hero's center to the enemy's edge, px */
@@ -209,6 +211,26 @@ export const WEAPON_STATS: Record<WeaponForm, WeaponStats> = {
         projectileSpeed: 700,
         shotKnockback: 16,
         sound: 'crossbow',
+    },
+    ruler: {
+        damageMult: 0.9,
+        interval: 0.5,
+        forgeCost: 0,
+        nameKey: 'weapon.ruler',
+        rangeBonus: -40,
+        projectileSpeed: 520,
+        boomerang: true,
+    },
+    ruler3: {
+        damageMult: 0.6,
+        interval: 0.6,
+        forgeCost: 0,
+        nameKey: 'weapon.ruler3',
+        rangeBonus: -40,
+        pellets: 3,
+        spread: 0.38,
+        projectileSpeed: 520,
+        boomerang: true,
     },
     sword: { damageMult: 1, interval: 0.45, forgeCost: 0, nameKey: 'weapon.sword', reach: 58, arcDeg: 120, knockback: 6 },
     twinblades: {

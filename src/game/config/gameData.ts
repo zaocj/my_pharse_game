@@ -31,7 +31,9 @@ export type WeaponForm =
     | 'greataxe'
     | 'nailgun'
     | 'scattergun'
-    | 'rivetcannon';
+    | 'rivetcannon'
+    | 'ruler'
+    | 'ruler3';
 
 export interface TurretLevelStat {
     damage: number;
@@ -465,6 +467,11 @@ export interface LevelUpCard {
     towerAffinity?: TurretType;
     /** Only offered to these heroes (omitted = every hero) */
     heroes?: HeroId[];
+    /**
+     * Weapon-form card: picking it switches the hero's attack to this form for the run. Only one form card per run
+     * (the hero's sprite always holds the same weapon, so forms only change what is fired).
+     */
+    weaponForm?: WeaponForm;
 }
 
 export const LEVEL_UP_CARDS: LevelUpCard[] = [
@@ -748,6 +755,38 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         titleKey: 'card.storm_of_arrows.title',
         tagKeys: ['card.tag.hero', 'card.tag.skill'],
         descKey: 'card.storm_of_arrows.desc',
+    },
+
+    // ---- Weapon-form cards (one per run) ----
+    {
+        id: 'form_triple',
+        rarity: 'epic',
+        maxStacks: 1,
+        heroes: ['ranger'],
+        weaponForm: 'triple',
+        titleKey: 'card.form_triple.title',
+        tagKeys: ['card.tag.hero', 'card.tag.multishot'],
+        descKey: 'card.form_triple.desc',
+    },
+    {
+        id: 'form_crossbow',
+        rarity: 'epic',
+        maxStacks: 1,
+        heroes: ['ranger'],
+        weaponForm: 'crossbow',
+        titleKey: 'card.form_crossbow.title',
+        tagKeys: ['card.tag.hero', 'card.tag.pierce'],
+        descKey: 'card.form_crossbow.desc',
+    },
+    {
+        id: 'form_ruler3',
+        rarity: 'epic',
+        maxStacks: 1,
+        heroes: ['engineer'],
+        weaponForm: 'ruler3',
+        titleKey: 'card.form_ruler3.title',
+        tagKeys: ['card.tag.engineer', 'card.tag.multishot'],
+        descKey: 'card.form_ruler3.desc',
     },
 
     // ---- Engineer exclusives ----

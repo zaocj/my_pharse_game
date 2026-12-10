@@ -28,6 +28,8 @@ export class CitadelCore {
 
     private scene: Phaser.Scene;
     private bodyGfx: Phaser.GameObjects.Graphics;
+    /** jack's paper castle art (texture 'citadel'); null = code-drawn fallback */
+    private bodyImg: Phaser.GameObjects.Image | null = null;
     private labelText: Phaser.GameObjects.Text;
     private hpFill: Phaser.GameObjects.Rectangle;
     private hpText: Phaser.GameObjects.Text;
@@ -54,10 +56,11 @@ export class CitadelCore {
             })
             .setOrigin(0.5);
 
-        const hpBg = scene.add.rectangle(0, 62, 92, 8, PALETTE.slateDark, 0.22).setOrigin(0.5);
-        this.hpFill = scene.add.rectangle(-46, 62, 92, 8, PALETTE.heroSage, 1).setOrigin(0, 0.5);
+        const barY = this.bodyImg ? 74 : 62;
+        const hpBg = scene.add.rectangle(0, barY, 92, 8, PALETTE.slateDark, 0.22).setOrigin(0.5);
+        this.hpFill = scene.add.rectangle(-46, barY, 92, 8, PALETTE.heroSage, 1).setOrigin(0, 0.5);
         this.hpText = scene.add
-            .text(0, 76, `${this.hp} / ${this.maxHp}`, {
+            .text(0, barY + 14, `${this.hp} / ${this.maxHp}`, {
                 fontFamily: 'system-ui, -apple-system, sans-serif',
                 fontSize: '11px',
                 fontStyle: 'bold',
@@ -66,7 +69,7 @@ export class CitadelCore {
             .setOrigin(0.5);
 
         this.labelText.setVisible(SHOW_WORLD_LABELS);
-        this.container.add([this.bodyGfx, this.hitFlash, this.labelText, hpBg, this.hpFill, this.hpText]);
+        this.container.add([this.bodyGfx, ...(this.bodyImg ? [this.bodyImg] : []), this.hitFlash, this.labelText, hpBg, this.hpFill, this.hpText]);
     }
 
     public refreshLocale(): void {
@@ -74,6 +77,11 @@ export class CitadelCore {
     }
 
     private drawBase(): void {
+        if (this.scene.textures.exists('citadel')) {
+            // 2x art (305x281) shown at ~150px wide, origin on the castle's ground centre
+            this.bodyImg = this.scene.add.image(0, 0, 'citadel').setOrigin(0.47, 0.5).setScale(0.58);
+            return;
+        }
         drawCitadel(this.bodyGfx, 0.9);
     }
 
@@ -85,12 +93,19 @@ export class CitadelCore {
         this.scene.tweens.killTweensOf(this.hitFlash);
         this.scene.tweens.killTweensOf(this.container);
         this.container.setScale(1);
-        this.hitFlash.setAlpha(0.55);
-        this.scene.tweens.add({
-            targets: this.hitFlash,
-            alpha: 0,
-            duration: 120,
-        });
+        if (this.bodyImg) {
+            // paper castle blushes coral for a beat instead of the white disc
+            const img = this.bodyImg;
+            img.setTint(0xff9a8c);
+            this.scene.time.delayedCall(120, () => img.clearTint());
+        } else {
+            this.hitFlash.setAlpha(0.55);
+            this.scene.tweens.add({
+                targets: this.hitFlash,
+                alpha: 0,
+                duration: 120,
+            });
+        }
         this.scene.tweens.add({
             targets: this.container,
             scaleX: 1.04,

@@ -14,6 +14,7 @@ export class Preloader extends Scene {
         this.load.image('ui-coin', 'assets/ui/icon-coin.png');
         this.load.image('ui-xp', 'assets/ui/icon-xp.png');
         this.load.image('map-desk', 'assets/map/map-desk.jpg');
+        this.load.image('citadel', 'assets/map/citadel.png');
         // Hero sprite sheets: 6 columns x 5 rows of 128px cells (idle / run / attack / hit / death), feet at (64, 118)
         for (const id of ['ranger', 'vanguard', 'engineer']) {
             this.load.spritesheet(`hero-${id}`, `assets/sprites/hero-${id}.png`, { frameWidth: 128, frameHeight: 128 });

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { rollKillGold } from './EnemyScaling';
 import { FeedbackFx } from './FeedbackFx';
 import { BlastFx, FireField } from './BlastFx';
+import { bossConfetti, bossEntrance } from './StructureFx';
 import { shakeCamera } from './ScreenShake';
 import { distanceToSegment, leadAimPoint } from './Aiming';
 import { LAST_STAND, WEAPON_STATS } from '../config/heroes';
@@ -131,6 +132,7 @@ export class CombatSystem {
 
     public addEnemy(enemy: Enemy): void {
         this.enemies.push(enemy);
+        if (enemy.isBoss) bossEntrance(this.scene, enemy.x, enemy.y, enemy.side === 'left' ? 1 : -1);
     }
 
     public getAliveEnemyCount(): number {
@@ -163,6 +165,7 @@ export class CombatSystem {
             for (const e of this.enemies) this.blast.trackBurning(e, e.x, e.y, e.alive);
         }
         this.blast.update(dt);
+        this.blast.drawFrost(this.enemies);
         this.updatePickups(dt, hero, runState, callbacks);
         this.cleanupDeadEntities(runState, callbacks);
         this.drawTrails();
@@ -1751,6 +1754,7 @@ export class CombatSystem {
                             new Pickup(this.scene, 'xp', e.x + Phaser.Math.Between(-18, 18), e.y + Phaser.Math.Between(-18, 18), xpVal)
                         );
                     }
+                    bossConfetti(this.scene, e.x, e.y, e.color);
                     callbacks.onBossKilled(e);
                 } else {
                     this.sound.play('kill', panFromX(e.x));
@@ -1760,6 +1764,7 @@ export class CombatSystem {
                     if (e.xpReward > 0) this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
                 }
                 // Glacial Shatter: slowed enemies burst on death, splashing frost damage & chill
+                if (e.isSlowed) this.blast.frostShatter(e.x, e.y, runState.hasShatterFrost);
                 if (runState.hasShatterFrost && e.isSlowed) {
                     const shatterDmg = Math.min(180, Math.round(22 + e.maxHp * 0.25));
                     const res = this.detonateSplash(

@@ -57,6 +57,7 @@ export class BlastFx {
     private emberCursor = 0;
     private groundFlameGfx: Phaser.GameObjects.Graphics;
     private bodyFlameGfx: Phaser.GameObjects.Graphics;
+    private frostGfx: Phaser.GameObjects.Graphics;
     private fields: FireField[] = [];
     private burning = new Map<object, Burning>();
     private time = 0;
@@ -69,6 +70,7 @@ export class BlastFx {
         for (let i = 0; i < EMBER_POOL; i++) this.embers.push(scene.add.rectangle(0, 0, 4, 4, FLAME_CORE).setDepth(40).setVisible(false));
         this.groundFlameGfx = scene.add.graphics().setDepth(26);
         this.bodyFlameGfx = scene.add.graphics().setDepth(35);
+        this.frostGfx = scene.add.graphics().setDepth(35);
     }
 
     private take<T extends Phaser.GameObjects.GameObject>(pool: T[], cursor: 'craterCursor' | 'petalCursor' | 'smokeCursor' | 'emberCursor'): T {
@@ -144,6 +146,7 @@ export class BlastFx {
             s.setPosition(x + ox, y + Phaser.Math.FloatBetween(-6, 6))
                 .setVisible(true)
                 .setAlpha(0.55)
+                .setFillStyle(SMOKE, 0.5)
                 .setScale(Phaser.Math.FloatBetween(0.7, 1.1));
             this.scene.tweens.add({
                 targets: s,
@@ -156,6 +159,75 @@ export class BlastFx {
                 ease: 'Sine.easeOut',
                 onComplete: () => s.setVisible(false),
             });
+        }
+    }
+
+    /**
+     * Frost crystals on every slowed (chilled) enemy: three folded-paper ice shards around the body,
+     * gently bobbing. Redrawn each frame from the live enemy list.
+     */
+    public drawFrost(list: ReadonlyArray<{ x: number; y: number; radius: number; alive: boolean; isSlowed: boolean }>): void {
+        const g = this.frostGfx;
+        g.clear();
+        const t = this.time;
+        for (const e of list) {
+            if (!e.alive || !e.isSlowed) continue;
+            const r = e.radius;
+            const bob = Math.sin(t * 3 + e.x * 0.05) * 1.2;
+            iceShard(g, e.x - r * 0.75, e.y - r * 0.55 + bob, r * 0.42, -0.5);
+            iceShard(g, e.x + r * 0.7, e.y - r * 0.7 - bob, r * 0.5, 0.45);
+            iceShard(g, e.x + r * 0.05, e.y + r * 0.6 + bob * 0.5, r * 0.34, 3.0);
+        }
+    }
+
+    /** Frozen enemy shatters: blue paper ice shards fly out (big = Glacial Shatter card burst). */
+    public frostShatter(x: number, y: number, big: boolean): void {
+        const count = big ? 10 : 4;
+        const base = Math.random() * Math.PI * 2;
+        const reach = big ? 70 : 30;
+        for (let i = 0; i < count; i++) {
+            const g = this.take(this.petals, 'petalCursor');
+            const ang = base + (i / count) * Math.PI * 2 + Phaser.Math.FloatBetween(-0.2, 0.2);
+            const len = big ? Phaser.Math.FloatBetween(14, 24) : Phaser.Math.FloatBetween(8, 12);
+            const color = i % 3 === 0 ? PALETTE.paperWhite : i % 3 === 1 ? PALETTE.frostBlue : 0xbfe0ff;
+            g.clear().setPosition(x, y).setVisible(true).setAlpha(1).setScale(0.5).setRotation(ang);
+            g.fillStyle(color, 1);
+            g.fillTriangle(0, -len * 0.22, len, 0, 0, 0);
+            g.fillStyle(PALETTE.frostBlueDark, 1);
+            g.fillTriangle(0, 0, len, 0, 0, len * 0.22);
+            const d = reach * Phaser.Math.FloatBetween(0.7, 1.1);
+            this.scene.tweens.add({
+                targets: g,
+                x: x + Math.cos(ang) * d,
+                y: y + Math.sin(ang) * d,
+                scale: 1,
+                rotation: ang + Phaser.Math.FloatBetween(-2.5, 2.5),
+                duration: big ? 300 : 220,
+                ease: 'Cubic.easeOut',
+            });
+            this.scene.tweens.add({
+                targets: g,
+                alpha: 0,
+                delay: big ? 260 : 160,
+                duration: 240,
+                ease: 'Quad.easeIn',
+                onComplete: () => g.setVisible(false),
+            });
+        }
+        if (big) {
+            for (let i = 0; i < 2; i++) {
+                const s = this.take(this.smokes, 'smokeCursor');
+                s.setPosition(x + Phaser.Math.Between(-10, 10), y).setVisible(true).setAlpha(0.45).setScale(0.8).setFillStyle(0xdcecff, 0.5);
+                this.scene.tweens.add({
+                    targets: s,
+                    y: s.y - 24,
+                    scale: 1.9,
+                    alpha: 0,
+                    duration: 560,
+                    ease: 'Sine.easeOut',
+                    onComplete: () => s.setVisible(false),
+                });
+            }
         }
     }
 
@@ -282,7 +354,25 @@ export class BlastFx {
         this.burning.clear();
         this.groundFlameGfx.clear();
         this.bodyFlameGfx.clear();
+        this.frostGfx.clear();
     }
+}
+
+/** Folded paper ice shard: a long diamond with a lit and a shaded half. */
+function iceShard(g: Phaser.GameObjects.Graphics, x: number, y: number, len: number, rot: number): void {
+    const c = Math.cos(rot);
+    const sn = Math.sin(rot);
+    const P = (u: number, v: number) => ({ x: x + u * c - v * sn, y: y + u * sn + v * c });
+    const tip = P(0, -len);
+    const tail = P(0, len * 0.45);
+    const l = P(-len * 0.32, 0);
+    const r = P(len * 0.32, 0);
+    g.fillStyle(0xe6f2ff, 0.95);
+    g.fillTriangle(tip.x, tip.y, l.x, l.y, tail.x, tail.y);
+    g.fillStyle(PALETTE.frostBlue, 0.95);
+    g.fillTriangle(tip.x, tip.y, r.x, r.y, tail.x, tail.y);
+    g.lineStyle(1, PALETTE.frostBlueDark, 0.7);
+    g.strokeTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y);
 }
 
 /** Paper-cut flame: three stacked jagged tongues (outer red-clay, clay, mustard core); height flickers, tip sways. */

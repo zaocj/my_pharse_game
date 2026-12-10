@@ -3,6 +3,7 @@ import { BALANCE, FRONTS, MAP, PALETTE, SHOW_WORLD_LABELS, Side } from '../confi
 import { applyTowerBranch, TOWER_BRANCHES, TowerBranch, TURRET_CONFIGS, TurretLevelStat, TurretType } from '../config/gameData';
 import { t, TranslationKey } from '../i18n/I18nManager';
 import { repairCost, wallRepairCost } from '../systems/RepairPricing';
+import { repairPuff, towerTransform, wallRebuild, wallShatter } from '../systems/StructureFx';
 import {
     drawBarricade,
     drawCitadel,
@@ -220,6 +221,12 @@ export class WallSegment {
         if (this.hp <= 0) return;
         this.hp = Math.max(0, this.hp - amount);
         this.redraw();
+        if (this.hp <= 0) {
+            this.scene.tweens.killTweensOf(this.container);
+            this.container.setPosition(this.x, this.y).setScale(1);
+            wallShatter(this.scene, this.x, this.y, this.width, this.height, FRONTS[this.side].dir);
+            return;
+        }
         // Restart (not stack) the recoil from the wall's rest position, so it can't drift off its line
         this.scene.tweens.killTweensOf(this.container);
         this.container.x = this.x;
@@ -233,8 +240,15 @@ export class WallSegment {
     }
 
     public repairFull(): void {
+        const wasBreached = this.hp <= 0;
         this.hp = this.maxHp;
         this.redraw();
+        if (wasBreached) {
+            this.container.setPosition(this.x, this.y);
+            wallRebuild(this.scene, this.container, this.x, this.y, this.height);
+        } else {
+            repairPuff(this.scene, this.x, this.y);
+        }
     }
 
     /** Slow self-repair (Engineer card); a breached wall stays breached */
@@ -389,7 +403,7 @@ export class TurretSlot {
         this.maxHp = Math.round(base * structureHpMult);
         this.hp = this.maxHp;
         this.redraw();
-        this.popTween();
+        towerTransform(this.scene, this.container, this.x, this.y, this.level);
         return true;
     }
 
@@ -412,7 +426,7 @@ export class TurretSlot {
         this.maxHp += Math.round(35 * structureHpMult);
         this.hp = this.maxHp;
         this.redraw();
-        this.popTween();
+        towerTransform(this.scene, this.container, this.x, this.y, 4);
         return true;
     }
 
@@ -435,6 +449,7 @@ export class TurretSlot {
         if (!this.turretType) return;
         this.hp = Math.max(0, this.hp - amount);
         if (this.hp <= 0) {
+            wallShatter(this.scene, this.x, this.y - 10, 40, 56, 0);
             this.turretType = null;
             this.level = 0;
             this.overclockLevel = 0;
@@ -449,6 +464,7 @@ export class TurretSlot {
         if (!this.turretType) return;
         this.hp = this.maxHp;
         this.redraw();
+        repairPuff(this.scene, this.x, this.y - 10);
     }
 
     /** Slow self-repair (Engineer card) */
@@ -653,6 +669,7 @@ export class OutpostBarricade {
         this.hp = Math.max(0, this.hp - amount);
         if (this.hp <= 0) {
             this.built = false;
+            wallShatter(this.scene, this.x, this.y, this.width, this.height, FRONTS[this.side].dir);
         }
         this.redraw();
         this.scene.tweens.killTweensOf(this.container);
@@ -666,6 +683,7 @@ export class OutpostBarricade {
         if (!this.built) return;
         this.hp = this.maxHp;
         this.redraw();
+        repairPuff(this.scene, this.x, this.y);
     }
 
     public getRepairCost(): number {

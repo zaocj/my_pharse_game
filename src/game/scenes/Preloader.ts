@@ -15,7 +15,7 @@ export class Preloader extends Scene {
         this.load.image('map-desk', 'assets/map/map-desk.jpg');
         this.load.image('citadel', 'assets/map/citadel.png');
         // painted towers (4 frames: Lv1, Lv2, Lv3 A, Lv3 B); missing types fall back to code art
-        for (const type of ['frost'] as const) {
+        for (const type of ['frost', 'archer'] as const) {
             this.load.spritesheet(`tower-${type}`, `assets/sprites/tower-${type}.png`, { frameWidth: 128, frameHeight: 192 });
         }
         // Hero sprite sheets: 6 columns x 5 rows of 128px cells (idle / run / attack / hit / death), feet at (64, 118)

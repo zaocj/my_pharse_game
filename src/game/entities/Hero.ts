@@ -8,6 +8,24 @@ import { RunState } from '../state/RunState';
 import { isInSafeZone } from '../systems/FrontGeometry';
 import { WallSegment } from './DefenseStructures';
 
+/** Heroes drawn from a sprite sheet (texture key), see the art spec: 128px cells, rows idle 4 / run 6 / attack 6. */
+const SPRITE_HEROES: Partial<Record<HeroId, string>> = { ranger: 'hero-ranger' };
+const SPRITE_CELL = 128;
+const SPRITE_ORIGIN = { x: 64 / SPRITE_CELL, y: 118 / SPRITE_CELL };
+/** ~106px tall character in the sheet -> ~46 game px on screen */
+const SPRITE_SCALE = 0.44;
+/** Feet sit a bit below the hero's collision centre */
+const SPRITE_FOOT_Y = 17;
+
+function ensureHeroAnims(scene: Phaser.Scene, key: string): void {
+    if (scene.anims.exists(`${key}-idle`)) return;
+    const frames = (start: number, end: number) => scene.anims.generateFrameNumbers(key, { start, end });
+    scene.anims.create({ key: `${key}-idle`, frames: frames(0, 3), frameRate: 6, repeat: -1 });
+    scene.anims.create({ key: `${key}-run`, frames: frames(6, 11), frameRate: 12, repeat: -1 });
+    // attack row: 12-17; play only full draw (15), release (16), recover (17) since the arrow leaves at once
+    scene.anims.create({ key: `${key}-attack`, frames: frames(15, 17), frameRate: 12, repeat: 0 });
+}
+
 export class Hero {
     public x: number;
     public y: number;
@@ -36,6 +54,10 @@ export class Hero {
     private scene: Phaser.Scene;
     private loneAuraRing: Phaser.GameObjects.Arc;
     private bodyGfx: Phaser.GameObjects.Graphics;
+    /** Sprite-sheet body (ranger art from jack's sheet); replaces bodyGfx + weaponGfx when loaded */
+    private bodySprite: Phaser.GameObjects.Sprite | null = null;
+    private spriteKey = '';
+    private moving = false;
     private weaponGfx: Phaser.GameObjects.Graphics;
     private hitFlash: Phaser.GameObjects.Arc;
     private hpBg: Phaser.GameObjects.Rectangle;
@@ -86,10 +108,24 @@ export class Hero {
             .setOrigin(0.5)
             .setVisible(false);
 
+        const sheet = SPRITE_HEROES[heroId];
+        if (sheet && scene.textures.exists(sheet)) {
+            this.spriteKey = sheet;
+            ensureHeroAnims(scene, sheet);
+            this.bodySprite = scene.add
+                .sprite(0, SPRITE_FOOT_Y, sheet, 0)
+                .setOrigin(SPRITE_ORIGIN.x, SPRITE_ORIGIN.y)
+                .setScale(SPRITE_SCALE);
+            this.bodySprite.play(`${sheet}-idle`);
+            this.bodyGfx.setVisible(false);
+            this.weaponGfx.setVisible(false);
+        }
+
         this.container.add([
             this.loneAuraRing,
             this.bodyGfx,
             this.weaponGfx,
+            ...(this.bodySprite ? [this.bodySprite] : []),
             this.hitFlash,
             this.hpBg,
             this.hpFill,
@@ -114,6 +150,16 @@ export class Hero {
         this.faceDir = face;
         const k = this.radius / HERO_DESIGN_RADIUS;
         this.bodyGfx.setScale(face * k, k);
+        this.bodySprite?.setFlipX(face < 0);
+    }
+
+    /** Idle / run loop for the sprite body; an attack in progress finishes first. */
+    private updateSpriteAnim(): void {
+        const s = this.bodySprite;
+        if (!s) return;
+        const attacking = s.anims.isPlaying && s.anims.currentAnim?.key === `${this.spriteKey}-attack`;
+        if (attacking) return;
+        s.play(`${this.spriteKey}-${this.moving ? 'run' : 'idle'}`, true);
     }
 
     private drawWeapon(form: WeaponForm): void {
@@ -157,6 +203,7 @@ export class Hero {
         if (this.invulnTimer > 0) {
             this.invulnTimer = Math.max(0, this.invulnTimer - dt);
             this.bodyGfx.setAlpha(this.invulnTimer > 0 ? 0.55 + 0.25 * Math.cos(this.invulnTimer * 9) : 1);
+            this.bodySprite?.setAlpha(this.bodyGfx.alpha);
         }
 
         const expectedMaxHp = runState.getHeroMaxHp();
@@ -206,6 +253,8 @@ export class Hero {
 
         const speed = runState.getHeroSpeed();
         this.moveFace = mx;
+        const prevX = this.x;
+        const prevY = this.y;
         if (mx !== 0 || my !== 0) {
             this.moveVec.set(mx, my).normalize();
             this.tryMove(this.moveVec.x * speed * dt, this.moveVec.y * speed * dt, walls);
@@ -223,6 +272,8 @@ export class Hero {
         this.container.setPosition(this.x, this.y);
         this.weaponGfx.setRotation(this.aimAngle + this.swingOffset);
         this.applyFacing();
+        this.moving = Math.abs(this.x - prevX) + Math.abs(this.y - prevY) > 0.01;
+        this.updateSpriteAnim();
     }
 
     private tryMove(dx: number, dy: number, walls: WallSegment[]): void {
@@ -337,7 +388,13 @@ export class Hero {
         this.refreshHpBar();
     }
 
-    public playShootRecoil(): void {
+    public playShootRecoil(intervalSec = 0.5): void {
+        if (this.bodySprite) {
+            // full draw -> release -> recover, squeezed into the shot interval so rapid fire keeps up
+            const ms = Phaser.Math.Clamp(intervalSec * 850, 120, 320);
+            this.bodySprite.play({ key: `${this.spriteKey}-attack`, frameRate: 3000 / ms });
+            return;
+        }
         // High fire rates would otherwise stack yoyo tweens and leave the bow stretched
         this.scene.tweens.killTweensOf(this.weaponGfx);
         this.weaponGfx.setScale(1);
@@ -406,6 +463,7 @@ export class Hero {
         this.container.setPosition(this.x, this.y);
         this.bodyGfx.setAlpha(0.3);
         this.weaponGfx.setVisible(false);
+        this.bodySprite?.setAlpha(0.3).stop();
         this.hpBg.setVisible(false);
         this.hpFill.setVisible(false);
         this.respawnText.setVisible(true);
@@ -418,7 +476,8 @@ export class Hero {
         this.respawnTimer = 0;
         this.hp = this.maxHp;
         this.bodyGfx.setAlpha(1);
-        this.weaponGfx.setVisible(true);
+        this.weaponGfx.setVisible(!this.bodySprite);
+        this.bodySprite?.setAlpha(1);
         this.hpBg.setVisible(true);
         this.hpFill.setVisible(true);
         this.respawnGfx.clear();

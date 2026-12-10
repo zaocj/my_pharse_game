@@ -193,7 +193,7 @@ export class CombatSystem {
 
         if (targetAngle !== null && hero.fireCooldown <= 0) {
             hero.fireCooldown = runState.getHeroFireInterval();
-            hero.playShootRecoil();
+            hero.playShootRecoil(hero.fireCooldown);
 
             const damage = runState.getHeroDamage();
             const pierce = runState.getHeroPierce();

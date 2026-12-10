@@ -154,6 +154,8 @@ export const BALANCE = {
     heroBaseFireInterval: 0.42,
     heroBaseRange: 305,
     heroRespawnSeconds: 5.0,
+    /** Invulnerability after taking a hit (s); the hero turns red then pulses translucent */
+    heroHitInvuln: 0.5,
     heroBasePickupRadius: 96,
     heroRadius: 16,
 

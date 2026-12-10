@@ -356,7 +356,7 @@ export function drawCitadel(g: G, s = 0.9): void {
     );
 }
 
-export function drawForge(g: G): void {
+export function drawForge<T extends G>(g: T): T {
     g.clear();
     groundShadow(g, 3, 30, 46, 10);
     // smoke puffs
@@ -384,6 +384,7 @@ export function drawForge(g: G): void {
     );
     ellipse(g, 22, 12, 10, 5, C.gold[1]);
     ellipse(g, 20, 10, 4, 2, C.gold[0]);
+    return g;
 }
 
 // ---------------------------------------------------------------- ground decoration

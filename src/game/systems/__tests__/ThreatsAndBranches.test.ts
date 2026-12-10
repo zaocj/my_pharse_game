@@ -45,7 +45,7 @@ describe('Lv.3 tower branches', () => {
             const baseDps = base.damage / base.fireInterval;
             for (const b of ['a', 'b'] as const) {
                 const s = applyTowerBranch(base, TOWER_BRANCHES[type][b]);
-                const ratio = s.damage / s.fireInterval / baseDps;
+                const ratio = (s.damage * (s.volley ?? 1)) / s.fireInterval / baseDps;
                 expect(ratio).toBeGreaterThan(0.95);
                 expect(ratio).toBeLessThan(2.4);
             }

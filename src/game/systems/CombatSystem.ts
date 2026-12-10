@@ -46,6 +46,76 @@ interface ScorchZone {
     field: FireField;
 }
 
+/** Engineer's thrown set square: out to range, then homes back to the hero; hits each enemy once per leg. */
+interface ThrownRuler {
+    x: number;
+    y: number;
+    sx: number;
+    sy: number;
+    dx: number;
+    dy: number;
+    dist: number;
+    t: number;
+    outTime: number;
+    returning: boolean;
+    speed: number;
+    retSpeed: number;
+    damage: number;
+    hitOut: Set<Enemy>;
+    hitBack: Set<Enemy>;
+    gfx: Phaser.GameObjects.Graphics;
+    spin: number;
+    life: number;
+}
+
+/** Hit radius of a thrown set square (added to the enemy radius) */
+const RULER_HIT_RADIUS = 13;
+
+/** Folded-paper 30-60-90 set square with its cut-out and tick marks, centred on its centroid. */
+function drawSetSquare(g: Phaser.GameObjects.Graphics): void {
+    const cx = -2.7;
+    const cy = 2.7;
+    const P = (x: number, y: number) => ({ x: x - cx, y: y - cy });
+    const a = P(-10, 10);
+    const b = P(13, 10);
+    const c = P(-10, -13);
+    g.fillStyle(PALETTE.slateDark, 0.18);
+    g.fillTriangle(a.x + 2, a.y + 3, b.x + 2, b.y + 3, c.x + 2, c.y + 3);
+    g.fillStyle(PALETTE.goldMustard, 1);
+    g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+    g.fillStyle(PALETTE.goldMustardDark, 1);
+    g.fillTriangle(a.x, a.y, b.x, b.y, (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3);
+    const i1 = P(-5.5, 5.5);
+    const i2 = P(3, 5.5);
+    const i3 = P(-5.5, -3);
+    g.fillStyle(PALETTE.bg, 1);
+    g.fillTriangle(i1.x, i1.y, i2.x, i2.y, i3.x, i3.y);
+    g.lineStyle(1.2, PALETTE.slateDark, 0.55);
+    g.strokeTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+    for (let k = 1; k < 6; k++) {
+        const t = P(-10 + k * 3.8, 10);
+        g.lineBetween(t.x, t.y, t.x, t.y - (k % 2 ? 2 : 3.4));
+    }
+}
+
+/** Icicle Tower strike: a telegraph ring, icicles fall, then a frost splash lands. */
+interface IcicleStrike {
+    x: number;
+    y: number;
+    t: number;
+    radius: number;
+    damage: number;
+    slowFactor: number;
+    slowDuration: number;
+    landed: boolean;
+    gfx: Phaser.GameObjects.Graphics;
+    shards: { ox: number; oy: number; delay: number; len: number }[];
+}
+
+/** seconds from cast to impact (icicles fall during the last ~0.25s) */
+const ICICLE_LAND_T = 0.42;
+const ICICLE_END_T = 0.85;
+
 interface ClusterBomb {
     startX: number;
     startY: number;
@@ -92,6 +162,8 @@ export class CombatSystem {
     public projectiles: Projectile[] = [];
     public pickups: Pickup[] = [];
     private scorchZones: ScorchZone[] = [];
+    private rulers: ThrownRuler[] = [];
+    private icicles: IcicleStrike[] = [];
     private clusterBombs: ClusterBomb[] = [];
     /** Recycled floating damage numbers, shown only for big hits (mortar, heavy crossbow, glacial shatter) */
     private damageTexts: Phaser.GameObjects.Text[] = [];
@@ -158,6 +230,8 @@ export class CombatSystem {
         else this.updateHeroFiring(hero, runState);
         this.updateTurretFiring(dt, turrets, runState);
         this.updateProjectiles(dt, runState, hero, turrets);
+        this.updateRulers(dt, hero, runState);
+        this.updateIcicles(dt, runState);
         this.updateClusterBombs(dt, runState);
         this.updateScorchZones(dt, runState);
         this.updateEnemies(dt, hero, citadel, walls, turrets, barricades, callbacks);
@@ -193,7 +267,7 @@ export class CombatSystem {
 
         if (targetAngle !== null && hero.fireCooldown <= 0) {
             hero.fireCooldown = runState.getHeroFireInterval();
-            hero.playShootRecoil();
+            hero.playShootRecoil(hero.fireCooldown);
 
             const damage = runState.getHeroDamage();
             const pierce = runState.getHeroPierce();
@@ -214,7 +288,11 @@ export class CombatSystem {
             const spread = w.spread ?? 0;
             for (let i = 0; i < pellets; i++) {
                 const off = (i - (pellets - 1) / 2) * spread;
-                this.spawnHeroProjectile(hero.x, hero.y, targetAngle + off, speed, damage, pierce, kind, w.shotKnockback ?? 0);
+                if (w.boomerang) {
+                    this.spawnRuler(hero.x, hero.y, targetAngle + off, speed, damage, range);
+                } else {
+                    this.spawnHeroProjectile(hero.x, hero.y, targetAngle + off, speed, damage, pierce, kind, w.shotKnockback ?? 0);
+                }
             }
             this.sound.play(w.sound ?? 'shoot', panFromX(hero.x));
         }
@@ -419,6 +497,156 @@ export class CombatSystem {
         this.sound.play('mortarHit', panFromX(hero.x));
     }
 
+    private spawnIcicleStrike(x: number, y: number, radius: number, damage: number, slowFactor: number, slowDuration: number): void {
+        const shards: IcicleStrike['shards'] = [];
+        const n = 9;
+        for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+            const r = i === 0 ? 0 : radius * (0.35 + Math.random() * 0.5);
+            shards.push({ ox: Math.cos(a) * r, oy: Math.sin(a) * r * 0.7, delay: Math.random() * 0.12, len: 22 + Math.random() * 10 });
+        }
+        this.icicles.push({
+            x,
+            y,
+            t: 0,
+            radius,
+            damage,
+            slowFactor,
+            slowDuration,
+            landed: false,
+            gfx: this.scene.add.graphics({ x, y }).setDepth(33),
+            shards,
+        });
+    }
+
+    private updateIcicles(dt: number, runState: RunState): void {
+        for (let i = this.icicles.length - 1; i >= 0; i--) {
+            const s = this.icicles[i];
+            s.t += dt;
+            if (!s.landed && s.t >= ICICLE_LAND_T) {
+                s.landed = true;
+                this.detonateSplash(s.x, s.y, s.radius, s.damage, PALETTE.frostBlue, s.slowFactor, s.slowDuration, true, false, runState, 1, undefined, 'frost');
+                shakeCamera(this.scene, 60, 0.0012);
+            }
+            if (s.t >= ICICLE_END_T) {
+                s.gfx.destroy();
+                this.icicles.splice(i, 1);
+                continue;
+            }
+            const g = s.gfx;
+            g.clear();
+            if (!s.landed) {
+                // telegraph: pale frost ellipse closing in on the target area
+                const k = s.t / ICICLE_LAND_T;
+                g.fillStyle(PALETTE.frostBlue, 0.1 + 0.1 * k);
+                g.fillEllipse(0, 0, s.radius * 2, s.radius * 1.4);
+                g.lineStyle(2, PALETTE.frostBlue, 0.35 + 0.4 * k);
+                g.strokeEllipse(0, 0, s.radius * 2 * (1.15 - 0.15 * k), s.radius * 1.4 * (1.15 - 0.15 * k));
+            }
+            for (const sh of s.shards) {
+                const fallStart = ICICLE_LAND_T - 0.26 + sh.delay;
+                const p = Phaser.Math.Clamp((s.t - fallStart) / (ICICLE_LAND_T - fallStart), 0, 1);
+                if (s.t < fallStart) continue;
+                const fade = s.landed ? 1 - (s.t - ICICLE_LAND_T) / (ICICLE_END_T - ICICLE_LAND_T) : 1;
+                const drop = (1 - p * p) * 90;
+                const tipX = sh.ox;
+                const tipY = sh.oy - drop;
+                const w = sh.len * 0.34;
+                // paper icicle: light face + darker fold, tip pointing down
+                g.fillStyle(0xeaf7fd, fade);
+                g.fillTriangle(tipX - w, tipY - sh.len, tipX, tipY - sh.len, tipX, tipY);
+                g.fillStyle(PALETTE.frostBlue, fade);
+                g.fillTriangle(tipX, tipY - sh.len, tipX + w, tipY - sh.len, tipX, tipY);
+                if (s.landed) {
+                    g.fillStyle(PALETTE.slateDark, 0.12 * fade);
+                    g.fillEllipse(tipX, tipY + 1, w * 2.4, 3);
+                }
+            }
+        }
+    }
+
+    private spawnRuler(x: number, y: number, angle: number, speed: number, damage: number, range: number): void {
+        const dist = Math.max(90, range);
+        const gfx = this.scene.add.graphics({ x, y }).setDepth(38);
+        drawSetSquare(gfx);
+        this.rulers.push({
+            x,
+            y,
+            sx: x,
+            sy: y,
+            dx: Math.cos(angle),
+            dy: Math.sin(angle),
+            dist,
+            t: 0,
+            // decelerating out-leg: x(u) = 1 - (1 - u)^2 starts at `speed` and stops at the far end
+            outTime: (2 * dist) / speed,
+            returning: false,
+            speed,
+            retSpeed: 0,
+            damage,
+            hitOut: new Set(),
+            hitBack: new Set(),
+            gfx,
+            spin: angle,
+            life: 0,
+        });
+    }
+
+    private updateRulers(dt: number, hero: Hero, runState: RunState): void {
+        for (let i = this.rulers.length - 1; i >= 0; i--) {
+            const r = this.rulers[i];
+            r.life += dt;
+            r.spin += dt * 17;
+            const px = r.x;
+            const py = r.y;
+            if (!r.returning) {
+                r.t += dt;
+                const u = Math.min(1, r.t / r.outTime);
+                const k = 1 - (1 - u) * (1 - u);
+                r.x = r.sx + r.dx * r.dist * k;
+                r.y = r.sy + r.dy * r.dist * k;
+                if (u >= 1) r.returning = true;
+            } else {
+                if (hero.isDead || r.life > 5) {
+                    r.gfx.destroy();
+                    this.rulers.splice(i, 1);
+                    continue;
+                }
+                r.retSpeed = Math.min(r.speed * 1.2, r.retSpeed + r.speed * 3 * dt);
+                const tx = hero.x - r.x;
+                const ty = hero.y - r.y;
+                const d = Math.hypot(tx, ty);
+                if (d < 16) {
+                    r.gfx.destroy();
+                    this.rulers.splice(i, 1);
+                    continue;
+                }
+                const step = Math.min(d, r.retSpeed * dt);
+                r.x += (tx / d) * step;
+                r.y += (ty / d) * step;
+            }
+            r.gfx.setPosition(r.x, r.y).setRotation(r.spin);
+
+            const hitSet = r.returning ? r.hitBack : r.hitOut;
+            const vx = r.x - px;
+            const vy = r.y - py;
+            for (const e of this.enemies) {
+                if (!e.alive || hitSet.has(e)) continue;
+                if (Phaser.Math.Distance.Between(r.x, r.y, e.x, e.y) > e.radius + RULER_HIT_RADIUS) continue;
+                hitSet.add(e);
+                let dmg = r.damage * (e.isFlying ? runState.airDamageMult : 1);
+                // shieldbearers still block from the front, like a nail would (shield-ignore cards apply)
+                if (e.frontalReduction > 0 && e.frontalConeDeg > 0 && isFrontalHit(e.getFaceDir(), vx, vy, e.frontalConeDeg)) {
+                    dmg *= 1 - e.frontalReduction * (1 - runState.heroShieldIgnore);
+                }
+                dmg = Math.max(1, Math.round(dmg));
+                const dealt = this.applyDamageToEnemy(e, dmg, runState, 'hero', false, vx, vy);
+                if (dealt > 0 && e.alive) this.spawnShards(e.x, e.y, e.color, 2);
+                this.sound.play('hit', panFromX(e.x));
+            }
+        }
+    }
+
     private spawnHeroProjectile(
         x: number,
         y: number,
@@ -492,7 +720,11 @@ export class CombatSystem {
             if (slot.turretType === 'archer') {
                 slot.shotCounter += 1;
                 const isTwinShot = runState.hasTwinBowstring && slot.shotCounter % 3 === 0;
-                const angles = isTwinShot ? [angle - 0.11, angle + 0.11] : [angle];
+                // Volley fans its arrows; Twin Bowstring adds one more arrow to the fan
+                const count = (stats.volley ?? 1) + (isTwinShot ? 1 : 0);
+                const fanStep = 0.13;
+                const angles: number[] = [];
+                for (let i = 0; i < count; i++) angles.push(angle + (i - (count - 1) / 2) * fanStep);
                 for (const a of angles) {
                     const amx = slot.x + Math.cos(a) * 18;
                     const amy = slot.y + Math.sin(a) * 18;
@@ -513,6 +745,16 @@ export class CombatSystem {
                     );
                 }
                 this.sound.play('shoot', panFromX(slot.x));
+            } else if (slot.turretType === 'frost' && stats.icicleRain) {
+                this.spawnIcicleStrike(
+                    target.x,
+                    target.y,
+                    stats.splashRadius ?? 96,
+                    Math.round(baseDmg),
+                    stats.slowFactor ?? 0.6,
+                    stats.slowDuration ?? 2.4
+                );
+                this.sound.play('frost', panFromX(slot.x));
             } else if (slot.turretType === 'frost') {
                 this.projectiles.push(
                     new Projectile(this.scene, {
@@ -1853,6 +2095,10 @@ export class CombatSystem {
         for (const p of this.projectiles) p.destroy();
         for (const pk of this.pickups) pk.destroy();
         this.blast.destroyAll();
+        for (const r of this.rulers) r.gfx.destroy();
+        this.rulers = [];
+        for (const s of this.icicles) s.gfx.destroy();
+        this.icicles = [];
         for (const b of this.clusterBombs) b.shape.destroy();
         this.enemies = [];
         this.projectiles = [];

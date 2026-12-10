@@ -28,6 +28,8 @@ export class CitadelCore {
 
     private scene: Phaser.Scene;
     private bodyGfx: Phaser.GameObjects.Graphics;
+    /** jack's paper castle art (texture 'citadel'); null = code-drawn fallback */
+    private bodyImg: Phaser.GameObjects.Image | null = null;
     private labelText: Phaser.GameObjects.Text;
     private hpFill: Phaser.GameObjects.Rectangle;
     private hpText: Phaser.GameObjects.Text;
@@ -54,10 +56,11 @@ export class CitadelCore {
             })
             .setOrigin(0.5);
 
-        const hpBg = scene.add.rectangle(0, 62, 92, 8, PALETTE.slateDark, 0.22).setOrigin(0.5);
-        this.hpFill = scene.add.rectangle(-46, 62, 92, 8, PALETTE.heroSage, 1).setOrigin(0, 0.5);
+        const barY = 62;
+        const hpBg = scene.add.rectangle(0, barY, 92, 8, PALETTE.slateDark, 0.22).setOrigin(0.5);
+        this.hpFill = scene.add.rectangle(-46, barY, 92, 8, PALETTE.heroSage, 1).setOrigin(0, 0.5);
         this.hpText = scene.add
-            .text(0, 76, `${this.hp} / ${this.maxHp}`, {
+            .text(0, barY + 14, `${this.hp} / ${this.maxHp}`, {
                 fontFamily: 'system-ui, -apple-system, sans-serif',
                 fontSize: '11px',
                 fontStyle: 'bold',
@@ -66,7 +69,7 @@ export class CitadelCore {
             .setOrigin(0.5);
 
         this.labelText.setVisible(SHOW_WORLD_LABELS);
-        this.container.add([this.bodyGfx, this.hitFlash, this.labelText, hpBg, this.hpFill, this.hpText]);
+        this.container.add([this.bodyGfx, ...(this.bodyImg ? [this.bodyImg] : []), this.hitFlash, this.labelText, hpBg, this.hpFill, this.hpText]);
     }
 
     public refreshLocale(): void {
@@ -74,6 +77,11 @@ export class CitadelCore {
     }
 
     private drawBase(): void {
+        if (this.scene.textures.exists('citadel')) {
+            // 2x art (305x281) shown at ~120px wide, origin on the castle's ground centre
+            this.bodyImg = this.scene.add.image(0, 0, 'citadel').setOrigin(0.47, 0.5).setScale(0.46);
+            return;
+        }
         drawCitadel(this.bodyGfx, 0.9);
     }
 
@@ -85,12 +93,19 @@ export class CitadelCore {
         this.scene.tweens.killTweensOf(this.hitFlash);
         this.scene.tweens.killTweensOf(this.container);
         this.container.setScale(1);
-        this.hitFlash.setAlpha(0.55);
-        this.scene.tweens.add({
-            targets: this.hitFlash,
-            alpha: 0,
-            duration: 120,
-        });
+        if (this.bodyImg) {
+            // paper castle blushes coral for a beat instead of the white disc
+            const img = this.bodyImg;
+            img.setTint(0xff9a8c);
+            this.scene.time.delayedCall(120, () => img.clearTint());
+        } else {
+            this.hitFlash.setAlpha(0.55);
+            this.scene.tweens.add({
+                targets: this.hitFlash,
+                alpha: 0,
+                duration: 120,
+            });
+        }
         this.scene.tweens.add({
             targets: this.container,
             scaleX: 1.04,
@@ -129,8 +144,10 @@ export class ForgePad {
 
     constructor(scene: Phaser.Scene) {
         this.container = scene.add.container(this.x, this.y).setDepth(15);
-        const g = scene.add.graphics();
-        drawForge(g);
+        // jack's paper armory (2x art, ~113px wide); code-drawn forge is the fallback
+        const g = scene.textures.exists('armory')
+            ? scene.add.image(0, 0, 'armory').setOrigin(0.5, 0.55).setScale(0.56)
+            : drawForge(scene.add.graphics());
 
         this.labelText = scene.add
             .text(0, 38, t('world.forgeArmory'), {
@@ -297,6 +314,18 @@ export class WallSegment {
     }
 }
 
+/**
+ * Painted tower art: spritesheet `tower-<type>` (2x, 128x192 cells, foot at (64,178)),
+ * frames 0 = Lv.1, 1 = Lv.2, 2 = Lv.3 branch A, 3 = Lv.3 branch B. Types without a sheet stay code-drawn.
+ */
+const TOWER_ART_SCALE = 0.52;
+const TOWER_ART_FOOT_Y = 16;
+
+function towerArtFrame(level: number, branch: TowerBranch | null): number {
+    if (level >= 3) return branch === 'b' ? 3 : 2;
+    return Math.max(0, level - 1);
+}
+
 export class TurretSlot {
     public readonly id: string;
     public readonly side: Side;
@@ -326,6 +355,8 @@ export class TurretSlot {
     /** Lv.3 path token (sage diamond = path A, coral chevrons = path B), opposite corner from the overclock badge */
     private branchGfx: Phaser.GameObjects.Graphics;
     private headScale = 1;
+    /** Painted tower sprite (null until a type with a sheet is built) */
+    private towerImg: Phaser.GameObjects.Sprite | null = null;
 
     constructor(
         scene: Phaser.Scene,
@@ -345,7 +376,8 @@ export class TurretSlot {
         this.labelKey = labelKey;
         this.aimAngle = side === 'left' ? Math.PI : 0;
 
-        this.container = scene.add.container(x, y).setDepth(22);
+        // lower slots draw over the slot above them, so tall painted towers overlap correctly
+        this.container = scene.add.container(x, y).setDepth(22 + y / 1000);
         this.baseGfx = scene.add.graphics();
         this.headGfx = scene.add.graphics();
         this.hpBg = scene.add.rectangle(0, 40, 36, 5, PALETTE.slateDark, 0.25).setVisible(false);
@@ -521,6 +553,20 @@ export class TurretSlot {
     }
 
     public recoil(): void {
+        const img = this.towerImg;
+        if (img?.visible) {
+            // whole painted tower squashes on its foot when it fires
+            this.scene.tweens.killTweensOf(img);
+            img.setScale(TOWER_ART_SCALE);
+            this.scene.tweens.add({
+                targets: img,
+                scaleX: TOWER_ART_SCALE * 1.06,
+                scaleY: TOWER_ART_SCALE * 0.93,
+                duration: 60,
+                yoyo: true,
+            });
+            return;
+        }
         this.scene.tweens.killTweensOf(this.headGfx);
         this.headGfx.setScale(this.headScale);
         this.scene.tweens.add({
@@ -577,6 +623,10 @@ export class TurretSlot {
 
         g.setScale(TOWER_SCALE);
         this.branchGfx.clear();
+        this.towerImg?.setVisible(false);
+        this.levelBadge.setPosition(20, -30);
+        this.hpBg.setY(40);
+        this.hpFill.setY(40);
         if (!this.unlocked || !this.turretType) {
             drawEmptySlot(g, !this.unlocked);
             this.levelBadge.setVisible(false);
@@ -585,14 +635,32 @@ export class TurretSlot {
             return;
         }
 
-        drawTowerBody(g, this.turretType, this.level);
-        const pivot = TOWER_HEAD_PIVOT[this.turretType];
-        h.setPosition(pivot.x * TOWER_SCALE, pivot.y * TOWER_SCALE);
-        this.headScale = TOWER_SCALE;
-        h.setScale(TOWER_SCALE);
-        drawTowerHead(h, this.turretType, this.level);
+        const sheet = `tower-${this.turretType}`;
+        if (this.scene.textures.exists(sheet)) {
+            if (!this.towerImg) {
+                this.towerImg = this.scene.add.sprite(0, TOWER_ART_FOOT_Y, sheet, 0).setOrigin(0.5, 178 / 192);
+                this.container.addAt(this.towerImg, 2);
+            }
+            this.scene.tweens.killTweensOf(this.towerImg);
+            this.towerImg
+                .setTexture(sheet, towerArtFrame(this.level, this.branch))
+                .setScale(TOWER_ART_SCALE)
+                .setFlipX(this.side === 'left')
+                .setVisible(true);
+            // the painting already shows level and branch; keep the overclock capsule beside the base
+            this.levelBadge.setPosition(this.side === 'left' ? -24 : 24, 8);
+            this.hpBg.setY(30);
+            this.hpFill.setY(30);
+        } else {
+            drawTowerBody(g, this.turretType, this.level);
+            const pivot = TOWER_HEAD_PIVOT[this.turretType];
+            h.setPosition(pivot.x * TOWER_SCALE, pivot.y * TOWER_SCALE);
+            this.headScale = TOWER_SCALE;
+            h.setScale(TOWER_SCALE);
+            drawTowerHead(h, this.turretType, this.level);
 
-        if (this.branch) this.drawBranchToken();
+            if (this.branch) this.drawBranchToken();
+        }
 
         // Level is shown by the tower's shape and the three pips; overclock gets a gold "+N" capsule
         if (this.overclockLevel > 0) {

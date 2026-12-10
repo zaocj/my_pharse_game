@@ -504,48 +504,53 @@ export class Game extends Scene {
     private drawBattlefieldMap(): void {
         const g = this.add.graphics().setDepth(0);
 
-        // Central safe zone (X: 460..820) warm paper tint
-        g.fillStyle(PALETTE.safeZoneBg, 1);
-        g.fillRect(MAP.safeZoneMinX, 0, MAP.safeZoneMaxX - MAP.safeZoneMinX, GAME_HEIGHT);
+        // jack's painted paper board (16:9, cream column = safe zone, road band = gate row); code-drawn floor is the fallback
+        if (this.textures.exists('map-desk')) {
+            this.add.image(0, 0, 'map-desk').setOrigin(0).setDisplaySize(GAME_WIDTH, GAME_HEIGHT).setDepth(0);
+        } else {
+            // Central safe zone (X: 460..820) warm paper tint
+            g.fillStyle(PALETTE.safeZoneBg, 1);
+            g.fillRect(MAP.safeZoneMinX, 0, MAP.safeZoneMaxX - MAP.safeZoneMinX, GAME_HEIGHT);
 
-        // v2 paper floor: soft 64px checker tiles in the wilds (the safe zone keeps its flat tint)
-        g.fillStyle(0xeee9de, 1);
-        for (let x = 0; x < GAME_WIDTH; x += 64) {
-            for (let y = 0; y < GAME_HEIGHT; y += 64) {
-                if ((x / 64 + y / 64) % 2 !== 0) continue;
-                const x0 = Math.max(x, 0);
-                const x1 = Math.min(x + 64, GAME_WIDTH);
-                // clip tiles out of the safe zone band
-                if (x1 <= MAP.safeZoneMinX || x0 >= MAP.safeZoneMaxX) {
-                    g.fillRect(x0, y, x1 - x0, 64);
-                } else if (x0 < MAP.safeZoneMinX) {
-                    g.fillRect(x0, y, MAP.safeZoneMinX - x0, 64);
-                } else if (x1 > MAP.safeZoneMaxX) {
-                    g.fillRect(MAP.safeZoneMaxX, y, x1 - MAP.safeZoneMaxX, 64);
+            // v2 paper floor: soft 64px checker tiles in the wilds (the safe zone keeps its flat tint)
+            g.fillStyle(0xeee9de, 1);
+            for (let x = 0; x < GAME_WIDTH; x += 64) {
+                for (let y = 0; y < GAME_HEIGHT; y += 64) {
+                    if ((x / 64 + y / 64) % 2 !== 0) continue;
+                    const x0 = Math.max(x, 0);
+                    const x1 = Math.min(x + 64, GAME_WIDTH);
+                    // clip tiles out of the safe zone band
+                    if (x1 <= MAP.safeZoneMinX || x0 >= MAP.safeZoneMaxX) {
+                        g.fillRect(x0, y, x1 - x0, 64);
+                    } else if (x0 < MAP.safeZoneMinX) {
+                        g.fillRect(x0, y, MAP.safeZoneMinX - x0, 64);
+                    } else if (x1 > MAP.safeZoneMaxX) {
+                        g.fillRect(MAP.safeZoneMaxX, y, x1 - MAP.safeZoneMaxX, 64);
+                    }
                 }
             }
+
+            // Full-width horizontal road connecting both wilds & gates through Citadel
+            g.fillStyle(PALETTE.roadTint, 1);
+            g.fillRect(0, MAP.gateCenterY - 34, GAME_WIDTH, 68);
+
+            // Vertical road stub connecting Citadel (640, 366) down to Forge (640, 545)
+            g.fillRoundedRect(MAP.citadelPos.x - 14, MAP.citadelPos.y + 30, 28, MAP.forgePos.y - MAP.citadelPos.y - 26, 8);
+
+            this.drawGroundDecor();
+
+            // Left enemy spawn band (X: 0..80)
+            g.fillStyle(PALETTE.enemyCoral, 0.06);
+            g.fillRect(0, MAP.playTopY, 80, GAME_HEIGHT - MAP.playTopY);
+            g.lineStyle(1.5, PALETTE.enemyCoral, 0.25);
+            g.lineBetween(80, MAP.playTopY, 80, GAME_HEIGHT);
+
+            // Right enemy spawn band (X: 1200..1280)
+            g.fillStyle(PALETTE.enemyCoral, 0.06);
+            g.fillRect(1200, MAP.playTopY, 80, GAME_HEIGHT - MAP.playTopY);
+            g.lineStyle(1.5, PALETTE.enemyCoral, 0.25);
+            g.lineBetween(1200, MAP.playTopY, 1200, GAME_HEIGHT);
         }
-
-        // Full-width horizontal road connecting both wilds & gates through Citadel
-        g.fillStyle(PALETTE.roadTint, 1);
-        g.fillRect(0, MAP.gateCenterY - 34, GAME_WIDTH, 68);
-
-        // Vertical road stub connecting Citadel (640, 366) down to Forge (640, 545)
-        g.fillRoundedRect(MAP.citadelPos.x - 14, MAP.citadelPos.y + 30, 28, MAP.forgePos.y - MAP.citadelPos.y - 26, 8);
-
-        this.drawGroundDecor();
-
-        // Left enemy spawn band (X: 0..80)
-        g.fillStyle(PALETTE.enemyCoral, 0.06);
-        g.fillRect(0, MAP.playTopY, 80, GAME_HEIGHT - MAP.playTopY);
-        g.lineStyle(1.5, PALETTE.enemyCoral, 0.25);
-        g.lineBetween(80, MAP.playTopY, 80, GAME_HEIGHT);
-
-        // Right enemy spawn band (X: 1200..1280)
-        g.fillStyle(PALETTE.enemyCoral, 0.06);
-        g.fillRect(1200, MAP.playTopY, 80, GAME_HEIGHT - MAP.playTopY);
-        g.lineStyle(1.5, PALETTE.enemyCoral, 0.25);
-        g.lineBetween(1200, MAP.playTopY, 1200, GAME_HEIGHT);
 
         // Clean zone labels
         this.zoneLabels.westWilds = this.add
@@ -1184,6 +1189,7 @@ export class Game extends Scene {
             this.pendingChoices[0]?.source ?? 'level',
             this.currentLevelUpChoices.map((c) => c.id)
         );
+        if (card.weaponForm) this.runState.weaponForm = card.weaponForm;
         switch (card.id) {
             case 'rapid_fire':
                 this.runState.heroFireRateMult *= 1.25;

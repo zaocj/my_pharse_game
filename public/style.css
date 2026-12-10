@@ -1697,3 +1697,115 @@ html, body {
     font-weight: 600;
     opacity: 0.78;
 }
+
+/* ui-paper-assets */
+/* Level-up cards wear jack's folded-paper frames: 9-slice border-image (corners keep their folds, edges stretch). */
+.bb-choice-card.bb-rarity-common,
+.bb-choice-card.bb-rarity-rare,
+.bb-choice-card.bb-rarity-epic,
+.bb-choice-card.bb-rarity-legendary {
+    border-style: solid;
+    border-color: transparent;
+    border-width: 46px 20px 18px;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 4px 4px 6px;
+    gap: 8px;
+    border-image: url('assets/ui/card-frame-common.png') 125 56 50 56 fill / 46px 20px 18px stretch;
+    filter: drop-shadow(3px 5px 0 rgba(47, 53, 66, 0.14));
+}
+.bb-choice-card.bb-rarity-rare {
+    border-image-source: url('assets/ui/card-frame-rare.png');
+}
+.bb-choice-card.bb-rarity-epic {
+    border-image-source: url('assets/ui/card-frame-epic.png');
+}
+.bb-choice-card.bb-rarity-legendary {
+    border-image: url('assets/ui/card-frame-legendary.png') 163 56 50 56 fill / 60px 20px 18px stretch;
+    border-width: 60px 20px 18px;
+}
+.bb-choice-card.bb-rarity-common:hover,
+.bb-choice-card.bb-rarity-rare:hover,
+.bb-choice-card.bb-rarity-epic:hover,
+.bb-choice-card.bb-rarity-legendary:hover {
+    border-color: transparent;
+    filter: drop-shadow(4px 9px 0 rgba(47, 53, 66, 0.16));
+}
+.bb-choice-card .bb-card-art {
+    margin: 0;
+    border-radius: 6px;
+    height: 84px;
+}
+
+.bb-ico-img {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    display: block;
+    flex: none;
+    filter: drop-shadow(1px 2px 0 rgba(47, 53, 66, 0.16));
+}
+
+/* ui-paper-assets: popups */
+/* Every popup (level-up, build, pause, game over, menu panels) sits on a kraft folded-paper frame (9-slice). */
+.bb-paper-card {
+    border: 26px solid transparent;
+    border-image: url('assets/ui/panel-frame.png') 52 fill / 26px stretch;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 8px 14px 10px;
+    filter: drop-shadow(4px 7px 0 rgba(47, 53, 66, 0.18));
+}
+.bb-modal-title {
+    letter-spacing: 0.01em;
+}
+/* paper tab buttons: flat face, folded bottom lip, cut-paper drop shadow */
+.bb-btn {
+    border-radius: 5px;
+    box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.35),
+        inset 0 -3px 0 rgba(47, 53, 66, 0.16),
+        2px 3px 0 rgba(47, 53, 66, 0.2);
+}
+.bb-btn:active:not(:disabled) {
+    box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.25),
+        inset 0 -1px 0 rgba(47, 53, 66, 0.16),
+        1px 1px 0 rgba(47, 53, 66, 0.2);
+}
+/* little paper tags */
+.bb-badge,
+.bb-rarity-pill,
+.bb-stack-pill,
+.bb-tag-chip,
+.bb-strip-chip,
+.bb-key-cap,
+.bb-banish-btn {
+    border-radius: 4px;
+    box-shadow: 1px 2px 0 rgba(47, 53, 66, 0.14);
+}
+/* card header art from the painted sprites */
+.bb-card-art-paper {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 6px;
+    padding-bottom: 4px;
+    overflow: hidden;
+}
+.bb-sprite {
+    flex: none;
+    background-repeat: no-repeat;
+    filter: drop-shadow(2px 3px 0 rgba(47, 53, 66, 0.14));
+}
+.bb-art-img {
+    display: block;
+    flex: none;
+    width: auto;
+    filter: drop-shadow(2px 3px 0 rgba(47, 53, 66, 0.14));
+}
+.bb-hero-portrait .bb-sprite {
+    margin: -6px 0;
+}

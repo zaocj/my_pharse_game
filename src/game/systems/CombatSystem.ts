@@ -98,6 +98,24 @@ function drawSetSquare(g: Phaser.GameObjects.Graphics): void {
     }
 }
 
+/** Icicle Tower strike: a telegraph ring, icicles fall, then a frost splash lands. */
+interface IcicleStrike {
+    x: number;
+    y: number;
+    t: number;
+    radius: number;
+    damage: number;
+    slowFactor: number;
+    slowDuration: number;
+    landed: boolean;
+    gfx: Phaser.GameObjects.Graphics;
+    shards: { ox: number; oy: number; delay: number; len: number }[];
+}
+
+/** seconds from cast to impact (icicles fall during the last ~0.25s) */
+const ICICLE_LAND_T = 0.42;
+const ICICLE_END_T = 0.85;
+
 interface ClusterBomb {
     startX: number;
     startY: number;
@@ -145,6 +163,7 @@ export class CombatSystem {
     public pickups: Pickup[] = [];
     private scorchZones: ScorchZone[] = [];
     private rulers: ThrownRuler[] = [];
+    private icicles: IcicleStrike[] = [];
     private clusterBombs: ClusterBomb[] = [];
     /** Recycled floating damage numbers, shown only for big hits (mortar, heavy crossbow, glacial shatter) */
     private damageTexts: Phaser.GameObjects.Text[] = [];
@@ -212,6 +231,7 @@ export class CombatSystem {
         this.updateTurretFiring(dt, turrets, runState);
         this.updateProjectiles(dt, runState, hero, turrets);
         this.updateRulers(dt, hero, runState);
+        this.updateIcicles(dt, runState);
         this.updateClusterBombs(dt, runState);
         this.updateScorchZones(dt, runState);
         this.updateEnemies(dt, hero, citadel, walls, turrets, barricades, callbacks);
@@ -477,6 +497,74 @@ export class CombatSystem {
         this.sound.play('mortarHit', panFromX(hero.x));
     }
 
+    private spawnIcicleStrike(x: number, y: number, radius: number, damage: number, slowFactor: number, slowDuration: number): void {
+        const shards: IcicleStrike['shards'] = [];
+        const n = 9;
+        for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+            const r = i === 0 ? 0 : radius * (0.35 + Math.random() * 0.5);
+            shards.push({ ox: Math.cos(a) * r, oy: Math.sin(a) * r * 0.7, delay: Math.random() * 0.12, len: 22 + Math.random() * 10 });
+        }
+        this.icicles.push({
+            x,
+            y,
+            t: 0,
+            radius,
+            damage,
+            slowFactor,
+            slowDuration,
+            landed: false,
+            gfx: this.scene.add.graphics({ x, y }).setDepth(33),
+            shards,
+        });
+    }
+
+    private updateIcicles(dt: number, runState: RunState): void {
+        for (let i = this.icicles.length - 1; i >= 0; i--) {
+            const s = this.icicles[i];
+            s.t += dt;
+            if (!s.landed && s.t >= ICICLE_LAND_T) {
+                s.landed = true;
+                this.detonateSplash(s.x, s.y, s.radius, s.damage, PALETTE.frostBlue, s.slowFactor, s.slowDuration, true, false, runState, 1, undefined, 'frost');
+                shakeCamera(this.scene, 60, 0.0012);
+            }
+            if (s.t >= ICICLE_END_T) {
+                s.gfx.destroy();
+                this.icicles.splice(i, 1);
+                continue;
+            }
+            const g = s.gfx;
+            g.clear();
+            if (!s.landed) {
+                // telegraph: pale frost ellipse closing in on the target area
+                const k = s.t / ICICLE_LAND_T;
+                g.fillStyle(PALETTE.frostBlue, 0.1 + 0.1 * k);
+                g.fillEllipse(0, 0, s.radius * 2, s.radius * 1.4);
+                g.lineStyle(2, PALETTE.frostBlue, 0.35 + 0.4 * k);
+                g.strokeEllipse(0, 0, s.radius * 2 * (1.15 - 0.15 * k), s.radius * 1.4 * (1.15 - 0.15 * k));
+            }
+            for (const sh of s.shards) {
+                const fallStart = ICICLE_LAND_T - 0.26 + sh.delay;
+                const p = Phaser.Math.Clamp((s.t - fallStart) / (ICICLE_LAND_T - fallStart), 0, 1);
+                if (s.t < fallStart) continue;
+                const fade = s.landed ? 1 - (s.t - ICICLE_LAND_T) / (ICICLE_END_T - ICICLE_LAND_T) : 1;
+                const drop = (1 - p * p) * 90;
+                const tipX = sh.ox;
+                const tipY = sh.oy - drop;
+                const w = sh.len * 0.34;
+                // paper icicle: light face + darker fold, tip pointing down
+                g.fillStyle(0xeaf7fd, fade);
+                g.fillTriangle(tipX - w, tipY - sh.len, tipX, tipY - sh.len, tipX, tipY);
+                g.fillStyle(PALETTE.frostBlue, fade);
+                g.fillTriangle(tipX, tipY - sh.len, tipX + w, tipY - sh.len, tipX, tipY);
+                if (s.landed) {
+                    g.fillStyle(PALETTE.slateDark, 0.12 * fade);
+                    g.fillEllipse(tipX, tipY + 1, w * 2.4, 3);
+                }
+            }
+        }
+    }
+
     private spawnRuler(x: number, y: number, angle: number, speed: number, damage: number, range: number): void {
         const dist = Math.max(90, range);
         const gfx = this.scene.add.graphics({ x, y }).setDepth(38);
@@ -632,7 +720,11 @@ export class CombatSystem {
             if (slot.turretType === 'archer') {
                 slot.shotCounter += 1;
                 const isTwinShot = runState.hasTwinBowstring && slot.shotCounter % 3 === 0;
-                const angles = isTwinShot ? [angle - 0.11, angle + 0.11] : [angle];
+                // Volley fans its arrows; Twin Bowstring adds one more arrow to the fan
+                const count = (stats.volley ?? 1) + (isTwinShot ? 1 : 0);
+                const fanStep = 0.13;
+                const angles: number[] = [];
+                for (let i = 0; i < count; i++) angles.push(angle + (i - (count - 1) / 2) * fanStep);
                 for (const a of angles) {
                     const amx = slot.x + Math.cos(a) * 18;
                     const amy = slot.y + Math.sin(a) * 18;
@@ -653,6 +745,16 @@ export class CombatSystem {
                     );
                 }
                 this.sound.play('shoot', panFromX(slot.x));
+            } else if (slot.turretType === 'frost' && stats.icicleRain) {
+                this.spawnIcicleStrike(
+                    target.x,
+                    target.y,
+                    stats.splashRadius ?? 96,
+                    Math.round(baseDmg),
+                    stats.slowFactor ?? 0.6,
+                    stats.slowDuration ?? 2.4
+                );
+                this.sound.play('frost', panFromX(slot.x));
             } else if (slot.turretType === 'frost') {
                 this.projectiles.push(
                     new Projectile(this.scene, {
@@ -1995,6 +2097,8 @@ export class CombatSystem {
         this.blast.destroyAll();
         for (const r of this.rulers) r.gfx.destroy();
         this.rulers = [];
+        for (const s of this.icicles) s.gfx.destroy();
+        this.icicles = [];
         for (const b of this.clusterBombs) b.shape.destroy();
         this.enemies = [];
         this.projectiles = [];

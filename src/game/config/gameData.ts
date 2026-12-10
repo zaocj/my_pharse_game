@@ -45,6 +45,10 @@ export interface TurretLevelStat {
     slowDuration?: number;
     /** Extra enemies an arrow passes through (Piercer branch) */
     pierce?: number;
+    /** Arrows per shot, fanned out (Volley branch) */
+    volley?: number;
+    /** Frost: instead of an orb, drops a patch of icicles on the target area (Icicle branch) */
+    icicleRain?: boolean;
 }
 
 /** Level 3 specialisation: chosen when upgrading Lv.2 -> Lv.3 */
@@ -61,6 +65,8 @@ export interface TowerBranchDef {
     slowFactor?: number;
     slowDurationBonus: number;
     pierce: number;
+    volley?: number;
+    icicleRain?: boolean;
 }
 
 const BRANCH_DEFAULTS = { damageMult: 1, intervalMult: 1, rangeBonus: 0, splashMult: 1, slowDurationBonus: 0, pierce: 0 };
@@ -69,14 +75,14 @@ export const TOWER_BRANCHES: Record<TurretType, Record<TowerBranch, TowerBranchD
     archer: {
         // Piercer: heavy bolts that go through the front line
         a: { ...BRANCH_DEFAULTS, nameKey: 'branch.archer.a.name', descKey: 'branch.archer.a.desc', damageMult: 1.25, pierce: 2 },
-        // Volley: faster, lighter arrows (about +14% single-target DPS; was +30%)
-        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.archer.b.name', descKey: 'branch.archer.b.desc', damageMult: 0.8, intervalMult: 0.7 },
+        // Volley: 3 arrows per shot in a fan, each 40% damage (all 3 on one target ~ +17% DPS; spread hits more enemies)
+        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.archer.b.name', descKey: 'branch.archer.b.desc', damageMult: 0.4, volley: 3 },
     },
     frost: {
         // Deep Freeze: stronger, longer, wider slow
         a: { ...BRANCH_DEFAULTS, nameKey: 'branch.frost.a.name', descKey: 'branch.frost.a.desc', slowFactor: 0.4, slowDurationBonus: 1.2, splashMult: 1.15 },
-        // Ice Lance: hits hard, slows less
-        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.frost.b.name', descKey: 'branch.frost.b.desc', damageMult: 2.2, slowFactor: 0.72, splashMult: 0.85 },
+        // Icicle Tower: every 2.4s a patch of icicles crashes down on the target area (same area DPS as the old x2.2 lance)
+        b: { ...BRANCH_DEFAULTS, nameKey: 'branch.frost.b.name', descKey: 'branch.frost.b.desc', damageMult: 6.6, intervalMult: 3, slowFactor: 0.72, splashMult: 0.85, icicleRain: true },
     },
     mortar: {
         // Siege Gun: long reach, heavy slow shells
@@ -97,6 +103,8 @@ export function applyTowerBranch(stats: TurretLevelStat, def: TowerBranchDef): T
         slowFactor: def.slowFactor ?? stats.slowFactor,
         slowDuration: stats.slowDuration !== undefined ? stats.slowDuration + def.slowDurationBonus : undefined,
         pierce: def.pierce,
+        volley: def.volley,
+        icicleRain: def.icicleRain,
     };
 }
 

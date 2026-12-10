@@ -57,6 +57,8 @@ export class Hero {
     /** Undying Oath: survive one killing blow (re-armed each wave) */
     public cheatDeathReady = false;
     public invulnTimer = 0;
+    /** Red hurt tint countdown (s): solid red for the first beat, then fades back to normal */
+    private hurtTint = 0;
     /** Called with the damage actually taken (after armor), for thorns-style reactions */
     public onHurt: ((amount: number) => void) | null = null;
     /** Last Stand: damage can't take the hero below 1 HP while set (managed by HeroSkillSystem) */
@@ -107,7 +109,7 @@ export class Hero {
             .setVisible(false);
         this.bodyGfx = scene.add.graphics();
         this.weaponGfx = scene.add.graphics();
-        this.hitFlash = scene.add.circle(0, 0, this.radius + 1, 0xffffff, 0);
+        this.hitFlash = scene.add.circle(0, 0, this.radius + 1, PALETTE.enemyCoral, 0);
         this.hpBg = scene.add.rectangle(0, 26, 36, 5, PALETTE.slateDark, 0.25);
         this.hpFill = scene.add.rectangle(-18, 26, 36, 5, PALETTE.heroSage, 1).setOrigin(0, 0.5);
         this.respawnGfx = scene.add.graphics();
@@ -218,8 +220,13 @@ export class Hero {
         this.damageTakenMult = runState.getHeroDamageTakenMult();
         if (this.invulnTimer > 0) {
             this.invulnTimer = Math.max(0, this.invulnTimer - dt);
-            this.bodyGfx.setAlpha(this.invulnTimer > 0 ? 0.55 + 0.25 * Math.cos(this.invulnTimer * 9) : 1);
+            // stay solid while the red hurt tint shows, then pulse translucent (slow, ~1.4 Hz: no strobing)
+            this.bodyGfx.setAlpha(this.invulnTimer > 0 && this.hurtTint <= 0 ? 0.6 + 0.25 * Math.cos(this.invulnTimer * 9) : 1);
             this.bodySprite?.setAlpha(this.bodyGfx.alpha);
+        }
+        if (this.hurtTint > 0) {
+            this.hurtTint = Math.max(0, this.hurtTint - dt);
+            this.applyHurtTint();
         }
 
         const expectedMaxHp = runState.getHeroMaxHp();
@@ -428,6 +435,35 @@ export class Hero {
         });
     }
 
+    private static readonly HURT_TINT_TIME = 0.3;
+    private static readonly HURT_FILL_TIME = 0.1;
+
+    /** Sprite heroes: solid red silhouette for one beat, then a red multiply tint easing back to white. */
+    private applyHurtTint(): void {
+        const s = this.bodySprite;
+        if (!s) return;
+        const fade = Hero.HURT_TINT_TIME - Hero.HURT_FILL_TIME;
+        if (this.hurtTint <= 0) {
+            s.clearTint();
+            s.setTintMode(Phaser.TintModes.MULTIPLY);
+        } else if (this.hurtTint > fade) {
+            s.setTintMode(Phaser.TintModes.FILL);
+            s.setTint(0xe5483f);
+        } else {
+            const k = this.hurtTint / fade;
+            const gb = Math.round(255 - 150 * k);
+            s.setTintMode(Phaser.TintModes.MULTIPLY);
+            s.setTint((0xff << 16) | (gb << 8) | gb);
+        }
+    }
+
+    /** Hit feedback + short i-frames (one per hit, so the red flash can't strobe). */
+    private startHurt(): void {
+        this.hurtTint = Hero.HURT_TINT_TIME;
+        this.applyHurtTint();
+        this.invulnTimer = Math.max(this.invulnTimer, BALANCE.heroHitInvuln);
+    }
+
     /** Returns the damage actually taken after armor (0 while invulnerable or dead). */
     public takeDamage(rawAmount: number): number {
         if (this.isDead || this.invulnTimer > 0) return 0;
@@ -436,6 +472,7 @@ export class Hero {
             // Last Stand: hits still land, but the hero holds at 1 HP (Undying Oath stays unspent)
             this.hp = 1;
             this.refreshHpBar();
+            this.startHurt();
             this.onHurt?.(amount);
             return amount;
         }
@@ -454,8 +491,11 @@ export class Hero {
         this.scene.tweens.killTweensOf(this.hitFlash);
         this.scene.tweens.killTweensOf(this.container);
         this.container.setScale(1);
-        this.hitFlash.setAlpha(0.75);
-        this.scene.tweens.add({ targets: this.hitFlash, alpha: 0, duration: 90 });
+        // code-drawn heroes get a coral disc flash; sprite heroes are tinted red instead
+        if (!this.bodySprite) {
+            this.hitFlash.setAlpha(0.6);
+            this.scene.tweens.add({ targets: this.hitFlash, alpha: 0, duration: 120 });
+        }
         this.scene.tweens.add({
             targets: this.container,
             scaleX: 1.14,
@@ -464,6 +504,7 @@ export class Hero {
             yoyo: true,
         });
 
+        if (this.hp > 0) this.startHurt();
         this.onHurt?.(amount);
         if (this.hp <= 0) {
             this.playDeathCorpse();
@@ -511,6 +552,8 @@ export class Hero {
     private respawn(): void {
         this.isDead = false;
         this.invulnTimer = 0;
+        this.hurtTint = 0;
+        this.applyHurtTint();
         this.respawnTimer = 0;
         this.hp = this.maxHp;
         this.bodyGfx.setAlpha(1);

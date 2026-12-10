@@ -8,8 +8,21 @@ import { RunState } from '../state/RunState';
 import { isInSafeZone } from '../systems/FrontGeometry';
 import { WallSegment } from './DefenseStructures';
 
-/** Heroes drawn from a sprite sheet (texture key), see the art spec: 128px cells, rows idle 4 / run 6 / attack 6. */
-const SPRITE_HEROES: Partial<Record<HeroId, string>> = { ranger: 'hero-ranger' };
+/**
+ * Heroes drawn from a sprite sheet (texture key), see the art spec: 128px cells, 6 columns,
+ * rows idle 4 / run 6 / attack 5 / hit 3 / death 5 (jack's sheets, sliced by /mnt/project-files/ui-paper).
+ */
+const SPRITE_HEROES: Partial<Record<HeroId, string>> = {
+    ranger: 'hero-ranger',
+    vanguard: 'hero-vanguard',
+    engineer: 'hero-engineer',
+};
+/** Attack frames actually played (the shot / hit lands at once, so the wind-up is trimmed): first..last of row 3 (12-16) */
+const SPRITE_ATTACK: Record<string, [number, number]> = {
+    'hero-ranger': [14, 16], // full draw, release, recover
+    'hero-vanguard': [13, 16], // raise, swing, strike, recover
+    'hero-engineer': [13, 16], // wind back, throw, empty hand, recover
+};
 const SPRITE_CELL = 128;
 const SPRITE_ORIGIN = { x: 64 / SPRITE_CELL, y: 118 / SPRITE_CELL };
 /** ~106px tall character in the sheet -> ~46 game px on screen */
@@ -22,8 +35,10 @@ function ensureHeroAnims(scene: Phaser.Scene, key: string): void {
     const frames = (start: number, end: number) => scene.anims.generateFrameNumbers(key, { start, end });
     scene.anims.create({ key: `${key}-idle`, frames: frames(0, 3), frameRate: 6, repeat: -1 });
     scene.anims.create({ key: `${key}-run`, frames: frames(6, 11), frameRate: 12, repeat: -1 });
-    // attack row: 12-17; play only full draw (15), release (16), recover (17) since the arrow leaves at once
-    scene.anims.create({ key: `${key}-attack`, frames: frames(15, 17), frameRate: 12, repeat: 0 });
+    const [a0, a1] = SPRITE_ATTACK[key] ?? [12, 16];
+    scene.anims.create({ key: `${key}-attack`, frames: frames(a0, a1), frameRate: 12, repeat: 0 });
+    scene.anims.create({ key: `${key}-hit`, frames: frames(18, 20), frameRate: 16, repeat: 0 });
+    scene.anims.create({ key: `${key}-death`, frames: frames(24, 28), frameRate: 9, repeat: 0 });
 }
 
 export class Hero {
@@ -157,8 +172,9 @@ export class Hero {
     private updateSpriteAnim(): void {
         const s = this.bodySprite;
         if (!s) return;
-        const attacking = s.anims.isPlaying && s.anims.currentAnim?.key === `${this.spriteKey}-attack`;
-        if (attacking) return;
+        const cur = s.anims.currentAnim?.key;
+        const busy = s.anims.isPlaying && (cur === `${this.spriteKey}-attack` || cur === `${this.spriteKey}-hit`);
+        if (busy) return;
         s.play(`${this.spriteKey}-${this.moving ? 'run' : 'idle'}`, true);
     }
 
@@ -352,6 +368,10 @@ export class Hero {
     /** Melee swing: the weapon sweeps across `arc` radians, alternating direction each swing */
     private swingSide = 1;
     public playSwing(arc: number, durationMs: number): void {
+        if (this.bodySprite) {
+            const ms = Phaser.Math.Clamp(durationMs * 1.6, 140, 320);
+            this.bodySprite.play({ key: `${this.spriteKey}-attack`, frameRate: 4000 / ms });
+        }
         this.swingTween?.stop();
         const half = Math.min(arc, Math.PI * 1.6) / 2;
         this.swingSide = -this.swingSide;
@@ -392,7 +412,8 @@ export class Hero {
         if (this.bodySprite) {
             // full draw -> release -> recover, squeezed into the shot interval so rapid fire keeps up
             const ms = Phaser.Math.Clamp(intervalSec * 850, 120, 320);
-            this.bodySprite.play({ key: `${this.spriteKey}-attack`, frameRate: 3000 / ms });
+            const n = this.bodySprite.anims.animationManager.get(`${this.spriteKey}-attack`)?.frames.length ?? 3;
+            this.bodySprite.play({ key: `${this.spriteKey}-attack`, frameRate: (n * 1000) / ms });
             return;
         }
         // High fire rates would otherwise stack yoyo tweens and leave the bow stretched
@@ -445,7 +466,10 @@ export class Hero {
 
         this.onHurt?.(amount);
         if (this.hp <= 0) {
+            this.playDeathCorpse();
             this.enterRespawn();
+        } else if (this.bodySprite && this.bodySprite.anims.currentAnim?.key !== `${this.spriteKey}-attack`) {
+            this.bodySprite.play(`${this.spriteKey}-hit`);
         }
         return amount;
     }
@@ -453,6 +477,20 @@ export class Hero {
     public healFull(): void {
         this.hp = this.maxHp;
         this.refreshHpBar();
+    }
+
+    /** Sprite heroes leave a falling paper body where they died (the hero itself jumps to the spawn point). */
+    private playDeathCorpse(): void {
+        const s = this.bodySprite;
+        if (!s) return;
+        const corpse = this.scene.add
+            .sprite(this.x, this.y + SPRITE_FOOT_Y, this.spriteKey, 24)
+            .setOrigin(SPRITE_ORIGIN.x, SPRITE_ORIGIN.y)
+            .setScale(SPRITE_SCALE)
+            .setFlipX(s.flipX)
+            .setDepth(this.container.depth - 1);
+        corpse.play(`${this.spriteKey}-death`);
+        this.scene.tweens.add({ targets: corpse, alpha: 0, delay: 1400, duration: 700, onComplete: () => corpse.destroy() });
     }
 
     private enterRespawn(): void {
@@ -463,7 +501,7 @@ export class Hero {
         this.container.setPosition(this.x, this.y);
         this.bodyGfx.setAlpha(0.3);
         this.weaponGfx.setVisible(false);
-        this.bodySprite?.setAlpha(0.3).stop();
+        this.bodySprite?.setAlpha(0.3).play(`${this.spriteKey}-idle`);
         this.hpBg.setVisible(false);
         this.hpFill.setVisible(false);
         this.respawnText.setVisible(true);

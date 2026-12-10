@@ -13,8 +13,10 @@ export class Preloader extends Scene {
         // Paper-craft UI art (ui-paper-assets): world pickups use these when present
         this.load.image('ui-coin', 'assets/ui/icon-coin.png');
         this.load.image('ui-xp', 'assets/ui/icon-xp.png');
-        // Ranger sprite sheet: 6 columns x 3 rows of 128px cells (idle / run / attack), feet at (64, 118)
-        this.load.spritesheet('hero-ranger', 'assets/sprites/hero-ranger.png', { frameWidth: 128, frameHeight: 128 });
+        // Hero sprite sheets: 6 columns x 5 rows of 128px cells (idle / run / attack / hit / death), feet at (64, 118)
+        for (const id of ['ranger', 'vanguard', 'engineer']) {
+            this.load.spritesheet(`hero-${id}`, `assets/sprites/hero-${id}.png`, { frameWidth: 128, frameHeight: 128 });
+        }
     }
 
     create(): void {

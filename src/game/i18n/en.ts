@@ -500,6 +500,12 @@ export const en = {
 
     // Impact callouts
     'fx.break': 'BREAK!',
+    'coach.title': 'HOW TO PLAY',
+    'coach.skip': 'Hide tips',
+    'coach.move': '<b>WASD</b> / arrow keys (or drag) to move. Your hero shoots on their own.',
+    'coach.build': 'Walk onto an empty tower pad: <b>E</b> / <b>Space</b> unlocks it, then <b>1</b> / <b>2</b> / <b>3</b> builds a tower.',
+    'coach.skill': 'Press <b>Q</b> (or the round button, bottom left) to use your hero skill.',
+    'coach.nextWave': 'Ready? Press <b>R</b> to call the next wave early for bonus gold.',
     'fx.shatter': 'SHATTER!',
     'fx.execute': 'EXECUTE!',
 } as const;

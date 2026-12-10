@@ -21,6 +21,7 @@ import { HeroSkillSystem } from '../systems/HeroSkills';
 import { clampHeat, heatModifiers } from '../systems/HeatLevels';
 import { InteractionSystem } from '../systems/InteractionSystem';
 import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
+import { CoachTips } from '../systems/CoachTips';
 import { DomOverlay, QuitPreview } from '../ui/DomOverlay';
 import { HeroId, isHeroId } from '../config/heroes';
 
@@ -105,6 +106,11 @@ export class Game extends Scene {
     /** Banked gold already paid out at the victory screen, so a later game over doesn't bank it twice */
     private alreadyBanked = 0;
     private wasWaveActive = false;
+    /** First-run control tips; inactive for returning players */
+    private coach!: CoachTips;
+    private coachMovedDist = 0;
+    private coachLastPos = { x: 0, y: 0 };
+    private coachSkillUsed = false;
     private runLog!: RunLog;
     private pendingChoices: PendingChoice[] = [];
     private lastAnnouncedLevel = 1;
@@ -235,6 +241,14 @@ export class Game extends Scene {
         // Systems
         this.combat = new CombatSystem(this);
         this.skills = new HeroSkillSystem(this, this.combat);
+
+        // First-run coach: only for brand-new players starting at wave 1 (or any run opened with ?coach)
+        const forceCoach = new URLSearchParams(window.location.search).has('coach');
+        this.coach = new CoachTips(forceCoach || (meta.bestWave === 0 && devStartWave === 1));
+        if (forceCoach && CoachTips.isDismissed()) this.coach = CoachTips.forced();
+        this.coachMovedDist = 0;
+        this.coachLastPos = { x: this.hero.x, y: this.hero.y };
+        this.coachSkillUsed = false;
         this.selfRepairAccum = 0;
         this.bossController = new BossController(this);
         this.waves = new WaveManager(this, devStartWave, this.heat);
@@ -392,6 +406,7 @@ export class Game extends Scene {
             () => this.queueLevelUp('blessing')
         );
         this.overlay.updateContextPanel(ctx);
+        this.updateCoach();
 
         this.drawAimIndicator();
 
@@ -1427,7 +1442,28 @@ export class Game extends Scene {
 
     private castSkill(): void {
         if (this.isPausedOrOver()) return;
-        if (this.skills.tryCast(this.hero, this.runState)) this.syncHud();
+        if (this.skills.tryCast(this.hero, this.runState)) {
+            this.coachSkillUsed = true;
+            this.syncHud();
+        }
+    }
+
+    /** Feeds the first-run coach and shows its current tip */
+    private updateCoach(): void {
+        if (!this.coach.isActive) return;
+        this.coachMovedDist += Math.hypot(this.hero.x - this.coachLastPos.x, this.hero.y - this.coachLastPos.y);
+        this.coachLastPos = { x: this.hero.x, y: this.hero.y };
+        const step = this.coach.update({
+            movedDist: this.coachMovedDist,
+            turretBuilt: this.turrets.some((tSlot) => tSlot.turretType !== null),
+            skillUsed: this.coachSkillUsed,
+            waveActive: this.waves.isWaveActive,
+            wave: this.waves.currentWave,
+        });
+        this.overlay.updateCoachTip(step, () => {
+            this.coach.dismiss();
+            this.overlay.updateCoachTip(null, () => {});
+        });
     }
 
     /** Self-Repair Rigs (Engineer): intact walls & towers mend 1% max HP per second during waves */

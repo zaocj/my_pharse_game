@@ -89,7 +89,9 @@ import {
     META_UPGRADES,
 } from '../config/gameData';
 import { BALANCE } from '../config/constants';
+import type { TranslationKey } from '../i18n/en';
 import { I18nManager, t } from '../i18n/I18nManager';
+import type { CoachStep } from '../systems/CoachTips';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
 import { buildDamageBreakdown, DAMAGE_SOURCE_META, DamageTotals, formatDamage } from '../state/DamageStats';
 import { RunState } from '../state/RunState';
@@ -440,6 +442,7 @@ export class DomOverlay {
             <div class="bb-build-strip" id="hud-build-strip"></div>
             <div class="bb-boss-slot" id="hud-boss-slot"></div>
             <div class="bb-toast-slot" id="hud-toast-slot"></div>
+            <div class="bb-coach-slot" id="hud-coach-slot"></div>
             <div class="bb-context-dock" id="hud-context-dock"></div>
             <button class="bb-skill-btn" id="hud-skill" type="button">
                 <span class="bb-skill-ring" id="hud-skill-ring"></span>
@@ -559,6 +562,33 @@ export class DomOverlay {
                 </div>
             </div>
         `;
+    }
+
+    /**
+     * First-run coach tip (top centre). Pass null to hide it. Re-renders only when the step or
+     * language changes, so it is safe to call every frame.
+     */
+    public updateCoachTip(step: CoachStep | null, onSkip: () => void): void {
+        const slot = this.root.querySelector<HTMLElement>('#hud-coach-slot');
+        if (!slot) return;
+        const key = step ? `${step}|${I18nManager.getInstance().getLocale()}` : '';
+        if (slot.dataset.key === key) return;
+        slot.dataset.key = key;
+        if (!step) {
+            slot.innerHTML = '';
+            return;
+        }
+        slot.innerHTML = `
+            <div class="bb-coach-card">
+                <span class="bb-coach-title">${t('coach.title')}</span>
+                <span class="bb-coach-text">${t(`coach.${step}` as TranslationKey)}</span>
+                <button class="bb-coach-skip" type="button">${t('coach.skip')}</button>
+            </div>
+        `;
+        slot.querySelector('.bb-coach-skip')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            onSkip();
+        });
     }
 
     public showEnemyDiscoveryToast(type: EnemyType): void {

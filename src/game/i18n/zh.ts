@@ -502,6 +502,12 @@ export const zh: Record<TranslationKey, string> = {
 
     // Impact callouts
     'fx.break': '破盾!',
+    'coach.title': '玩法提示',
+    'coach.skip': '隐藏提示',
+    'coach.move': '<b>WASD</b> / 方向键（或拖动）移动，英雄会自动射击。',
+    'coach.build': '走到空的塔位上：按 <b>E</b> / <b>空格</b> 解锁，再按 <b>1</b> / <b>2</b> / <b>3</b> 造塔。',
+    'coach.skill': '按 <b>Q</b>（或左下角圆形按钮）释放英雄技能。',
+    'coach.nextWave': '准备好了？按 <b>R</b> 提前召唤下一波，可多拿金币。',
     'fx.shatter': '冰碎!',
     'fx.execute': '处决!',
 };

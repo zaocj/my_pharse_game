@@ -56,7 +56,7 @@ export class CitadelCore {
             })
             .setOrigin(0.5);
 
-        const barY = this.bodyImg ? 74 : 62;
+        const barY = 62;
         const hpBg = scene.add.rectangle(0, barY, 92, 8, PALETTE.slateDark, 0.22).setOrigin(0.5);
         this.hpFill = scene.add.rectangle(-46, barY, 92, 8, PALETTE.heroSage, 1).setOrigin(0, 0.5);
         this.hpText = scene.add
@@ -78,8 +78,8 @@ export class CitadelCore {
 
     private drawBase(): void {
         if (this.scene.textures.exists('citadel')) {
-            // 2x art (305x281) shown at ~150px wide, origin on the castle's ground centre
-            this.bodyImg = this.scene.add.image(0, 0, 'citadel').setOrigin(0.47, 0.5).setScale(0.58);
+            // 2x art (305x281) shown at ~120px wide, origin on the castle's ground centre
+            this.bodyImg = this.scene.add.image(0, 0, 'citadel').setOrigin(0.47, 0.5).setScale(0.46);
             return;
         }
         drawCitadel(this.bodyGfx, 0.9);

@@ -85,6 +85,10 @@ export class Hero {
     private faceDir = 1;
     /** Horizontal walking direction this frame (-1/1), 0 when not walking sideways: walking wins over aim for facing */
     private moveFace = 0;
+    /** Last horizontal walking direction; the hero keeps it when standing still with nothing to shoot */
+    private lastMoveFace = 1;
+    /** >0 while a fresh aim (target or manual aim) should turn the hero; decays when nothing is targeted */
+    private aimFaceTimer = 0;
 
     // Input state
     private moveVec = new Phaser.Math.Vector2();
@@ -162,7 +166,10 @@ export class Hero {
 
     /** Mirror the body (eyes + cape) to face the aim direction; only touches scale when the side flips. */
     private applyFacing(force = false): void {
-        const face = this.moveFace !== 0 ? this.moveFace : Math.cos(this.aimAngle) >= 0 ? 1 : -1;
+        let face: number;
+        if (this.moveFace !== 0) face = this.moveFace;
+        else if (this.aimFaceTimer > 0) face = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
+        else face = this.lastMoveFace;
         if (!force && face === this.faceDir) return;
         this.faceDir = face;
         const k = this.radius / HERO_DESIGN_RADIUS;
@@ -276,6 +283,7 @@ export class Hero {
 
         const speed = runState.getHeroSpeed();
         this.moveFace = mx;
+        this.aimFaceTimer = Math.max(0, this.aimFaceTimer - dt);
         const prevX = this.x;
         const prevY = this.y;
         if (mx !== 0 || my !== 0) {
@@ -292,6 +300,7 @@ export class Hero {
             }
         }
 
+        if (this.moveFace !== 0) this.lastMoveFace = this.moveFace;
         this.container.setPosition(this.x, this.y);
         this.weaponGfx.setRotation(this.aimAngle + this.swingOffset);
         this.applyFacing();
@@ -368,6 +377,8 @@ export class Hero {
 
     public setAimAngle(angle: number): void {
         this.aimAngle = angle;
+        // combat re-aims every frame while something is in range; once it stops, the hero turns back to its walk direction
+        this.aimFaceTimer = 0.35;
         this.weaponGfx.setRotation(angle + this.swingOffset);
         this.applyFacing();
     }

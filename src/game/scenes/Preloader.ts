@@ -45,11 +45,15 @@ export class Preloader extends Scene {
             this.onLoadComplete = null;
         });
 
-        // Paper-craft UI art (ui-paper-assets): world pickups use these when present
+        // Paper-craft UI & map art: world structures use these when present
         this.load.image('ui-coin', 'assets/ui/icon-coin.png');
         this.load.image('map-desk', 'assets/map/map-desk.jpg');
         this.load.image('citadel', 'assets/map/citadel.png');
         this.load.image('armory', 'assets/map/armory.png');
+        this.load.image('wall-segment', 'assets/map/wall-segment.png');
+        this.load.image('wall-gate', 'assets/map/wall-gate.png');
+        this.load.image('outpost-barricade', 'assets/map/outpost-barricade.png');
+        this.load.spritesheet('turret-slot', 'assets/map/turret-slot.png', { frameWidth: 128, frameHeight: 128 });
         // Split origami towers: base + rotating head (4 frames each of 128x128: Lv1, Lv2, Lv3A, Lv3B)
         for (const type of ['frost', 'archer', 'mortar'] as const) {
             this.load.spritesheet(`tower-${type}-base`, `assets/sprites/tower-${type}-base.png`, {

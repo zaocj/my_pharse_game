@@ -182,6 +182,7 @@ export class WallSegment {
 
     private scene: Phaser.Scene;
     private gfx: Phaser.GameObjects.Graphics;
+    private bodyImg: Phaser.GameObjects.Image | null = null;
     private hpFill: Phaser.GameObjects.Rectangle;
     private hpBg: Phaser.GameObjects.Rectangle;
 
@@ -290,6 +291,7 @@ export class WallSegment {
     public redraw(): void {
         const g = this.gfx;
         g.clear();
+        this.bodyImg?.setVisible(false);
         if (!this.isIntact) {
             drawWallRubble(g, this.width, this.height);
             this.hpBg.setVisible(false);
@@ -297,7 +299,18 @@ export class WallSegment {
             return;
         }
 
-        if (this.isGate) {
+        const texKey = this.isGate ? 'wall-gate' : 'wall-segment';
+        if (this.scene.textures.exists(texKey)) {
+            if (!this.bodyImg) {
+                this.bodyImg = this.scene.add.image(0, 0, texKey).setOrigin(0.5);
+                this.container.addAt(this.bodyImg, 1);
+            }
+            this.bodyImg
+                .setTexture(texKey)
+                .setDisplaySize(this.width + (this.isGate ? 6 : 8), this.height + 4)
+                .setFlipX(this.side === 'left')
+                .setVisible(true);
+        } else if (this.isGate) {
             drawGate(g, this.width, this.height);
         } else {
             drawWall(g, this.width, this.height, FRONTS[this.side].dir);
@@ -364,6 +377,7 @@ export class TurretSlot {
     private branchGfx: Phaser.GameObjects.Graphics;
     private headScale = 1;
     /** Split origami tower sprites (base pedestal + rotating weapon/crystal head) */
+    private slotImg: Phaser.GameObjects.Sprite | null = null;
     private baseImg: Phaser.GameObjects.Sprite | null = null;
     private headImg: Phaser.GameObjects.Sprite | null = null;
     private headRecoilTween: Phaser.Tweens.Tween | null = null;
@@ -691,6 +705,7 @@ export class TurretSlot {
         this.headRecoilTween = null;
         this.baseRecoilTween?.stop();
         this.baseRecoilTween = null;
+        this.slotImg?.setVisible(false);
         this.baseImg?.setVisible(false);
         this.headImg?.setVisible(false);
         this.towerImg?.setVisible(false);
@@ -698,7 +713,15 @@ export class TurretSlot {
         this.hpBg.setY(40);
         this.hpFill.setY(40);
         if (!this.unlocked || !this.turretType) {
-            drawEmptySlot(g, !this.unlocked);
+            if (this.scene.textures.exists('turret-slot')) {
+                if (!this.slotImg) {
+                    this.slotImg = this.scene.add.sprite(0, 2, 'turret-slot', 0).setOrigin(0.5);
+                    this.container.addAt(this.slotImg, 1);
+                }
+                this.slotImg.setFrame(this.unlocked ? 0 : 1).setScale(0.46).setVisible(true);
+            } else {
+                drawEmptySlot(g, !this.unlocked);
+            }
             this.levelBadge.setVisible(false);
             this.hpBg.setVisible(false);
             this.hpFill.setVisible(false);
@@ -801,6 +824,7 @@ export class OutpostBarricade {
     public container: Phaser.GameObjects.Container;
     private scene: Phaser.Scene;
     private gfx: Phaser.GameObjects.Graphics;
+    private bodyImg: Phaser.GameObjects.Image | null = null;
     private hpBg: Phaser.GameObjects.Rectangle;
     private hpFill: Phaser.GameObjects.Rectangle;
 
@@ -874,6 +898,7 @@ export class OutpostBarricade {
     public redraw(): void {
         const g = this.gfx;
         g.clear();
+        this.bodyImg?.setVisible(false);
         if (!this.isIntact) {
             // empty build spot: faint plank outline with a plus
             const hw = this.width / 2;
@@ -890,7 +915,18 @@ export class OutpostBarricade {
             return;
         }
 
-        drawBarricade(g, this.width, this.height);
+        if (this.scene.textures.exists('outpost-barricade')) {
+            if (!this.bodyImg) {
+                this.bodyImg = this.scene.add.image(0, 0, 'outpost-barricade').setOrigin(0.5);
+                this.container.addAt(this.bodyImg, 1);
+            }
+            this.bodyImg
+                .setDisplaySize(this.width + 12, this.height + 6)
+                .setFlipX(this.side === 'left')
+                .setVisible(true);
+        } else {
+            drawBarricade(g, this.width, this.height);
+        }
 
         const ratio = this.hp / this.maxHp;
         const showHp = ratio < 0.99;

@@ -92,23 +92,50 @@ export class MainMenu extends Scene {
             bg.fillRect(0, MAP.gateCenterY - 34, GAME_WIDTH, 68);
         }
 
-        // Paper-cut defensive walls & gates
-        const g = this.add.graphics().setDepth(5);
-        const w = MAP.wallHalfWidth * 2;
-        for (const front of ALL_FRONTS) {
-            const leftX = front.wallLineX + STAGE_SHIFT_X - MAP.wallHalfWidth;
-            g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
-            g.fillRoundedRect(leftX + PALETTE.shadowOffsetX, 66 + PALETTE.shadowOffsetY, w, 240, 8);
-            g.fillRoundedRect(leftX + PALETTE.shadowOffsetX, 426 + PALETTE.shadowOffsetY, w, 260, 8);
+        // Paper-cut defensive walls & gates (uses origami sprites when loaded)
+        const hasWallSprites = this.textures.exists('wall-segment') && this.textures.exists('wall-gate');
+        const wallWidth = MAP.wallHalfWidth * 2;
+        if (hasWallSprites) {
+            for (const front of ALL_FRONTS) {
+                const wx = front.wallLineX + STAGE_SHIFT_X;
+                for (const seg of MAP.wallSegmentsTemplate) {
+                    const key = seg.isGate ? 'wall-gate' : 'wall-segment';
+                    this.add
+                        .image(wx, seg.y, key)
+                        .setOrigin(0.5)
+                        .setDisplaySize(wallWidth + (seg.isGate ? 6 : 8), seg.height + 4)
+                        .setFlipX(front.side === 'left')
+                        .setDepth(seg.isGate ? 6 : 7);
+                }
+                if (this.textures.exists('turret-slot')) {
+                    // Show empty/locked origami turret pads on the outer wall slots
+                    for (const idx of [0, 3]) {
+                        const slot = front.turretSlots[idx];
+                        this.add
+                            .sprite(slot.x + STAGE_SHIFT_X, slot.y + 2, 'turret-slot', idx === 0 ? 0 : 1)
+                            .setOrigin(0.5)
+                            .setScale(0.46)
+                            .setDepth(10);
+                    }
+                }
+            }
+        } else {
+            const g = this.add.graphics().setDepth(5);
+            for (const front of ALL_FRONTS) {
+                const leftX = front.wallLineX + STAGE_SHIFT_X - MAP.wallHalfWidth;
+                g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
+                g.fillRoundedRect(leftX + PALETTE.shadowOffsetX, 66 + PALETTE.shadowOffsetY, wallWidth, 240, 8);
+                g.fillRoundedRect(leftX + PALETTE.shadowOffsetX, 426 + PALETTE.shadowOffsetY, wallWidth, 260, 8);
 
-            g.fillStyle(PALETTE.slateDark, 1);
-            g.fillRoundedRect(leftX, 66, w, 240, 8);
-            g.fillRoundedRect(leftX, 426, w, 260, 8);
+                g.fillStyle(PALETTE.slateDark, 1);
+                g.fillRoundedRect(leftX, 66, wallWidth, 240, 8);
+                g.fillRoundedRect(leftX, 426, wallWidth, 260, 8);
 
-            g.fillStyle(PALETTE.slateMid, 1);
-            g.fillRoundedRect(leftX, MAP.gateTopY, w, MAP.gateBottomY - MAP.gateTopY, 8);
-            g.fillStyle(PALETTE.heroSage, 0.55);
-            g.fillRoundedRect(leftX + 8, MAP.gateTopY + 20, w - 16, 80, 5);
+                g.fillStyle(PALETTE.slateMid, 1);
+                g.fillRoundedRect(leftX, MAP.gateTopY, wallWidth, MAP.gateBottomY - MAP.gateTopY, 8);
+                g.fillStyle(PALETTE.heroSage, 0.55);
+                g.fillRoundedRect(leftX + 8, MAP.gateTopY + 20, wallWidth - 16, 80, 5);
+            }
         }
 
         // Showcase split origami towers perched on the four gate slots

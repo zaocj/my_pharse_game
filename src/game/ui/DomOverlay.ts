@@ -1,5 +1,5 @@
 import { EliteAffix, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
-import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
+import { badgeIdForTag, badgeSvg } from './artMarks';
 import { bindSettingsControls, openSettingsPanel, renderSettingsControlsHtml } from './SettingsPanel';
 import { CARD_ART, HUD_ICONS } from './v2Art';
 import { HERO_DEFS, HERO_ORDER, HeroId, isHeroId, SKILL_DEFS } from '../config/heroes';
@@ -283,7 +283,7 @@ export class DomOverlay {
                         <aside class="bb-paper-card bb-mm-rail">
                             <div class="bb-mm-brand">
                                 <div class="bb-mm-brand-row">
-                                    ${logoMarkSvg(46)}
+                                    <img class="bb-logo-badge" src="assets/ui/logo-badge.png" alt="" width="52" height="52">
                                     <div class="bb-mm-brand-text">
                                         <span class="bb-badge bb-badge-sage">${t('menu.badge')}</span>
                                         <h1 class="bb-mm-title">${t('menu.title')}</h1>

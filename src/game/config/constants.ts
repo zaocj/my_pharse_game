@@ -173,7 +173,7 @@ export const BALANCE = {
     barricadeBuildCost: 40,
     slotUnlockBaseCost: 55,
 
-    baseStartingGold: 110,
+    baseStartingGold: 0,
     /** XP needed for Lv.1 -> Lv.2. Each further level needs `xpPerLevel` more (linear, not exponential,
      *  so early levels don't come every few seconds and late waves still grant roughly one level each). */
     baseXpToLevel: 70,

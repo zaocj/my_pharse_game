@@ -1957,6 +1957,14 @@ html, body {
     pointer-events: none;
 }
 
+.bb-mm-drawer-slot {
+    display: contents;
+}
+
+.bb-mm-drawer-slot:empty {
+    display: none;
+}
+
 .bb-mm-rail {
     pointer-events: auto;
     flex: none;
@@ -2029,6 +2037,9 @@ html, body {
 }
 
 .bb-mm-play-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     font-size: 17px;
     font-weight: 900;
     letter-spacing: 0.04em;
@@ -2184,19 +2195,63 @@ html, body {
     padding-right: 2px;
 }
 
-.bb-mm-drawer .bb-hero-picker {
+.bb-mm-prep {
+    pointer-events: auto;
+    flex: none;
+    align-self: stretch;
+    max-width: none;
+    width: min(585px, calc(100vw - 380px));
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    animation: bbMmDrawerIn 0.18s ease-out;
+}
+
+.bb-mm-prep-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.bb-mm-prep-hint {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: var(--slate-mid);
+}
+
+.bb-mm-prep-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.bb-mm-prep-foot {
+    padding-top: 8px;
+    border-top: 1.5px dashed var(--paper-grid);
+}
+
+.bb-mm-drawer .bb-hero-picker,
+.bb-mm-prep .bb-hero-picker {
     grid-template-columns: 1fr;
     gap: 10px;
 }
 
-.bb-mm-drawer .bb-hero-card {
+.bb-mm-drawer .bb-hero-card,
+.bb-mm-prep .bb-hero-card {
     flex-direction: row;
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
 }
 
-.bb-mm-drawer .bb-hero-head {
+.bb-mm-drawer .bb-hero-head,
+.bb-mm-prep .bb-hero-head {
     flex: none;
     width: 112px;
     flex-direction: column;
@@ -2205,12 +2260,14 @@ html, body {
     gap: 4px;
 }
 
-.bb-mm-drawer .bb-hero-info {
+.bb-mm-drawer .bb-hero-info,
+.bb-mm-prep .bb-hero-info {
     flex: 1;
     min-width: 0;
 }
 
-.bb-mm-drawer .bb-hero-desc {
+.bb-mm-drawer .bb-hero-desc,
+.bb-mm-prep .bb-hero-desc {
     -webkit-line-clamp: 4;
 }
 
@@ -2220,7 +2277,8 @@ html, body {
     margin-bottom: 0;
 }
 
-.bb-mm-drawer .bb-heat-picker {
+.bb-mm-drawer .bb-heat-picker,
+.bb-mm-prep .bb-heat-picker {
     margin-bottom: 0;
 }
 
@@ -2272,5 +2330,8 @@ html, body {
     }
     .bb-mm-drawer.is-talents .bb-meta-grid {
         grid-template-columns: 1fr;
+    }
+    .bb-mm-prep {
+        width: min(560px, calc(100vw - 24px));
     }
 }

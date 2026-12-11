@@ -28,6 +28,8 @@ function makeMeta(): MetaSaveData {
             extraSlot: 0,
             heroVitality: 0,
             scholar: 0,
+            turretMight: 0,
+            extraReroll: 0,
         },
     };
 }

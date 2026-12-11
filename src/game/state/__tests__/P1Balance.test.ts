@@ -21,7 +21,16 @@ function makeMeta(): MetaSaveData {
         heroesUnlocked: ['ranger'],
         heroSelected: 'ranger',
         heroBestWave: {},
-        talents: { startingGold: 0, heroMight: 0, wallArmor: 0, extraSlot: 0, heroVitality: 0, scholar: 0 },
+        talents: {
+            startingGold: 0,
+            heroMight: 0,
+            wallArmor: 0,
+            extraSlot: 0,
+            heroVitality: 0,
+            scholar: 0,
+            turretMight: 0,
+            extraReroll: 0,
+        },
     };
 }
 
@@ -148,5 +157,14 @@ describe('Permanent talents take several runs to max', () => {
         expect(BALANCE.bankGoldRate).toBeGreaterThanOrEqual(0.15);
         expect(BALANCE.bankGoldRate).toBeLessThanOrEqual(0.2);
         expect(oneWin / total).toBeLessThan(0.15);
+    });
+
+    it('applies turretMight (+8%/lv tower damage) and extraReroll (+1/lv free rerolls)', () => {
+        const meta = makeMeta();
+        meta.talents.turretMight = 5;
+        meta.talents.extraReroll = 3;
+        const rs = new RunState(meta);
+        expect(rs.turretDamageMult).toBeCloseTo(1.4);
+        expect(rs.freeRerollsLeft).toBe(5);
     });
 });

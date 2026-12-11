@@ -155,7 +155,7 @@ export class RunState {
         this.pickupRadiusMult = 1;
         this.xpGainMult = 1 + meta.talents.scholar * 0.06;
         this.goldGainMult = 1;
-        this.turretDamageBonus = 0;
+        this.turretDamageBonus = meta.talents.turretMight * 0.08;
         this.turretDamageCardMult = 1;
         this.turretFireRateMult = 1;
         this.structureHpMult = 1 + meta.talents.wallArmor * 0.15;
@@ -183,7 +183,7 @@ export class RunState {
         this.pickedCards = new Map();
         this.banishedCardIds = new Set();
         this.unlockedEvolutions = new Set();
-        this.freeRerollsLeft = 2;
+        this.freeRerollsLeft = 2 + meta.talents.extraReroll;
         this.paidRerollsUsed = 0;
         this.banishesLeft = 5;
         this.paidBanishesUsed = 0;

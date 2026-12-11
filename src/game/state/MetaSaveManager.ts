@@ -37,6 +37,8 @@ export interface MetaSaveData {
         extraSlot: number;
         heroVitality: number;
         scholar: number;
+        turretMight: number;
+        extraReroll: number;
     };
 }
 
@@ -67,6 +69,8 @@ const DEFAULT_SAVE: MetaSaveData = {
         extraSlot: 0,
         heroVitality: 0,
         scholar: 0,
+        turretMight: 0,
+        extraReroll: 0,
     },
 };
 
@@ -147,6 +151,8 @@ export class MetaSaveManager {
                     extraSlot: clampTalent('extraSlot', parsed.talents?.extraSlot),
                     heroVitality: clampTalent('heroVitality', parsed.talents?.heroVitality),
                     scholar: clampTalent('scholar', parsed.talents?.scholar),
+                    turretMight: clampTalent('turretMight', parsed.talents?.turretMight),
+                    extraReroll: clampTalent('extraReroll', parsed.talents?.extraReroll),
                 },
             };
         } catch {

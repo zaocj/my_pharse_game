@@ -22,7 +22,16 @@ function meta(over: Partial<MetaSaveData> = {}): MetaSaveData {
         heroesUnlocked: ['ranger'],
         heroSelected: 'ranger',
         heroBestWave: {},
-        talents: { startingGold: 0, heroMight: 0, wallArmor: 0, extraSlot: 0, heroVitality: 0, scholar: 0 },
+        talents: {
+            startingGold: 0,
+            heroMight: 0,
+            wallArmor: 0,
+            extraSlot: 0,
+            heroVitality: 0,
+            scholar: 0,
+            turretMight: 0,
+            extraReroll: 0,
+        },
         ...over,
     };
 }

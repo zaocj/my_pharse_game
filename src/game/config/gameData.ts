@@ -957,7 +957,7 @@ export function evolutionsForHero(hero: HeroId): CardEvolutionDef[] {
 }
 
 export interface MetaUpgradeDef {
-    id: 'startingGold' | 'heroMight' | 'wallArmor' | 'extraSlot' | 'heroVitality' | 'scholar';
+    id: 'startingGold' | 'heroMight' | 'wallArmor' | 'extraSlot' | 'heroVitality' | 'scholar' | 'turretMight' | 'extraReroll';
     nameKey: TranslationKey;
     descKey: TranslationKey;
     effectKey: TranslationKey;
@@ -1034,6 +1034,26 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         maxLevel: 5,
         baseCost: 80,
         costGrowth: 2.0,
+    },
+    {
+        id: 'turretMight',
+        nameKey: 'meta.turretMight.name',
+        descKey: 'meta.turretMight.desc',
+        effectKey: 'meta.turretMight.effect',
+        effectPerLevel: 8,
+        maxLevel: 5,
+        baseCost: 85,
+        costGrowth: 2.0,
+    },
+    {
+        id: 'extraReroll',
+        nameKey: 'meta.extraReroll.name',
+        descKey: 'meta.extraReroll.desc',
+        effectKey: 'meta.extraReroll.effect',
+        effectPerLevel: 1,
+        maxLevel: 3,
+        baseCost: 140,
+        costGrowth: 2.2,
     },
 ];
 

@@ -179,6 +179,7 @@ export class DomOverlay {
     private activeToastEvolution: CardEvolutionDef | null = null;
     private toastTimerId: number | null = null;
     private lastBuildStripKey = '';
+    private mainMenuCleanup: (() => void) | null = null;
 
     private constructor() {
         let el = document.getElementById('ui-overlay');
@@ -198,6 +199,8 @@ export class DomOverlay {
     }
 
     public clear(): void {
+        this.mainMenuCleanup?.();
+        this.mainMenuCleanup = null;
         if (this.toastTimerId !== null) {
             window.clearTimeout(this.toastTimerId);
             this.toastTimerId = null;
@@ -214,20 +217,109 @@ export class DomOverlay {
     }
 
     public showMainMenu(options: MainMenuOptions): void {
+        this.mainMenuCleanup?.();
+        this.mainMenuCleanup = null;
+
         const metaMgr = MetaSaveManager.getInstance();
         const i18n = I18nManager.getInstance();
         this.activeModalRerender = null;
         let isMuted = options.isMuted;
-        let activeTab: null | 'heroes' | 'talents' | 'heat' | 'settings' = null;
+        type MainMenuMode = 'home' | 'prep';
+        type HomeDrawerTab = 'talents' | 'settings';
+        let mode: MainMenuMode = 'home';
+        let renderedMode: MainMenuMode | null = null;
+        let activeTab: HomeDrawerTab | null = null;
+        let renderedTab: HomeDrawerTab | null = null;
+        let lastControlsLocale = '';
+
+        this.root.innerHTML = `
+            <div class="bb-mm-shell">
+                <div class="bb-mm-left-dock" data-mm="left-dock"></div>
+
+                <main class="bb-mm-stage">
+                    <div class="bb-mm-top-stats">
+                        <div class="bb-pill">
+                            <span class="bb-stat-label" data-mm="best-label"></span>
+                            <span class="bb-stat-val" data-mm="best-val"></span>
+                        </div>
+                        <div class="bb-pill bb-pill-gold">
+                            ${UI_IMG.coin}
+                            <span class="bb-stat-label" data-mm="gold-label"></span>
+                            <span class="bb-stat-val bb-gold-text" data-mm="gold-val"></span>
+                        </div>
+                    </div>
+
+                    <div class="bb-mm-stage-foot">
+                        <div class="bb-mm-controls-bar" data-mm="controls-bar"></div>
+                    </div>
+                </main>
+            </div>
+        `;
+
+        const leftDock = this.root.querySelector<HTMLElement>('[data-mm="left-dock"]')!;
+        const setText = (selector: string, text: string, scope: ParentNode = this.root) => {
+            const el = scope.querySelector<HTMLElement>(selector);
+            if (el && el.textContent !== text) el.textContent = text;
+        };
+        const setVisible = (selector: string, visible: boolean, scope: ParentNode = this.root) => {
+            const el = scope.querySelector<HTMLElement>(selector);
+            if (!el) return;
+            el.style.display = visible ? '' : 'none';
+        };
+
+        const bindDrawerBody = (tab: HomeDrawerTab, drawerEl: HTMLElement) => {
+            if (tab === 'talents') {
+                this.bindMetaUpgradeButtons(metaMgr, render, drawerEl);
+            } else {
+                bindSettingsControls(drawerEl);
+            }
+        };
+
+        const bindPrepBody = (bodyEl: HTMLElement) => {
+            bodyEl.querySelectorAll<HTMLElement>('[data-hero]').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = btn.dataset.hero;
+                    if (!isHeroId(id)) return;
+                    if (metaMgr.isHeroUnlocked(id)) metaMgr.selectHero(id);
+                    else if (!metaMgr.unlockHero(id)) return;
+                    options.onSelectHero?.(id);
+                    render();
+                });
+            });
+            bodyEl.querySelectorAll<HTMLElement>('[data-pick-hero]').forEach((card) => {
+                card.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = card.dataset.pickHero;
+                    if (!isHeroId(id) || !metaMgr.isHeroUnlocked(id)) return;
+                    if (e.detail >= 2) {
+                        if (metaMgr.getSelectedHero() !== id) {
+                            metaMgr.selectHero(id);
+                            options.onSelectHero?.(id);
+                        }
+                        options.onPlay();
+                        return;
+                    }
+                    if (metaMgr.getSelectedHero() === id) return;
+                    metaMgr.selectHero(id);
+                    options.onSelectHero?.(id);
+                    render();
+                });
+            });
+            bodyEl.querySelectorAll('[data-heat]').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    metaMgr.setHeatSelected(Number((btn as HTMLElement).dataset.heat));
+                    render();
+                });
+            });
+        };
 
         const render = () => {
             const meta = metaMgr.getData();
-            if (activeTab === 'heat' && meta.heatUnlocked <= 0) activeTab = null;
-
             const selectedHero = HERO_DEFS[meta.heroSelected];
             const heatSummary =
                 meta.heatSelected > 0 ? t('hud.heatPill', { level: meta.heatSelected }) : t('heat.standard');
-            const ownedCount = meta.heroesUnlocked.length;
             const canBuyHero = HERO_ORDER.some(
                 (id) => !meta.heroesUnlocked.includes(id) && meta.bankedGold >= HERO_DEFS[id].unlockCost
             );
@@ -237,199 +329,248 @@ export class DomOverlay {
                 (u) => meta.talents[u.id] < u.maxLevel && meta.bankedGold >= metaMgr.getUpgradeCost(u.id)
             );
 
-            let drawerHtml = '';
-            if (activeTab) {
-                let drawerBadge = '';
-                let drawerTitle = '';
-                let drawerBody = '';
-                let drawerClass = '';
-                if (activeTab === 'heroes') {
-                    drawerBadge = t('menu.navHeroes');
-                    drawerTitle = t('menu.drawerHeroesTitle');
-                    drawerBody = this.renderHeroPicker(meta);
-                    drawerClass = 'is-heroes';
-                } else if (activeTab === 'talents') {
-                    drawerBadge = t('menu.navTalents');
-                    drawerTitle = t('menu.talentsHeader');
-                    drawerBody = `<div class="bb-meta-grid">${this.renderMetaUpgradeCards(meta, metaMgr)}</div>`;
-                    drawerClass = 'is-talents';
-                } else if (activeTab === 'heat') {
-                    drawerBadge = t('menu.navHeat');
-                    drawerTitle = t('heat.title');
-                    drawerBody = this.renderHeatPicker(meta);
-                    drawerClass = 'is-compact';
-                } else {
-                    drawerBadge = t('settings.badge');
-                    drawerTitle = t('settings.title');
-                    drawerBody = renderSettingsControlsHtml();
-                    drawerClass = 'is-compact';
+            setText('[data-mm="best-label"]', t('menu.bestWave'));
+            setText('[data-mm="best-val"]', String(meta.bestWave));
+            setText('[data-mm="gold-label"]', t('menu.bankedGold'));
+            setText('[data-mm="gold-val"]', `${meta.bankedGold}g`);
+
+            const locale = i18n.getLocale();
+            if (locale !== lastControlsLocale) {
+                lastControlsLocale = locale;
+                const controlsBar = this.root.querySelector<HTMLElement>('[data-mm="controls-bar"]');
+                if (controlsBar) {
+                    controlsBar.innerHTML = `
+                        <span><b>${t('menu.hintMoveKey')}</b> ${t('menu.hintMoveDesc')}</span>
+                        <span><b>${t('menu.hintShootKey')}</b> ${t('menu.hintShootDesc')}</span>
+                        <span><b>${t('menu.hintBuildKey')}</b> ${t('menu.hintBuildDesc')}</span>
+                        <span><b>${t('menu.hintSkillKey')}</b> ${t('menu.hintSkillDesc')}</span>
+                        <span><b>${t('menu.hintPauseKey')}</b> ${t('menu.hintPauseDesc')}</span>
+                    `;
                 }
-                drawerHtml = `
-                    <section class="bb-paper-card bb-mm-drawer ${drawerClass}" role="region" aria-label="${drawerTitle}">
-                        <div class="bb-mm-drawer-head">
-                            <div>
-                                <span class="bb-badge bb-badge-sage">${drawerBadge}</span>
-                                <h2 class="bb-mm-drawer-title">${drawerTitle}</h2>
-                            </div>
-                            <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="close-drawer">${t('menu.closeDrawer')}</button>
-                        </div>
-                        <div class="bb-mm-drawer-body">${drawerBody}</div>
-                    </section>
-                `;
             }
 
-            this.root.innerHTML = `
-                <div class="bb-mm-shell">
-                    <div class="bb-mm-left-dock">
+            if (mode === 'home') {
+                if (renderedMode !== 'home') {
+                    leftDock.innerHTML = `
                         <aside class="bb-paper-card bb-mm-rail">
                             <div class="bb-mm-brand">
                                 <div class="bb-mm-brand-row">
                                     <img class="bb-logo-badge" src="assets/ui/logo-badge.png" alt="" width="52" height="52">
                                     <div class="bb-mm-brand-text">
-                                        <span class="bb-badge bb-badge-sage">${t('menu.badge')}</span>
-                                        <h1 class="bb-mm-title">${t('menu.title')}</h1>
+                                        <span class="bb-badge bb-badge-sage" data-mm="badge"></span>
+                                        <h1 class="bb-mm-title" data-mm="title"></h1>
                                     </div>
                                 </div>
-                                <p class="bb-mm-sub">${t('menu.subtitle')}</p>
+                                <p class="bb-mm-sub" data-mm="subtitle"></p>
                             </div>
 
                             <div class="bb-mm-play-wrap">
                                 <button class="bb-btn bb-btn-primary bb-mm-play-btn" data-action="play">
-                                    <span class="bb-mm-play-label">▶ ${t('menu.play')}</span>
-                                    <span class="bb-mm-play-meta">${t(selectedHero.nameKey)} · ${heatSummary}</span>
+                                    <span class="bb-mm-play-label">
+                                        <span data-mm="play-label"></span>
+                                        <span class="bb-mm-dot" data-mm="play-hero-dot" aria-hidden="true"></span>
+                                    </span>
+                                    <span class="bb-mm-play-meta" data-mm="play-meta"></span>
                                 </button>
                             </div>
 
                             <nav class="bb-mm-nav">
-                                <button class="bb-mm-nav-btn ${activeTab === 'heroes' ? 'is-active' : ''}" data-nav="heroes">
-                                    <span class="bb-mm-nav-title">${t('menu.navHeroes')}</span>
+                                <button class="bb-mm-nav-btn" data-nav="talents">
+                                    <span class="bb-mm-nav-title" data-mm="nav-talents-title"></span>
                                     <span class="bb-mm-nav-right">
-                                        <span class="bb-mm-nav-meta">${ownedCount}/${HERO_ORDER.length}</span>
-                                        ${canBuyHero ? '<span class="bb-mm-dot" aria-hidden="true"></span>' : ''}
+                                        <span class="bb-mm-nav-meta" data-mm="nav-talents-meta"></span>
+                                        <span class="bb-mm-dot" data-mm="nav-talents-dot" aria-hidden="true"></span>
                                     </span>
                                 </button>
-                                <button class="bb-mm-nav-btn ${activeTab === 'talents' ? 'is-active' : ''}" data-nav="talents">
-                                    <span class="bb-mm-nav-title">${t('menu.navTalents')}</span>
-                                    <span class="bb-mm-nav-right">
-                                        <span class="bb-mm-nav-meta">${totalTalentLv}/${maxTalentLv}</span>
-                                        ${canBuyTalent ? '<span class="bb-mm-dot" aria-hidden="true"></span>' : ''}
-                                    </span>
-                                </button>
-                                ${
-                                    meta.heatUnlocked > 0
-                                        ? `<button class="bb-mm-nav-btn ${activeTab === 'heat' ? 'is-active' : ''}" data-nav="heat">
-                                    <span class="bb-mm-nav-title">${t('menu.navHeat')}</span>
-                                    <span class="bb-mm-nav-right">
-                                        <span class="bb-mm-nav-meta">${heatSummary}</span>
-                                    </span>
-                                </button>`
-                                        : ''
-                                }
-                                <button class="bb-mm-nav-btn ${activeTab === 'settings' ? 'is-active' : ''}" data-nav="settings">
-                                    <span class="bb-mm-nav-title">${t('settings.open')}</span>
+                                <button class="bb-mm-nav-btn" data-nav="settings">
+                                    <span class="bb-mm-nav-title" data-mm="nav-settings-title"></span>
                                 </button>
                             </nav>
 
                             <div class="bb-mm-rail-foot">
-                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="lang">${t('lang.toggle')}</button>
-                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="mute">${isMuted ? t('common.soundOff') : t('common.soundOn')}</button>
+                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="lang"></button>
+                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="mute"></button>
                             </div>
                         </aside>
 
-                        ${drawerHtml}
-                    </div>
+                        <div class="bb-mm-drawer-slot" data-mm="drawer-slot"></div>
+                    `;
+                    leftDock.querySelector('[data-action="play"]')?.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        mode = 'prep';
+                        activeTab = null;
+                        render();
+                    });
+                    leftDock.querySelector('[data-action="mute"]')?.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        isMuted = options.onToggleMute();
+                        render();
+                    });
+                    leftDock.querySelector('[data-action="lang"]')?.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        i18n.toggleLocale();
+                        render();
+                    });
+                    leftDock.querySelectorAll<HTMLElement>('[data-nav]').forEach((btn) => {
+                        btn.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            const next = btn.dataset.nav as HomeDrawerTab;
+                            activeTab = activeTab === next ? null : next;
+                            render();
+                        });
+                    });
+                    renderedMode = 'home';
+                    renderedTab = null;
+                }
 
-                    <main class="bb-mm-stage">
-                        <div class="bb-mm-top-stats">
-                            <div class="bb-pill">
-                                <span class="bb-stat-label">${t('menu.bestWave')}</span>
-                                <span class="bb-stat-val">${meta.bestWave}</span>
-                            </div>
-                            <div class="bb-pill bb-pill-gold">
-                                ${UI_IMG.coin}
-                                <span class="bb-stat-label">${t('menu.bankedGold')}</span>
-                                <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g</span>
-                            </div>
-                        </div>
+                setText('[data-mm="badge"]', t('menu.badge'), leftDock);
+                setText('[data-mm="title"]', t('menu.title'), leftDock);
+                setText('[data-mm="subtitle"]', t('menu.subtitle'), leftDock);
+                setText('[data-mm="play-label"]', `▶ ${t('menu.play')}`, leftDock);
+                setText('[data-mm="play-meta"]', t('menu.playSub'), leftDock);
+                setVisible('[data-mm="play-hero-dot"]', canBuyHero, leftDock);
 
-                        <div class="bb-mm-stage-foot">
-                            <div class="bb-mm-controls-bar">
-                                <span><b>${t('menu.hintMoveKey')}</b> ${t('menu.hintMoveDesc')}</span>
-                                <span><b>${t('menu.hintShootKey')}</b> ${t('menu.hintShootDesc')}</span>
-                                <span><b>${t('menu.hintBuildKey')}</b> ${t('menu.hintBuildDesc')}</span>
-                                <span><b>${t('menu.hintSkillKey')}</b> ${t('menu.hintSkillDesc')}</span>
-                                <span><b>${t('menu.hintPauseKey')}</b> ${t('menu.hintPauseDesc')}</span>
+                setText('[data-mm="nav-talents-title"]', t('menu.navTalents'), leftDock);
+                setText('[data-mm="nav-talents-meta"]', `${totalTalentLv}/${maxTalentLv}`, leftDock);
+                setVisible('[data-mm="nav-talents-dot"]', canBuyTalent, leftDock);
+
+                setText('[data-mm="nav-settings-title"]', t('settings.open'), leftDock);
+
+                leftDock.querySelectorAll<HTMLElement>('[data-nav]').forEach((btn) => {
+                    btn.classList.toggle('is-active', btn.dataset.nav === activeTab);
+                });
+
+                setText('[data-action="lang"]', t('lang.toggle'), leftDock);
+                setText('[data-action="mute"]', isMuted ? t('common.soundOff') : t('common.soundOn'), leftDock);
+
+                const drawerSlot = leftDock.querySelector<HTMLElement>('[data-mm="drawer-slot"]');
+                if (!drawerSlot) return;
+
+                if (!activeTab) {
+                    if (drawerSlot.innerHTML !== '') drawerSlot.innerHTML = '';
+                    renderedTab = null;
+                    return;
+                }
+
+                const drawerBadge = activeTab === 'talents' ? t('menu.navTalents') : t('settings.badge');
+                const drawerTitle = activeTab === 'talents' ? t('menu.talentsHeader') : t('settings.title');
+                const drawerBody =
+                    activeTab === 'talents'
+                        ? `<div class="bb-meta-grid">${this.renderMetaUpgradeCards(meta, metaMgr)}</div>`
+                        : renderSettingsControlsHtml();
+                const drawerClass = activeTab === 'talents' ? 'is-talents' : 'is-compact';
+
+                // Only recreate the outer drawer element when opening or switching tabs so in-drawer clicks never replay the slide-in animation.
+                if (renderedTab !== activeTab) {
+                    drawerSlot.innerHTML = `
+                        <section class="bb-paper-card bb-mm-drawer ${drawerClass}" role="region" aria-label="${drawerTitle}">
+                            <div class="bb-mm-drawer-head">
+                                <div>
+                                    <span class="bb-badge bb-badge-sage" data-mm="drawer-badge">${drawerBadge}</span>
+                                    <h2 class="bb-mm-drawer-title" data-mm="drawer-title">${drawerTitle}</h2>
+                                </div>
+                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="close-drawer">${t('menu.closeDrawer')}</button>
                             </div>
-                        </div>
-                    </main>
-                </div>
+                            <div class="bb-mm-drawer-body">${drawerBody}</div>
+                        </section>
+                    `;
+                    drawerSlot.querySelector('[data-action="close-drawer"]')?.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        activeTab = null;
+                        render();
+                    });
+                    renderedTab = activeTab;
+                } else {
+                    const drawerEl = drawerSlot.querySelector<HTMLElement>('.bb-mm-drawer');
+                    if (drawerEl) {
+                        drawerEl.setAttribute('aria-label', drawerTitle);
+                        setText('[data-mm="drawer-badge"]', drawerBadge, drawerEl);
+                        setText('[data-mm="drawer-title"]', drawerTitle, drawerEl);
+                        setText('[data-action="close-drawer"]', t('menu.closeDrawer'), drawerEl);
+                        const bodyEl = drawerEl.querySelector<HTMLElement>('.bb-mm-drawer-body');
+                        if (bodyEl) {
+                            const prevScroll = bodyEl.scrollTop;
+                            bodyEl.innerHTML = drawerBody;
+                            bodyEl.scrollTop = prevScroll;
+                        }
+                    }
+                }
+
+                const drawerEl = drawerSlot.querySelector<HTMLElement>('.bb-mm-drawer');
+                if (drawerEl) bindDrawerBody(activeTab, drawerEl);
+                return;
+            }
+
+            // Run Setup (Prep) view: pick hero & Beacon Level after clicking Play
+            const prepBodyHtml = `
+                ${this.renderHeroPicker(meta)}
+                ${meta.heatUnlocked > 0 ? this.renderHeatPicker(meta) : ''}
             `;
 
-            this.root.querySelector('[data-action="play"]')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                options.onPlay();
-            });
-            this.root.querySelector('[data-action="mute"]')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                isMuted = options.onToggleMute();
-                render();
-            });
-            this.root.querySelector('[data-action="lang"]')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                i18n.toggleLocale();
-                render();
-            });
-            this.root.querySelector('[data-action="close-drawer"]')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                activeTab = null;
-                render();
-            });
-            this.root.querySelectorAll<HTMLElement>('[data-nav]').forEach((btn) => {
-                btn.addEventListener('click', (e) => {
+            if (renderedMode !== 'prep') {
+                leftDock.innerHTML = `
+                    <section class="bb-paper-card bb-mm-prep" role="region" aria-label="${t('menu.drawerHeroesTitle')}">
+                        <div class="bb-mm-prep-head">
+                            <div>
+                                <span class="bb-badge bb-badge-sage" data-mm="prep-badge"></span>
+                                <h2 class="bb-mm-drawer-title" data-mm="prep-title"></h2>
+                                <p class="bb-mm-prep-hint" data-mm="prep-hint"></p>
+                            </div>
+                            <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="prep-back"></button>
+                        </div>
+                        <div class="bb-mm-prep-body">${prepBodyHtml}</div>
+                        <div class="bb-mm-prep-foot">
+                            <button class="bb-btn bb-btn-primary bb-mm-play-btn" data-action="depart">
+                                <span class="bb-mm-play-label" data-mm="depart-label"></span>
+                                <span class="bb-mm-play-meta" data-mm="depart-meta"></span>
+                            </button>
+                        </div>
+                    </section>
+                `;
+                leftDock.querySelector('[data-action="prep-back"]')?.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const next = btn.dataset.nav as typeof activeTab;
-                    activeTab = activeTab === next ? null : next;
+                    mode = 'home';
                     render();
                 });
-            });
+                leftDock.querySelector('[data-action="depart"]')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    options.onPlay();
+                });
+                renderedMode = 'prep';
+                renderedTab = null;
+            } else {
+                const bodyEl = leftDock.querySelector<HTMLElement>('.bb-mm-prep-body');
+                if (bodyEl) {
+                    const prevScroll = bodyEl.scrollTop;
+                    bodyEl.innerHTML = prepBodyHtml;
+                    bodyEl.scrollTop = prevScroll;
+                }
+            }
 
-            if (activeTab === 'heroes') {
-                this.root.querySelectorAll<HTMLElement>('[data-hero]').forEach((btn) => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const id = btn.dataset.hero;
-                        if (!isHeroId(id)) return;
-                        if (metaMgr.isHeroUnlocked(id)) metaMgr.selectHero(id);
-                        else if (!metaMgr.unlockHero(id)) return;
-                        options.onSelectHero?.(id);
-                        render();
-                    });
-                });
-                this.root.querySelectorAll<HTMLElement>('[data-pick-hero]').forEach((card) => {
-                    card.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const id = card.dataset.pickHero;
-                        if (!isHeroId(id) || !metaMgr.isHeroUnlocked(id) || metaMgr.getSelectedHero() === id) return;
-                        metaMgr.selectHero(id);
-                        options.onSelectHero?.(id);
-                        render();
-                    });
-                });
-            } else if (activeTab === 'talents') {
-                this.bindMetaUpgradeButtons(metaMgr, render);
-            } else if (activeTab === 'heat') {
-                this.root.querySelectorAll('[data-heat]').forEach((btn) => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        metaMgr.setHeatSelected(Number((btn as HTMLElement).dataset.heat));
-                        render();
-                    });
-                });
-            } else if (activeTab === 'settings') {
-                const drawer = this.root.querySelector<HTMLElement>('.bb-mm-drawer');
-                if (drawer) bindSettingsControls(drawer);
+            const prepEl = leftDock.querySelector<HTMLElement>('.bb-mm-prep');
+            if (prepEl) {
+                prepEl.setAttribute('aria-label', t('menu.drawerHeroesTitle'));
+                setText('[data-mm="prep-badge"]', t('menu.prepBadge'), prepEl);
+                setText('[data-mm="prep-title"]', t('menu.drawerHeroesTitle'), prepEl);
+                setText('[data-mm="prep-hint"]', t('menu.prepHint'), prepEl);
+                setText('[data-action="prep-back"]', t('menu.back'), prepEl);
+                setText('[data-mm="depart-label"]', `▶ ${t('menu.depart')}`, prepEl);
+                setText('[data-mm="depart-meta"]', `${t(selectedHero.nameKey)} · ${heatSummary}`, prepEl);
+                const bodyEl = prepEl.querySelector<HTMLElement>('.bb-mm-prep-body');
+                if (bodyEl) bindPrepBody(bodyEl);
             }
         };
+
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== 'Enter' || mode !== 'prep') return;
+            const tag = (e.target as HTMLElement | null)?.tagName;
+            if (tag === 'BUTTON' || tag === 'INPUT') return;
+            e.preventDefault();
+            options.onPlay();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        this.mainMenuCleanup = () => window.removeEventListener('keydown', onKeyDown);
+
         render();
     }
 
@@ -1549,7 +1690,7 @@ export class DomOverlay {
                             </div>
                             <div class="bb-stat-pill">
                                 <span class="bb-stat-label">${t('gameover.bankedGold')}</span>
-                                <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g <small>(+${stats.bankedAdded}g)</small></span>
+                                <span class="bb-stat-val bb-gold-text" data-gameover="banked-gold">${meta.bankedGold}g <small>(+${stats.bankedAdded}g)</small></span>
                             </div>
                             ${
                                 stats.heat
@@ -1611,7 +1752,17 @@ export class DomOverlay {
                 e.stopPropagation();
                 onMainMenu();
             });
-            this.bindMetaUpgradeButtons(metaMgr, render);
+            const refreshMeta = () => {
+                const updated = metaMgr.getData();
+                const goldEl = slot.querySelector<HTMLElement>('[data-gameover="banked-gold"]');
+                if (goldEl) goldEl.innerHTML = `${updated.bankedGold}g <small>(+${stats.bankedAdded}g)</small>`;
+                const gridEl = slot.querySelector<HTMLElement>('.bb-meta-grid');
+                if (gridEl) {
+                    gridEl.innerHTML = this.renderMetaUpgradeCards(updated, metaMgr);
+                    this.bindMetaUpgradeButtons(metaMgr, refreshMeta, gridEl);
+                }
+            };
+            this.bindMetaUpgradeButtons(metaMgr, refreshMeta, slot);
         };
 
         this.activeModalRerender = render;
@@ -1712,8 +1863,8 @@ export class DomOverlay {
         }).join('');
     }
 
-    private bindMetaUpgradeButtons(metaMgr: MetaSaveManager, rerender: () => void): void {
-        this.root.querySelectorAll('[data-meta-buy]').forEach((btn) => {
+    private bindMetaUpgradeButtons(metaMgr: MetaSaveManager, rerender: () => void, scope: ParentNode = this.root): void {
+        scope.querySelectorAll('[data-meta-buy]').forEach((btn) => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const id = (btn as HTMLElement).dataset.metaBuy as keyof MetaSaveData['talents'];

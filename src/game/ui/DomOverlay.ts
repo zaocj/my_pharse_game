@@ -459,7 +459,10 @@ export class DomOverlay {
                     </div>
                     <div class="bb-hero-info">
                         <div class="bb-hero-desc">${t(def.descKey)}</div>
-                        <div class="bb-hero-skill">Q · ${t(SKILL_DEFS[def.skill].nameKey)}</div>
+                        <div class="bb-hero-skill">
+                            <img class="bb-hero-skill-ico" src="assets/ui/skill-${def.skill}.png" alt="" aria-hidden="true">
+                            <span>Q · ${t(SKILL_DEFS[def.skill].nameKey)}</span>
+                        </div>
                         <div class="bb-hero-foot">
                             <span class="bb-hero-best">${owned ? t('hero.bestWave', { wave: best }) : t('hero.exclusiveCards')}</span>
                             ${button}
@@ -568,6 +571,7 @@ export class DomOverlay {
             <button class="bb-skill-btn" id="hud-skill" type="button">
                 <span class="bb-skill-ring" id="hud-skill-ring"></span>
                 <span class="bb-skill-key">Q</span>
+                <img class="bb-skill-icon" id="hud-skill-icon" src="" alt="" aria-hidden="true">
                 <span class="bb-skill-name" id="hud-skill-name"></span>
                 <span class="bb-skill-cd" id="hud-skill-cd"></span>
             </button>
@@ -626,6 +630,11 @@ export class DomOverlay {
         if (key === this.lastSkillKey) return;
         this.lastSkillKey = key;
         btn.classList.toggle('is-ready', ready);
+        const icon = document.getElementById('hud-skill-icon') as HTMLImageElement | null;
+        if (icon) {
+            const nextSrc = `assets/ui/skill-${s.skill}.png`;
+            if (icon.getAttribute('src') !== nextSrc) icon.setAttribute('src', nextSrc);
+        }
         const name = document.getElementById('hud-skill-name');
         if (name) name.textContent = t(s.nameKey);
         const ring = document.getElementById('hud-skill-ring');

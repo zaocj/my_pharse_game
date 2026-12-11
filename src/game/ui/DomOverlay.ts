@@ -1,8 +1,8 @@
 import { EliteAffix, ELITE_AFFIX_DEFS } from '../config/eliteAffixes';
 import { badgeIdForTag, badgeSvg, logoMarkSvg } from './artMarks';
-import { openSettingsPanel } from './SettingsPanel';
+import { bindSettingsControls, openSettingsPanel, renderSettingsControlsHtml } from './SettingsPanel';
 import { CARD_ART, HUD_ICONS } from './v2Art';
-import { HERO_DEFS, HERO_ORDER, isHeroId, SKILL_DEFS } from '../config/heroes';
+import { HERO_DEFS, HERO_ORDER, HeroId, isHeroId, SKILL_DEFS } from '../config/heroes';
 import { downloadRunLogs, isRunLogExportEnabled } from '../state/RunLog';
 
 /** Replace a button's text while keeping its icon. */
@@ -100,6 +100,13 @@ import type { SkillHudSnapshot } from '../systems/HeroSkills';
 import { HEAT_RULE_KEYS, heatModifiers, MAX_HEAT } from '../systems/HeatLevels';
 import { InteractionAction, InteractionContext } from '../systems/InteractionSystem';
 import { WaveDirectionSummary, WaveHudSnapshot } from '../systems/WaveManager';
+
+export interface MainMenuOptions {
+    onPlay: () => void;
+    isMuted: boolean;
+    onToggleMute: () => boolean;
+    onSelectHero?: (heroId: HeroId) => void;
+}
 
 export interface HudHandlers {
     onNextWave: () => void;
@@ -202,72 +209,165 @@ export class DomOverlay {
         this.activeModalRerender = null;
     }
 
-    public showMainMenu(onPlay: () => void, isMuted: boolean, onToggleMute: () => boolean): void {
+    public showMainMenu(options: MainMenuOptions): void {
         const metaMgr = MetaSaveManager.getInstance();
         const i18n = I18nManager.getInstance();
         this.activeModalRerender = null;
+        let isMuted = options.isMuted;
+        let activeTab: null | 'heroes' | 'talents' | 'heat' | 'settings' = null;
 
         const render = () => {
             const meta = metaMgr.getData();
+            if (activeTab === 'heat' && meta.heatUnlocked <= 0) activeTab = null;
+
+            const selectedHero = HERO_DEFS[meta.heroSelected];
+            const heatSummary =
+                meta.heatSelected > 0 ? t('hud.heatPill', { level: meta.heatSelected }) : t('heat.standard');
+            const ownedCount = meta.heroesUnlocked.length;
+            const canBuyHero = HERO_ORDER.some(
+                (id) => !meta.heroesUnlocked.includes(id) && meta.bankedGold >= HERO_DEFS[id].unlockCost
+            );
+            const totalTalentLv = META_UPGRADES.reduce((sum, u) => sum + meta.talents[u.id], 0);
+            const maxTalentLv = META_UPGRADES.reduce((sum, u) => sum + u.maxLevel, 0);
+            const canBuyTalent = META_UPGRADES.some(
+                (u) => meta.talents[u.id] < u.maxLevel && meta.bankedGold >= metaMgr.getUpgradeCost(u.id)
+            );
+
+            let drawerHtml = '';
+            if (activeTab) {
+                let drawerBadge = '';
+                let drawerTitle = '';
+                let drawerBody = '';
+                let drawerClass = '';
+                if (activeTab === 'heroes') {
+                    drawerBadge = t('menu.navHeroes');
+                    drawerTitle = t('menu.drawerHeroesTitle');
+                    drawerBody = this.renderHeroPicker(meta);
+                    drawerClass = 'is-heroes';
+                } else if (activeTab === 'talents') {
+                    drawerBadge = t('menu.navTalents');
+                    drawerTitle = t('menu.talentsHeader');
+                    drawerBody = `<div class="bb-meta-grid">${this.renderMetaUpgradeCards(meta, metaMgr)}</div>`;
+                    drawerClass = 'is-talents';
+                } else if (activeTab === 'heat') {
+                    drawerBadge = t('menu.navHeat');
+                    drawerTitle = t('heat.title');
+                    drawerBody = this.renderHeatPicker(meta);
+                    drawerClass = 'is-compact';
+                } else {
+                    drawerBadge = t('settings.badge');
+                    drawerTitle = t('settings.title');
+                    drawerBody = renderSettingsControlsHtml();
+                    drawerClass = 'is-compact';
+                }
+                drawerHtml = `
+                    <section class="bb-paper-card bb-mm-drawer ${drawerClass}" role="region" aria-label="${drawerTitle}">
+                        <div class="bb-mm-drawer-head">
+                            <div>
+                                <span class="bb-badge bb-badge-sage">${drawerBadge}</span>
+                                <h2 class="bb-mm-drawer-title">${drawerTitle}</h2>
+                            </div>
+                            <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="close-drawer">${t('menu.closeDrawer')}</button>
+                        </div>
+                        <div class="bb-mm-drawer-body">${drawerBody}</div>
+                    </section>
+                `;
+            }
+
             this.root.innerHTML = `
-                <div class="bb-modal-backdrop bb-menu-backdrop">
-                    <div class="bb-paper-card bb-menu-card">
-                        <div class="bb-menu-top-row">
-                            <span class="bb-badge bb-badge-sage">${t('menu.badge')}</span>
-                            <div class="bb-top-btn-group">
+                <div class="bb-mm-shell">
+                    <div class="bb-mm-left-dock">
+                        <aside class="bb-paper-card bb-mm-rail">
+                            <div class="bb-mm-brand">
+                                <div class="bb-mm-brand-row">
+                                    ${logoMarkSvg(46)}
+                                    <div class="bb-mm-brand-text">
+                                        <span class="bb-badge bb-badge-sage">${t('menu.badge')}</span>
+                                        <h1 class="bb-mm-title">${t('menu.title')}</h1>
+                                    </div>
+                                </div>
+                                <p class="bb-mm-sub">${t('menu.subtitle')}</p>
+                            </div>
+
+                            <div class="bb-mm-play-wrap">
+                                <button class="bb-btn bb-btn-primary bb-mm-play-btn" data-action="play">
+                                    <span class="bb-mm-play-label">▶ ${t('menu.play')}</span>
+                                    <span class="bb-mm-play-meta">${t(selectedHero.nameKey)} · ${heatSummary}</span>
+                                </button>
+                            </div>
+
+                            <nav class="bb-mm-nav">
+                                <button class="bb-mm-nav-btn ${activeTab === 'heroes' ? 'is-active' : ''}" data-nav="heroes">
+                                    <span class="bb-mm-nav-title">${t('menu.navHeroes')}</span>
+                                    <span class="bb-mm-nav-right">
+                                        <span class="bb-mm-nav-meta">${ownedCount}/${HERO_ORDER.length}</span>
+                                        ${canBuyHero ? '<span class="bb-mm-dot" aria-hidden="true"></span>' : ''}
+                                    </span>
+                                </button>
+                                <button class="bb-mm-nav-btn ${activeTab === 'talents' ? 'is-active' : ''}" data-nav="talents">
+                                    <span class="bb-mm-nav-title">${t('menu.navTalents')}</span>
+                                    <span class="bb-mm-nav-right">
+                                        <span class="bb-mm-nav-meta">${totalTalentLv}/${maxTalentLv}</span>
+                                        ${canBuyTalent ? '<span class="bb-mm-dot" aria-hidden="true"></span>' : ''}
+                                    </span>
+                                </button>
+                                ${
+                                    meta.heatUnlocked > 0
+                                        ? `<button class="bb-mm-nav-btn ${activeTab === 'heat' ? 'is-active' : ''}" data-nav="heat">
+                                    <span class="bb-mm-nav-title">${t('menu.navHeat')}</span>
+                                    <span class="bb-mm-nav-right">
+                                        <span class="bb-mm-nav-meta">${heatSummary}</span>
+                                    </span>
+                                </button>`
+                                        : ''
+                                }
+                                <button class="bb-mm-nav-btn ${activeTab === 'settings' ? 'is-active' : ''}" data-nav="settings">
+                                    <span class="bb-mm-nav-title">${t('settings.open')}</span>
+                                </button>
+                            </nav>
+
+                            <div class="bb-mm-rail-foot">
                                 <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="lang">${t('lang.toggle')}</button>
-                                <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="settings">${t('settings.open')}</button>
                                 <button class="bb-btn bb-btn-ghost bb-btn-sm" data-action="mute">${isMuted ? t('common.soundOff') : t('common.soundOn')}</button>
                             </div>
-                        </div>
-                        <div class="bb-title-row">
-                            ${logoMarkSvg(56)}
-                            <h1 class="bb-title">${t('menu.title')}</h1>
-                        </div>
-                        <p class="bb-subtitle">${t('menu.subtitle')}</p>
+                        </aside>
 
-                        <div class="bb-menu-mid">
-                            <div class="bb-menu-stats">
-                                <div class="bb-stat-pill">
-                                    <span class="bb-stat-label">${t('menu.bestWave')}</span>
-                                    <span class="bb-stat-val">${meta.bestWave}</span>
-                                </div>
-                                <div class="bb-stat-pill">
-                                    <span class="bb-stat-label">${t('menu.bankedGold')}</span>
-                                    <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g</span>
-                                </div>
+                        ${drawerHtml}
+                    </div>
+
+                    <main class="bb-mm-stage">
+                        <div class="bb-mm-top-stats">
+                            <div class="bb-pill">
+                                <span class="bb-stat-label">${t('menu.bestWave')}</span>
+                                <span class="bb-stat-val">${meta.bestWave}</span>
                             </div>
-                            ${this.renderHeroPicker(meta)}
+                            <div class="bb-pill bb-pill-gold">
+                                ${UI_IMG.coin}
+                                <span class="bb-stat-label">${t('menu.bankedGold')}</span>
+                                <span class="bb-stat-val bb-gold-text">${meta.bankedGold}g</span>
+                            </div>
                         </div>
 
-                        ${this.renderHeatPicker(meta)}
-
-                        <div class="bb-section-title">${t('menu.talentsHeader')}</div>
-                        <div class="bb-meta-grid">
-                            ${this.renderMetaUpgradeCards(meta, metaMgr)}
-                        </div>
-
-                        <div class="bb-menu-footer">
-                            <div class="bb-controls-hint">
+                        <div class="bb-mm-stage-foot">
+                            <div class="bb-mm-controls-bar">
                                 <span><b>${t('menu.hintMoveKey')}</b> ${t('menu.hintMoveDesc')}</span>
                                 <span><b>${t('menu.hintShootKey')}</b> ${t('menu.hintShootDesc')}</span>
                                 <span><b>${t('menu.hintBuildKey')}</b> ${t('menu.hintBuildDesc')}</span>
                                 <span><b>${t('menu.hintSkillKey')}</b> ${t('menu.hintSkillDesc')}</span>
                                 <span><b>${t('menu.hintPauseKey')}</b> ${t('menu.hintPauseDesc')}</span>
                             </div>
-                            <button class="bb-btn bb-btn-primary bb-btn-lg" data-action="play">${t('menu.play')}</button>
                         </div>
-                    </div>
+                    </main>
                 </div>
             `;
 
             this.root.querySelector('[data-action="play"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                onPlay();
+                options.onPlay();
             });
             this.root.querySelector('[data-action="mute"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                isMuted = onToggleMute();
+                isMuted = options.onToggleMute();
                 render();
             });
             this.root.querySelector('[data-action="lang"]')?.addEventListener('click', (e) => {
@@ -275,38 +375,56 @@ export class DomOverlay {
                 i18n.toggleLocale();
                 render();
             });
-            this.root.querySelector('[data-action="settings"]')?.addEventListener('click', (e) => {
+            this.root.querySelector('[data-action="close-drawer"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                openSettingsPanel(this.root);
+                activeTab = null;
+                render();
             });
-            this.root.querySelectorAll<HTMLElement>('[data-hero]').forEach((btn) => {
+            this.root.querySelectorAll<HTMLElement>('[data-nav]').forEach((btn) => {
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const id = btn.dataset.hero;
-                    if (!isHeroId(id)) return;
-                    if (metaMgr.isHeroUnlocked(id)) metaMgr.selectHero(id);
-                    else if (!metaMgr.unlockHero(id)) return;
+                    const next = btn.dataset.nav as typeof activeTab;
+                    activeTab = activeTab === next ? null : next;
                     render();
                 });
             });
-            // Clicking anywhere on an owned hero's card selects it (locked heroes still need the unlock button)
-            this.root.querySelectorAll<HTMLElement>('[data-pick-hero]').forEach((card) => {
-                card.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const id = card.dataset.pickHero;
-                    if (!isHeroId(id) || !metaMgr.isHeroUnlocked(id) || metaMgr.getSelectedHero() === id) return;
-                    metaMgr.selectHero(id);
-                    render();
+
+            if (activeTab === 'heroes') {
+                this.root.querySelectorAll<HTMLElement>('[data-hero]').forEach((btn) => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const id = btn.dataset.hero;
+                        if (!isHeroId(id)) return;
+                        if (metaMgr.isHeroUnlocked(id)) metaMgr.selectHero(id);
+                        else if (!metaMgr.unlockHero(id)) return;
+                        options.onSelectHero?.(id);
+                        render();
+                    });
                 });
-            });
-            this.root.querySelectorAll('[data-heat]').forEach((btn) => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    metaMgr.setHeatSelected(Number((btn as HTMLElement).dataset.heat));
-                    render();
+                this.root.querySelectorAll<HTMLElement>('[data-pick-hero]').forEach((card) => {
+                    card.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const id = card.dataset.pickHero;
+                        if (!isHeroId(id) || !metaMgr.isHeroUnlocked(id) || metaMgr.getSelectedHero() === id) return;
+                        metaMgr.selectHero(id);
+                        options.onSelectHero?.(id);
+                        render();
+                    });
                 });
-            });
-            this.bindMetaUpgradeButtons(metaMgr, render);
+            } else if (activeTab === 'talents') {
+                this.bindMetaUpgradeButtons(metaMgr, render);
+            } else if (activeTab === 'heat') {
+                this.root.querySelectorAll('[data-heat]').forEach((btn) => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        metaMgr.setHeatSelected(Number((btn as HTMLElement).dataset.heat));
+                        render();
+                    });
+                });
+            } else if (activeTab === 'settings') {
+                const drawer = this.root.querySelector<HTMLElement>('.bb-mm-drawer');
+                if (drawer) bindSettingsControls(drawer);
+            }
         };
         render();
     }
@@ -1238,48 +1356,76 @@ export class DomOverlay {
     }
 
     /**
-     * Pause menu. "End run" first asks for confirmation and shows what will be settled (wave reached,
-     * banked gold), so a run is never thrown away silently; confirming hands over to `onEndRun`.
+     * Pause menu. "End run", "Main menu" (settle & exit) and "Restart" each ask for confirmation first
+     * so a run is never ended or reset by accident.
      */
     public showPauseModal(
         onResume: () => void,
         onEndRun: () => void,
+        onMainMenu: () => void,
+        onRestart: () => void,
         onToggleLocale: () => void,
         getQuitPreview: () => QuitPreview
     ): void {
         const slot = document.getElementById('hud-modal-slot');
         if (!slot) return;
-        let confirming = false;
+        let confirmMode: null | 'end' | 'menu' | 'restart' = null;
 
         const renderConfirm = () => {
             const p = getQuitPreview();
+            const isRestart = confirmMode === 'restart';
+            const isMenu = confirmMode === 'menu';
+            const badge = isRestart
+                ? t('pause.restartConfirmBadge')
+                : isMenu
+                  ? t('pause.menuConfirmBadge')
+                  : t('pause.confirmBadge');
+            const title = isRestart
+                ? t('pause.restartConfirmTitle')
+                : isMenu
+                  ? t('pause.menuConfirmTitle')
+                  : t('pause.confirmTitle');
+            const body = isRestart
+                ? t('pause.restartConfirmBody')
+                : isMenu
+                  ? t('pause.menuConfirmBody', { wave: p.waveReached, gold: p.bankedAdded })
+                  : t('pause.confirmBody', { wave: p.waveReached, gold: p.bankedAdded });
+            const confirmLabel = isRestart
+                ? t('pause.restartConfirmAction')
+                : isMenu
+                  ? t('pause.menuConfirmAction')
+                  : t('pause.confirmEnd');
+            const showNewBest = !isRestart && p.waveReached > p.bestWave;
+
             slot.innerHTML = `
                 <div class="bb-modal-backdrop">
                     <div class="bb-paper-card bb-pause-card">
-                        <div class="bb-badge bb-badge-coral">${t('pause.confirmBadge')}</div>
-                        <h2 class="bb-modal-title">${t('pause.confirmTitle')}</h2>
-                        <p class="bb-modal-sub">${t('pause.confirmBody', { wave: p.waveReached, gold: p.bankedAdded })}</p>
-                        ${p.waveReached > p.bestWave ? `<p class="bb-modal-sub bb-gold-text">${t('pause.confirmNewBest', { wave: p.waveReached })}</p>` : ''}
+                        <div class="bb-badge bb-badge-coral">${badge}</div>
+                        <h2 class="bb-modal-title">${title}</h2>
+                        <p class="bb-modal-sub">${body}</p>
+                        ${showNewBest ? `<p class="bb-modal-sub bb-gold-text">${t('pause.confirmNewBest', { wave: p.waveReached })}</p>` : ''}
                         <div class="bb-pause-actions">
                             <button class="bb-btn bb-btn-primary" data-action="back">${t('pause.confirmBack')}</button>
-                            <button class="bb-btn bb-btn-gold" data-action="end">${t('pause.confirmEnd')}</button>
+                            <button class="bb-btn ${isRestart ? 'bb-btn-slate' : 'bb-btn-gold'}" data-action="confirm">${confirmLabel}</button>
                         </div>
                     </div>
                 </div>
             `;
             slot.querySelector('[data-action="back"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                confirming = false;
+                confirmMode = null;
                 render();
             });
-            slot.querySelector('[data-action="end"]')?.addEventListener('click', (e) => {
+            slot.querySelector('[data-action="confirm"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                onEndRun();
+                if (confirmMode === 'restart') onRestart();
+                else if (confirmMode === 'menu') onMainMenu();
+                else onEndRun();
             });
         };
 
         const render = () => {
-            if (confirming) {
+            if (confirmMode) {
                 renderConfirm();
                 return;
             }
@@ -1294,6 +1440,8 @@ export class DomOverlay {
                             <button class="bb-btn bb-btn-ghost" data-action="settings">${t('settings.open')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="lang">${t('lang.toggle')}</button>
                             <button class="bb-btn bb-btn-gold" data-action="endrun">${t('pause.endRun')}</button>
+                            <button class="bb-btn bb-btn-ghost" data-action="mainmenu">${t('pause.mainMenu')}</button>
+                            <button class="bb-btn bb-btn-ghost" data-action="restart">${t('pause.restart')}</button>
                             ${runLogExportButton()}
                         </div>
                     </div>
@@ -1306,7 +1454,17 @@ export class DomOverlay {
             });
             slot.querySelector('[data-action="endrun"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
-                confirming = true;
+                confirmMode = 'end';
+                render();
+            });
+            slot.querySelector('[data-action="mainmenu"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                confirmMode = 'menu';
+                render();
+            });
+            slot.querySelector('[data-action="restart"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                confirmMode = 'restart';
                 render();
             });
             slot.querySelector('[data-action="lang"]')?.addEventListener('click', (e) => {

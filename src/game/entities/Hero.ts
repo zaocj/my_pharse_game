@@ -12,7 +12,7 @@ import { WallSegment } from './DefenseStructures';
  * Heroes drawn from a sprite sheet (texture key), see the art spec: 128px cells, 6 columns,
  * rows idle 4 / run 6 / attack 5 / hit 3 / death 5 (jack's sheets, sliced by /mnt/project-files/ui-paper).
  */
-const SPRITE_HEROES: Partial<Record<HeroId, string>> = {
+export const SPRITE_HEROES: Partial<Record<HeroId, string>> = {
     ranger: 'hero-ranger',
     vanguard: 'hero-vanguard',
     engineer: 'hero-engineer',
@@ -24,13 +24,13 @@ const SPRITE_ATTACK: Record<string, [number, number]> = {
     'hero-engineer': [13, 16], // wind back, throw, empty hand, recover
 };
 const SPRITE_CELL = 128;
-const SPRITE_ORIGIN = { x: 64 / SPRITE_CELL, y: 118 / SPRITE_CELL };
+export const SPRITE_ORIGIN = { x: 64 / SPRITE_CELL, y: 118 / SPRITE_CELL };
 /** ~106px tall character in the sheet -> ~46 game px on screen */
 const SPRITE_SCALE = 0.44;
 /** Feet sit a bit below the hero's collision centre */
 const SPRITE_FOOT_Y = 17;
 
-function ensureHeroAnims(scene: Phaser.Scene, key: string): void {
+export function ensureHeroAnims(scene: Phaser.Scene, key: string): void {
     if (scene.anims.exists(`${key}-idle`)) return;
     const frames = (start: number, end: number) => scene.anims.generateFrameNumbers(key, { start, end });
     scene.anims.create({ key: `${key}-idle`, frames: frames(0, 3), frameRate: 6, repeat: -1 });

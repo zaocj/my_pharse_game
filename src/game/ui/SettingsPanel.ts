@@ -3,21 +3,12 @@ import { SoundSynth } from '../audio/SoundSynth';
 import { t } from '../i18n/I18nManager';
 import { MetaSaveManager } from '../state/MetaSaveManager';
 
-/**
- * Settings sheet: music / effects volume and "reduce screen shake".
- * Opens on top of whatever `host` holds (main menu root or the pause modal slot).
- */
-export function openSettingsPanel(host: HTMLElement, onClose?: () => void): void {
-    host.querySelector('.bb-settings-layer')?.remove();
+/** Inline settings controls markup (reused by both the full-screen Main Menu drawer and Pause settings modal). */
+export function renderSettingsControlsHtml(): string {
     const meta = MetaSaveManager.getInstance();
     const pct = (v: number) => Math.round(v * 100);
-
-    const layer = document.createElement('div');
-    layer.className = 'bb-modal-backdrop bb-settings-layer';
-    layer.innerHTML = `
-        <div class="bb-paper-card bb-settings-card" role="dialog" aria-label="${t('settings.title')}">
-            <div class="bb-badge bb-badge-slate">${t('settings.badge')}</div>
-            <h2 class="bb-modal-title">${t('settings.title')}</h2>
+    return `
+        <div class="bb-settings-body">
             <label class="bb-setting-row">
                 <span class="bb-setting-name">${t('settings.music')}</span>
                 <input type="range" min="0" max="100" step="5" value="${pct(meta.getMusicVolume())}" data-setting="music" />
@@ -36,14 +27,16 @@ export function openSettingsPanel(host: HTMLElement, onClose?: () => void): void
                 <input type="checkbox" class="bb-switch" data-setting="shake" ${meta.isReduceShake() ? 'checked' : ''} />
             </label>
             ${SoundSynth.getInstance().isMuted() ? `<p class="bb-setting-note">${t('settings.mutedNote')}</p>` : ''}
-            <button class="bb-btn bb-btn-primary" data-action="settings-close">${t('settings.done')}</button>
         </div>
     `;
-    host.appendChild(layer);
+}
 
+/** Binds sliders and toggles rendered by `renderSettingsControlsHtml` inside `root`. */
+export function bindSettingsControls(root: HTMLElement): void {
+    const meta = MetaSaveManager.getInstance();
     const bindSlider = (key: 'music' | 'sfx') => {
-        const input = layer.querySelector<HTMLInputElement>(`[data-setting="${key}"]`);
-        const label = layer.querySelector<HTMLElement>(`[data-val="${key}"]`);
+        const input = root.querySelector<HTMLInputElement>(`[data-setting="${key}"]`);
+        const label = root.querySelector<HTMLElement>(`[data-val="${key}"]`);
         if (!input) return;
         const apply = (persist: boolean) => {
             const v = Number(input.value) / 100;
@@ -67,9 +60,30 @@ export function openSettingsPanel(host: HTMLElement, onClose?: () => void): void
     bindSlider('music');
     bindSlider('sfx');
 
-    layer.querySelector<HTMLInputElement>('[data-setting="shake"]')?.addEventListener('change', (e) => {
+    root.querySelector<HTMLInputElement>('[data-setting="shake"]')?.addEventListener('change', (e) => {
         meta.setReduceShake((e.target as HTMLInputElement).checked);
     });
+}
+
+/**
+ * Settings sheet: music / effects volume and "reduce screen shake".
+ * Opens on top of whatever `host` holds (main menu root or the pause modal slot).
+ */
+export function openSettingsPanel(host: HTMLElement, onClose?: () => void): void {
+    host.querySelector('.bb-settings-layer')?.remove();
+
+    const layer = document.createElement('div');
+    layer.className = 'bb-modal-backdrop bb-settings-layer';
+    layer.innerHTML = `
+        <div class="bb-paper-card bb-settings-card" role="dialog" aria-label="${t('settings.title')}">
+            <div class="bb-badge bb-badge-slate">${t('settings.badge')}</div>
+            <h2 class="bb-modal-title">${t('settings.title')}</h2>
+            ${renderSettingsControlsHtml()}
+            <button class="bb-btn bb-btn-primary" data-action="settings-close">${t('settings.done')}</button>
+        </div>
+    `;
+    host.appendChild(layer);
+    bindSettingsControls(layer);
 
     const close = () => {
         layer.remove();

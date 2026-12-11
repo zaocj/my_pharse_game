@@ -1005,6 +1005,8 @@ export class Game extends Scene {
             this.overlay.showPauseModal(
                 () => this.toggleManualPause(),
                 () => this.endRunFromPause(),
+                () => this.returnToMainMenuFromPause(),
+                () => this.restartFromPause(),
                 () => I18nManager.getInstance().toggleLocale(),
                 () => this.getQuitPreview()
             );
@@ -1032,18 +1034,9 @@ export class Game extends Scene {
         return { waveReached, bankedAdded, bestWave: MetaSaveManager.getInstance().getData().bestWave };
     }
 
-    /**
-     * "End run" from the pause menu (after its confirm step): settles the run like a game over (banked gold,
-     * best wave, hero best wave), then shows the settlement screen so the player sees what was kept.
-     * Leaving endless mode after a victory only banks what is new since the victory payout.
-     */
-    private endRunFromPause(): void {
-        if (this.isGameOver) return;
-        this.isGameOver = true;
-        this.isManualPaused = false;
-        this.isBuildModalOpen = false;
+    /** Settles banked gold, best wave, hero best wave, and run log when ending a run from the pause menu. */
+    private settleRunFromPause(): { waveReached: number; bankedAdded: number; isNewBest: boolean } {
         this.runLog.finish(this.victoryReached ? 'victory' : 'quit', this.makeRunSnapshot());
-
         const waveReached = Math.max(1, this.waves.currentWave);
         const meta = MetaSaveManager.getInstance();
         let result = { isNewBest: false, bankedAdded: 0 };
@@ -1056,6 +1049,20 @@ export class Game extends Scene {
                 heatModifiers(this.heat).bankMult
             );
         }
+        return { waveReached, bankedAdded: result.bankedAdded, isNewBest: result.isNewBest };
+    }
+
+    /**
+     * "End run" from the pause menu (after its confirm step): settles the run like a game over (banked gold,
+     * best wave, hero best wave), then shows the settlement screen so the player sees what was kept.
+     * Leaving endless mode after a victory only banks what is new since the victory payout.
+     */
+    private endRunFromPause(): void {
+        if (this.isGameOver) return;
+        this.isGameOver = true;
+        this.isManualPaused = false;
+        this.isBuildModalOpen = false;
+        const { waveReached, bankedAdded, isNewBest } = this.settleRunFromPause();
 
         this.overlay.updateContextPanel(null);
         this.overlay.showGameOverModal(
@@ -1063,8 +1070,8 @@ export class Game extends Scene {
                 waveReached,
                 kills: this.runState.kills,
                 goldEarned: this.runState.totalGoldEarned,
-                bankedAdded: result.bankedAdded,
-                isNewBest: result.isNewBest,
+                bankedAdded,
+                isNewBest,
                 heat: this.heat,
                 quit: true,
                 damageBySource: cloneDamageTotals(this.runState.damageBySource),
@@ -1072,6 +1079,24 @@ export class Game extends Scene {
             () => this.scene.restart(),
             () => this.scene.start('MainMenu')
         );
+    }
+
+    /** "Main menu" from the pause menu (after confirm): settles this run immediately and returns to hero select. */
+    private returnToMainMenuFromPause(): void {
+        if (this.isGameOver) return;
+        this.isGameOver = true;
+        this.isManualPaused = false;
+        this.isBuildModalOpen = false;
+        this.settleRunFromPause();
+        this.scene.start('MainMenu');
+    }
+
+    /** "Restart" from the pause menu (after confirm): keeps the selected hero and resets everything else to wave 1. */
+    private restartFromPause(): void {
+        if (this.isGameOver) return;
+        this.isManualPaused = false;
+        this.isBuildModalOpen = false;
+        this.scene.restart();
     }
 
     private queueLevelUp(source: ChoiceSource): void {

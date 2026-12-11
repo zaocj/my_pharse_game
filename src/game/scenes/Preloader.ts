@@ -7,6 +7,23 @@ import { t } from '../i18n/I18nManager';
 /** Reserve the final 8% of the progress bar for procedural texture generation in create(). */
 const LOAD_PROGRESS_SHARE = 0.92;
 
+/**
+ * Red origami enemy & Boss PNGs currently present in public/assets/sprites/.
+ * Add IDs here once generated (infantry, scout, spear, shield, siege, kite, colossus, mothership, siegeTower)
+ * to avoid 404 console errors for sprites not yet delivered.
+ */
+const DELIVERED_ENEMY_SPRITES: readonly string[] = [
+    'infantry',
+    'scout',
+    'spear',
+    'shield',
+    'siege',
+    'kite',
+    'colossus',
+    'mothership',
+    'siegeTower',
+];
+
 export class Preloader extends Scene {
     private barFill: Phaser.GameObjects.Rectangle | null = null;
     private percentText: Phaser.GameObjects.Text | null = null;
@@ -68,6 +85,10 @@ export class Preloader extends Scene {
         // Hero sprite sheets: 6 columns x 5 rows of 128px cells (idle / run / attack / hit / death), feet at (64, 118)
         for (const id of ['ranger', 'vanguard', 'engineer']) {
             this.load.spritesheet(`hero-${id}`, `assets/sprites/hero-${id}.png`, { frameWidth: 128, frameHeight: 128 });
+        }
+        // Red origami enemy & Boss sprites (single-frame chibi cardstock figures facing right; procedural walk-bob + squash)
+        for (const id of DELIVERED_ENEMY_SPRITES) {
+            this.load.image(`enemy-${id}`, `assets/sprites/enemy-${id}.png`);
         }
     }
 

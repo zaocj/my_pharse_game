@@ -8,9 +8,8 @@ import { t } from '../i18n/I18nManager';
 const LOAD_PROGRESS_SHARE = 0.92;
 
 /**
- * Red origami enemy & Boss PNGs currently present in public/assets/sprites/.
- * Add IDs here once generated (infantry, scout, spear, shield, siege, kite, colossus, mothership, siegeTower)
- * to avoid 404 console errors for sprites not yet delivered.
+ * Single-frame red origami enemy PNGs present in public/assets/sprites/.
+ * Bosses use 2x4 animated spritesheets (boss-colossus / boss-mothership / boss-siegeTower).
  */
 const DELIVERED_ENEMY_SPRITES: readonly string[] = [
     'infantry',
@@ -25,10 +24,9 @@ const DELIVERED_ENEMY_SPRITES: readonly string[] = [
     'bomber',
     'mender',
     'crane',
-    'colossus',
-    'mothership',
-    'siegeTower',
 ];
+
+const DELIVERED_BOSS_SHEETS: readonly string[] = ['colossus', 'mothership', 'siegeTower'];
 
 export class Preloader extends Scene {
     private barFill: Phaser.GameObjects.Rectangle | null = null;
@@ -92,9 +90,16 @@ export class Preloader extends Scene {
         for (const id of ['ranger', 'vanguard', 'engineer']) {
             this.load.spritesheet(`hero-${id}`, `assets/sprites/hero-${id}.png`, { frameWidth: 128, frameHeight: 128 });
         }
-        // Red origami enemy & Boss sprites (single-frame chibi cardstock figures facing right; procedural walk-bob + squash)
+        // Red origami enemy sprites (single-frame chibi cardstock figures facing right)
         for (const id of DELIVERED_ENEMY_SPRITES) {
             this.load.image(`enemy-${id}`, `assets/sprites/enemy-${id}.png`);
+        }
+        // Animated Boss spritesheets: 2 rows x 4 cols of 256x256 cells (row 0 = walk/fly, row 1 = attack)
+        for (const id of DELIVERED_BOSS_SHEETS) {
+            this.load.spritesheet(`boss-${id}`, `assets/sprites/boss-${id}.png`, {
+                frameWidth: 256,
+                frameHeight: 256,
+            });
         }
     }
 

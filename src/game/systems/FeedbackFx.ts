@@ -44,10 +44,14 @@ export class FeedbackFx {
     public tear(e: Enemy): void {
         const key = e.bodyTextureKey;
         if (!key || !this.scene.textures.exists(key)) return;
-        const frame = this.scene.textures.getFrame(key);
+        const tex = this.scene.textures.get(key);
+        const hasFrame0 = tex.has('0');
+        const frame = hasFrame0 ? tex.get('0') : tex.get();
         const w = frame.width;
         const h = frame.height;
         const scale = e.getBodyScale();
+        const originY = e.getBodyOriginY();
+        const restY = e.getBodyRestY();
         const big = e.isBoss;
         // crop rectangles in texture pixels: left / right halves, Bosses get the right half split again
         const pieces: Array<{ crop: [number, number, number, number]; dir: number; lift: number }> = big
@@ -66,9 +70,10 @@ export class FeedbackFx {
             const img = this.nextTearPiece();
             // a mirrored (left-facing) sprite shows its right crop on the left, so flip the drift too
             const worldDir = p.dir * Math.sign(scale.x || 1);
-            img.setTexture(key)
+            img.setTexture(key, hasFrame0 ? 0 : undefined)
+                .setOrigin(0.5, originY)
                 .setCrop(p.crop[0], p.crop[1], p.crop[2], p.crop[3])
-                .setPosition(e.x, e.y)
+                .setPosition(e.x, e.y + restY)
                 .setScale(scale.x, scale.y)
                 .setAngle(0)
                 .setAlpha(1)
@@ -76,7 +81,7 @@ export class FeedbackFx {
             this.scene.tweens.add({
                 targets: img,
                 x: e.x + worldDir * spread * (0.8 + Math.random() * 0.4),
-                y: e.y + (big ? 30 : 14) + p.lift * spread * 0.5,
+                y: e.y + restY + (big ? 30 : 14) + p.lift * spread * 0.5,
                 angle: worldDir * (big ? 28 : 38) + (Math.random() - 0.5) * 16,
                 alpha: 0,
                 duration,

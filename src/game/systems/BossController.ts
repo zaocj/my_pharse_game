@@ -45,6 +45,7 @@ export class BossController {
     private slamTimer: number = BALANCE.bossSlamCooldownSeconds;
     private slamState: 'idle' | 'windup' = 'idle';
     private slamWindupElapsed = 0;
+    private slamAnimTriggered = false;
     private slamCenterX = 0;
     private slamCenterY = 0;
     private heat = 0;
@@ -140,6 +141,9 @@ export class BossController {
                 }
                 if (canSpawn > 0) {
                     this.summonRoundsUsed += 1;
+                    if (boss.type === 'mothership') {
+                        boss.playAttack(boss.x + boss.getFaceDir() * 48, boss.y);
+                    }
                     const pan = boss.side === 'left' ? -0.5 : 0.5;
                     this.sound.play('bossHorn', pan);
                     onSpawnShards(boss.x, boss.y, PALETTE.goldMustard, 6);
@@ -170,6 +174,7 @@ export class BossController {
             if (this.slamTimer <= 0) {
                 this.slamState = 'windup';
                 this.slamWindupElapsed = 0;
+                this.slamAnimTriggered = false;
                 this.slamCenterX = boss.x;
                 this.slamCenterY = boss.y;
             }
@@ -180,6 +185,12 @@ export class BossController {
         this.slamWindupElapsed += dt;
         const progress = Math.min(1, this.slamWindupElapsed / BALANCE.bossSlamWindupSeconds);
         this.drawSlamTelegraph(this.slamCenterX, this.slamCenterY, progress);
+
+        // Start Colossus 4-frame overhead slam clip ~0.28s before impact so fists smash down right on hit!
+        if (!this.slamAnimTriggered && this.slamWindupElapsed >= BALANCE.bossSlamWindupSeconds - 0.28) {
+            this.slamAnimTriggered = true;
+            boss.playAttack(this.slamCenterX + boss.getFaceDir() * 48, this.slamCenterY);
+        }
 
         if (this.slamWindupElapsed >= BALANCE.bossSlamWindupSeconds) {
             this.executeSlam(boss, hero, walls, turrets, onSpawnShards);
@@ -259,6 +270,7 @@ export class BossController {
         if (this.bombardElapsed < BALANCE.bossBombardWindupSeconds) return;
 
         if (target && target.turretType) {
+            boss.playAttack(target.x, target.y);
             target.takeDamage(Math.round(boss.damage * BALANCE.bossBombardDamageMult));
             onSpawnShards(target.x, target.y, PALETTE.mortarClay, 10);
             this.sound.play('mortarHit', boss.side === 'left' ? -0.5 : 0.5);

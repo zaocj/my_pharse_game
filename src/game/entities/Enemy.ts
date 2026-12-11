@@ -21,10 +21,33 @@ const PAINTED_ENEMY_TARGET_PX: Partial<Record<EnemyType, number>> = {
     bomber: 44,
     mender: 44,
     crane: 48,
-    colossus: 104,
-    mothership: 112,
-    siegeTower: 116,
+    colossus: 110,
+    mothership: 118,
+    siegeTower: 120,
 };
+
+/** Animated 2x4 spritesheets (row 0 = 4-frame walk/fly, row 1 = 4-frame attack). */
+const ANIMATED_ENEMY_SHEETS: Partial<Record<EnemyType, { key: string; walkFps: number; attackFps: number }>> = {
+    colossus: { key: 'boss-colossus', walkFps: 5.5, attackFps: 8.5 },
+    mothership: { key: 'boss-mothership', walkFps: 6.5, attackFps: 8.5 },
+    siegeTower: { key: 'boss-siegeTower', walkFps: 7.5, attackFps: 9 },
+};
+
+function ensureEnemySheetAnims(scene: Phaser.Scene, key: string, walkFps: number, attackFps: number): void {
+    if (scene.anims.exists(`${key}-walk`)) return;
+    scene.anims.create({
+        key: `${key}-walk`,
+        frames: scene.anims.generateFrameNumbers(key, { start: 0, end: 3 }),
+        frameRate: walkFps,
+        repeat: -1,
+    });
+    scene.anims.create({
+        key: `${key}-attack`,
+        frames: scene.anims.generateFrameNumbers(key, { start: 4, end: 7 }),
+        frameRate: attackFps,
+        repeat: 0,
+    });
+}
 
 export class Enemy {
     public readonly type: EnemyType;
@@ -104,12 +127,16 @@ export class Enemy {
 
     public container: Phaser.GameObjects.Container;
     private scene: Phaser.Scene;
-    private bodyImg: Phaser.GameObjects.Image;
+    private bodyImg: Phaser.GameObjects.Sprite;
     private chillImg: Phaser.GameObjects.Image;
     private shadowImg: Phaser.GameObjects.Image;
     /** Soft paper ground shadow + elite/enrage ring used when rendering painted origami PNG sprites */
     private paintedBaseGfx: Phaser.GameObjects.Graphics | null = null;
     private usingPaintedSprite = false;
+    private animSheetKey = '';
+    private playingAttackAnim = false;
+    private bodyOriginY = 0.5;
+    private bodyRestY = 0;
     /** Only War Drummers: faint dashed reach circle, drawn once in world px */
     private auraGfx: Phaser.GameObjects.Graphics | null = null;
     /** Texture key of the current body look (used by the paper-tear death effect) */
@@ -194,10 +221,18 @@ export class Enemy {
 
         const depth = this.isFlying ? 37 : this.isBoss ? 33 : isElite ? 31 : 28;
         this.container = scene.add.container(x, y).setDepth(depth);
+        const animDef = ANIMATED_ENEMY_SHEETS[type];
+        const hasAnimSheet = Boolean(animDef && scene.textures.exists(animDef.key));
         const paintedKey = `enemy-${type}`;
-        this.usingPaintedSprite = Boolean(PAINTED_ENEMY_TARGET_PX[type] && scene.textures.exists(paintedKey));
+        const hasSinglePainted = Boolean(PAINTED_ENEMY_TARGET_PX[type] && scene.textures.exists(paintedKey));
+        this.usingPaintedSprite = hasAnimSheet || hasSinglePainted;
+        if (hasAnimSheet && animDef) {
+            this.animSheetKey = animDef.key;
+            ensureEnemySheetAnims(scene, animDef.key, animDef.walkFps, animDef.attackFps);
+        }
         const tex = ensureEnemyTextures(scene, type, { elite: isElite, enraged: false, shieldBroken: false });
-        this.bodyImg = scene.add.image(0, 0, this.usingPaintedSprite ? paintedKey : tex.body);
+        const initialKey = hasAnimSheet && animDef ? animDef.key : hasSinglePainted ? paintedKey : tex.body;
+        this.bodyImg = scene.add.sprite(0, 0, initialKey, hasAnimSheet ? 0 : undefined);
         this.shadowImg = scene.add.image(0, 0, tex.shadow).setVisible(!this.usingPaintedSprite);
         this.chillImg = scene.add.image(0, 0, tex.chill).setVisible(false);
         if (this.usingPaintedSprite) {
@@ -269,9 +304,8 @@ export class Enemy {
     }
 
     /**
-     * Strike animation: the body lunges toward (tx, ty) and springs back, tilting into the blow.
-     * Ranged throwers (spear) rock back then forward instead. Driven by updateTimers, so repeated
-     * attacks simply restart it (no stacked tweens).
+     * Strike animation: animated Bosses play their 4-frame attack clip; single-frame units
+     * perform a 3-phase wind-up pull-back -> snappy forward strike -> smooth recovery.
      */
     public playAttack(tx: number, ty: number): void {
         const dx = tx - this.x;
@@ -279,21 +313,44 @@ export class Enemy {
         const d = Math.hypot(dx, dy) || 1;
         this.lungeDirX = dx / d;
         this.lungeDirY = dy / d;
+
+        if (this.animSheetKey) {
+            this.playingAttackAnim = true;
+            this.bodyImg.off(Phaser.Animations.Events.ANIMATION_COMPLETE);
+            this.bodyImg.play(`${this.animSheetKey}-attack`, true);
+            this.bodyImg.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+                this.playingAttackAnim = false;
+                if (this.alive && this.bodyImg.scene && this.animSheetKey) {
+                    this.bodyImg.play(`${this.animSheetKey}-walk`, true);
+                }
+            });
+            // Subtle weight transfer instead of sliding an already-animated Boss across the floor
+            this.lungeAmp = this.type === 'siegeTower' ? 0 : 4.5;
+            this.lungeDuration = 0.42;
+            this.lungeTimer = this.lungeDuration;
+            return;
+        }
+
         const ranged = this.type === 'spear';
-        this.lungeAmp = (ranged ? -0.6 : 1) * Phaser.Math.Clamp(this.radius * (this.isBoss ? 0.28 : 0.5), 4, 14);
-        this.lungeDuration = Math.min(this.isBoss ? 0.42 : 0.3, this.attackInterval * 0.8);
+        this.lungeAmp = (ranged ? -0.55 : 1) * Phaser.Math.Clamp(this.radius * (this.isBoss ? 0.25 : 0.48), 4, 13);
+        this.lungeDuration = Math.min(this.isBoss ? 0.44 : 0.34, this.attackInterval * 0.82);
         this.lungeTimer = this.lungeDuration;
     }
 
-    /** 0..1..0 lunge curve: fast strike out (first 30%), slower ease back. */
+    /** 3-phase attack curve: coil wind-up (-0.32) -> explosive strike (+1.0) -> ease recovery (0). */
     private lungeOffset(): number {
         if (this.lungeTimer <= 0 || this.lungeDuration <= 0) return 0;
         const p = 1 - this.lungeTimer / this.lungeDuration;
-        if (p < 0.3) {
-            const q = p / 0.3;
-            return 1 - (1 - q) * (1 - q);
+        if (p < 0.24) {
+            const q = Math.sin((p / 0.24) * (Math.PI / 2));
+            return -0.32 * q;
         }
-        const q = (p - 0.3) / 0.7;
+        if (p < 0.46) {
+            const q = (p - 0.24) / 0.22;
+            const snap = 1 - (1 - q) * (1 - q);
+            return -0.32 + 1.32 * snap;
+        }
+        const q = (p - 0.46) / 0.54;
         return 1 - q * q * (3 - 2 * q);
     }
 
@@ -325,19 +382,30 @@ export class Enemy {
 
     private drawShape(): void {
         const face = this.getFaceDir();
-        const paintedKey = `enemy-${this.type}`;
+        const paintedKey = this.animSheetKey || `enemy-${this.type}`;
         const targetPx = PAINTED_ENEMY_TARGET_PX[this.type];
 
         if (this.usingPaintedSprite && targetPx && this.scene.textures.exists(paintedKey)) {
             this.bodyTextureKey = paintedKey;
-            this.bodyImg.setTexture(paintedKey);
-            const frame = this.scene.textures.getFrame(paintedKey);
+            const texObj = this.scene.textures.get(paintedKey);
+            const frame = this.animSheetKey ? texObj.get('0') : texObj.get();
             const texDim = Math.max(frame.width, frame.height) || 128;
             const displayPx = targetPx * (this.radius / ENEMY_CONFIGS[this.type].radius);
             const k = displayPx / texDim;
             this.baseBodyScaleX = face * k;
             this.baseBodyScaleY = k;
+
+            // Ground painted units anchor near their feet so squash & step bounce stay planted on the ground shadow
+            this.bodyOriginY = this.isFlying ? 0.5 : this.animSheetKey ? 0.92 : 0.86;
+            this.bodyRestY = this.isFlying ? 0 : displayPx * (this.animSheetKey ? 0.44 : 0.36);
+            this.bodyImg.setOrigin(0.5, this.bodyOriginY);
+            if (!this.animSheetKey) {
+                this.bodyImg.setTexture(paintedKey);
+            } else if (!this.bodyImg.anims.isPlaying) {
+                this.bodyImg.play(`${this.animSheetKey}-walk`, true);
+            }
             this.bodyImg.setScale(this.baseBodyScaleX, this.baseBodyScaleY);
+            this.bodyImg.setPosition(0, this.bodyRestY);
             this.drawPaintedBase(displayPx);
             this.refreshBodyTint();
             return;
@@ -349,6 +417,9 @@ export class Enemy {
             shieldBroken: this.shieldBroken,
         });
         this.bodyTextureKey = tex.body;
+        this.bodyOriginY = 0.5;
+        this.bodyRestY = 0;
+        this.bodyImg.setOrigin(0.5, 0.5);
         this.bodyImg.setTexture(tex.body);
         // Textures are baked facing right at design size x ENEMY_TEXTURE_RES: scale to the real radius, mirror for left-facing units
         const k = this.radius / DESIGN_RADIUS[this.type] / ENEMY_TEXTURE_RES;
@@ -395,6 +466,14 @@ export class Enemy {
     /** Current on-screen base scale of the body image (sign = facing), unaffected by transient hit squash. */
     public getBodyScale(): { x: number; y: number } {
         return { x: this.baseBodyScaleX, y: this.baseBodyScaleY };
+    }
+
+    public getBodyOriginY(): number {
+        return this.bodyOriginY;
+    }
+
+    public getBodyRestY(): number {
+        return this.bodyRestY;
     }
 
     public get isSlowed(): boolean {
@@ -489,34 +568,62 @@ export class Enemy {
         let walkTilt = 0;
         let walkScaleY = 1;
         let walkScaleX = 1;
-        if (this.isFlying) {
-            bob = Math.sin(this.flyAge * 5.2 + this.flyPhase) * 3.2;
-            if (this.usingPaintedSprite) {
-                walkTilt = Math.cos(this.flyAge * 2.6 + this.flyPhase) * 0.05;
-            }
-        } else if (this.usingPaintedSprite) {
-            const moveSpeed = Math.hypot(this.velX, this.velY);
-            if (moveSpeed > 8) {
-                const wheeled = this.type === 'siege' || this.type === 'siegeTower';
-                const freq = wheeled ? (this.isBoss ? 9 : 13) : this.isBoss ? 5.6 : Math.min(13, 6.4 + moveSpeed * 0.045);
-                this.walkPhase += dt * freq;
-                const hop = Math.abs(Math.sin(this.walkPhase));
-                bob = -hop * (wheeled ? 1.3 : this.isBoss ? 2.8 : 3.4);
-                walkTilt = Math.sin(this.walkPhase) * (wheeled ? 0.025 : this.isBoss ? 0.045 : 0.075);
-                if (!wheeled) {
-                    walkScaleY = 1 + hop * 0.045;
-                    walkScaleX = 1 - hop * 0.03;
+        const moveSpeed = Math.hypot(this.velX, this.velY);
+
+        if (this.animSheetKey) {
+            // Animated Boss spritesheet: drive walk clip by real motion; never add goofy side-to-side wobble
+            if (!this.playingAttackAnim) {
+                const walkKey = `${this.animSheetKey}-walk`;
+                if (this.isFlying || moveSpeed > 5) {
+                    if (this.bodyImg.anims.currentAnim?.key !== walkKey || !this.bodyImg.anims.isPlaying) {
+                        this.bodyImg.play(walkKey, true);
+                    }
+                    // Speed up animation slightly when enraged
+                    this.bodyImg.anims.timeScale = this.enraged ? 1.25 : 1;
+                } else if (this.bodyImg.anims.isPlaying) {
+                    this.bodyImg.anims.stop();
+                    this.bodyImg.setFrame(0);
                 }
+            }
+            if (this.isFlying) {
+                bob = Math.sin(this.flyAge * 4.2 + this.flyPhase) * 2.8;
+            }
+        } else if (this.isFlying) {
+            bob = Math.sin(this.flyAge * 5.2 + this.flyPhase) * 3.0;
+            if (this.usingPaintedSprite) {
+                walkTilt = Math.cos(this.flyAge * 2.6 + this.flyPhase) * 0.04;
+            }
+        } else if (this.usingPaintedSprite && moveSpeed > 8) {
+            // Grounded single-frame units: foot-anchored elastic step instead of stiff pendulum wobble
+            const wheeled = this.type === 'siege';
+            const heavyFoot = this.type === 'shield';
+            const freq = wheeled ? 12 : heavyFoot ? 6.2 : Math.min(12.5, 6.6 + moveSpeed * 0.042);
+            this.walkPhase += dt * freq;
+            const hop = Math.abs(Math.sin(this.walkPhase));
+            if (wheeled) {
+                bob = -hop * 0.9;
+                walkScaleY = 1 - hop * 0.025;
+                walkScaleX = 1 + hop * 0.02;
+            } else if (heavyFoot) {
+                bob = -hop * 1.3;
+                walkScaleY = 1 + hop * 0.035;
+                walkScaleX = 1 - hop * 0.025;
+            } else {
+                bob = -hop * 2.1;
+                walkScaleY = 1 + hop * 0.055;
+                walkScaleX = 1 - hop * 0.035;
+                walkTilt = Math.sin(this.walkPhase) * 0.028;
             }
         }
         const bodyX = this.lungeDirX * off + recoilX;
-        const bodyY = bob + this.lungeDirY * off + recoilY;
+        const bodyY = this.bodyRestY + bob + this.lungeDirY * off + recoilY;
         this.bodyImg.setPosition(bodyX, bodyY);
         this.bodyImg.setScale(this.baseBodyScaleX * sxMult * walkScaleX, this.baseBodyScaleY * syMult * walkScaleY);
         this.chillImg.setPosition(bodyX, bodyY);
         this.chillImg.setScale(Math.abs(this.baseBodyScaleX) * sxMult, this.baseBodyScaleY * syMult);
-        // Lean into the strike or flinch slightly away from impact
-        const lungeTilt = this.lungeAmp === 0 ? 0 : (off / Math.abs(this.lungeAmp)) * 0.22 * this.lungeDirX;
+        // Animated Bosses already depict attack posture in their frames; single-frame units lean crisply into strikes
+        const lungeTilt =
+            this.animSheetKey || this.lungeAmp === 0 ? 0 : (off / Math.abs(this.lungeAmp)) * 0.16 * this.lungeDirX;
         this.bodyImg.rotation = walkTilt + lungeTilt + recoilTilt;
     }
 
@@ -596,6 +703,7 @@ export class Enemy {
     }
 
     public destroy(): void {
+        this.bodyImg.removeAllListeners();
         this.scene.tweens.killTweensOf(this.flashOverlay);
         this.scene.tweens.killTweensOf(this.container);
         this.container.destroy();

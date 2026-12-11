@@ -9,12 +9,25 @@ import { patchTextResolution, RENDER_SCALE } from './systems/RenderScale';
 
 patchTextResolution();
 
+const SCROLL_KEY_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
+
 const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     parent: 'game-container',
     backgroundColor: PALETTE.bgHex,
     antialias: true,
     disableContextMenu: true,
+    input: {
+        keyboard: {
+            capture: [
+                Phaser.Input.Keyboard.KeyCodes.UP,
+                Phaser.Input.Keyboard.KeyCodes.DOWN,
+                Phaser.Input.Keyboard.KeyCodes.LEFT,
+                Phaser.Input.Keyboard.KeyCodes.RIGHT,
+                Phaser.Input.Keyboard.KeyCodes.SPACE,
+            ],
+        },
+    },
     scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
@@ -25,8 +38,37 @@ const config: Phaser.Types.Core.GameConfig = {
     scene: [Boot, Preloader, MainMenu, MainGame, GameOver],
 };
 
+/**
+ * Prevent iframe page scrolling on Arrow keys & Space across all scenes and modifier combos.
+ * Attached on READY (bubble phase) so it always runs AFTER Phaser's KeyboardManager listener,
+ * ensuring Phaser never skips events due to event.defaultPrevented.
+ */
+function installScrollKeyGuard(game: Phaser.Game): void {
+    const onKeyDown = (event: KeyboardEvent) => {
+        if (!SCROLL_KEY_CODES.has(event.code) && event.key !== ' ') return;
+        const target = event.target;
+        if (
+            target instanceof HTMLElement &&
+            (target.tagName === 'INPUT' ||
+                target.tagName === 'TEXTAREA' ||
+                target.tagName === 'SELECT' ||
+                target.isContentEditable)
+        ) {
+            return;
+        }
+        event.preventDefault();
+    };
+
+    game.events.once(Phaser.Core.Events.READY, () => {
+        window.addEventListener('keydown', onKeyDown, { passive: false });
+    });
+    game.events.once(Phaser.Core.Events.DESTROY, () => {
+        window.removeEventListener('keydown', onKeyDown);
+    });
+}
+
 const StartGame = (parent: string) => {
-    return new Phaser.Game({
+    const game = new Phaser.Game({
         ...config,
         parent,
         scale: {
@@ -34,6 +76,8 @@ const StartGame = (parent: string) => {
             parent,
         },
     });
+    installScrollKeyGuard(game);
+    return game;
 };
 
 export default StartGame;

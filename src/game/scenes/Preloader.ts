@@ -1,15 +1,50 @@
-import { Scene } from 'phaser';
+import Phaser, { Scene } from 'phaser';
 import { applyCameraScale } from '../systems/RenderScale';
 import { GAME_HEIGHT, GAME_WIDTH, PALETTE } from '../config/constants';
 import { TextureFactory } from '../graphics/TextureFactory';
 import { t } from '../i18n/I18nManager';
 
+/** Reserve the final 8% of the progress bar for procedural texture generation in create(). */
+const LOAD_PROGRESS_SHARE = 0.92;
+
 export class Preloader extends Scene {
+    private barFill: Phaser.GameObjects.Rectangle | null = null;
+    private percentText: Phaser.GameObjects.Text | null = null;
+    private onLoadProgress: ((value: number) => void) | null = null;
+    private onLoadComplete: (() => void) | null = null;
+
     constructor() {
         super('Preloader');
     }
 
+    init(): void {
+        this.barFill = null;
+        this.percentText = null;
+        this.onLoadProgress = null;
+        this.onLoadComplete = null;
+    }
+
     preload(): void {
+        applyCameraScale(this);
+        this.cameras.main.setBackgroundColor(PALETTE.bg);
+        this.buildLoadingUi();
+
+        this.onLoadProgress = (value: number) => {
+            this.setProgress(value * LOAD_PROGRESS_SHARE);
+        };
+        this.onLoadComplete = () => {
+            this.setProgress(LOAD_PROGRESS_SHARE);
+        };
+        this.load.on('progress', this.onLoadProgress);
+        this.load.on('complete', this.onLoadComplete);
+
+        this.events.once('shutdown', () => {
+            if (this.onLoadProgress) this.load.off('progress', this.onLoadProgress);
+            if (this.onLoadComplete) this.load.off('complete', this.onLoadComplete);
+            this.onLoadProgress = null;
+            this.onLoadComplete = null;
+        });
+
         // Paper-craft UI art (ui-paper-assets): world pickups use these when present
         this.load.image('ui-coin', 'assets/ui/icon-coin.png');
         this.load.image('map-desk', 'assets/map/map-desk.jpg');
@@ -26,18 +61,84 @@ export class Preloader extends Scene {
     }
 
     create(): void {
-        applyCameraScale(this);
-        this.cameras.main.setBackgroundColor(PALETTE.bg);
+        TextureFactory.generateAll(this);
+        this.setProgress(1);
+        this.time.delayedCall(60, () => {
+            this.scene.start('MainMenu');
+        });
+    }
+
+    private buildLoadingUi(): void {
+        const cx = GAME_WIDTH / 2;
+        const cy = GAME_HEIGHT / 2;
+
+        const g = this.add.graphics();
+        // 40px cutting-mat grid matching MainMenu
+        g.lineStyle(1, PALETTE.gridLine, 1);
+        for (let x = 0; x <= GAME_WIDTH; x += 40) g.lineBetween(x, 0, x, GAME_HEIGHT);
+        for (let y = 0; y <= GAME_HEIGHT; y += 40) g.lineBetween(0, y, GAME_WIDTH, y);
+
+        // Morandi paper-cut card with offset shadow
+        const cardW = 460;
+        const cardH = 186;
+        const cardX = cx - cardW / 2;
+        const cardY = cy - cardH / 2;
+        g.fillStyle(PALETTE.shadowColor, PALETTE.shadowAlpha);
+        g.fillRoundedRect(cardX + PALETTE.shadowOffsetX, cardY + PALETTE.shadowOffsetY, cardW, cardH, 18);
+        g.fillStyle(PALETTE.paperWhite, 1);
+        g.fillRoundedRect(cardX, cardY, cardW, cardH, 18);
+        g.lineStyle(1.5, PALETTE.gridLine, 1);
+        g.strokeRoundedRect(cardX, cardY, cardW, cardH, 18);
+
+        // Progress bar recessed track
+        const barW = 352;
+        const barH = 16;
+        const barX = cx - barW / 2;
+        const barY = cy + 14;
+        g.fillStyle(PALETTE.gridLine, 1);
+        g.fillRoundedRect(barX, barY - barH / 2, barW, barH, 8);
+        g.lineStyle(1.5, PALETTE.slateDark, 0.16);
+        g.strokeRoundedRect(barX, barY - barH / 2, barW, barH, 8);
+
+        // Progress bar fill: scale X via setScale(ratio, 1) (Phaser 4 rule: never mutate .width)
+        const pad = 3;
+        this.barFill = this.add
+            .rectangle(barX + pad, barY, barW - pad * 2, barH - pad * 2, PALETTE.heroSage)
+            .setOrigin(0, 0.5)
+            .setScale(0, 1);
+
+        const fontFamily = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         this.add
-            .text(GAME_WIDTH / 2, GAME_HEIGHT / 2, t('app.loading'), {
-                fontFamily: 'system-ui, -apple-system, sans-serif',
-                fontSize: '18px',
+            .text(cx, cy - 46, t('app.title'), {
+                fontFamily,
+                fontSize: '21px',
+                fontStyle: 'bold',
+                color: PALETTE.slateDarkHex,
+            })
+            .setOrigin(0.5);
+
+        this.add
+            .text(cx, cy - 16, t('app.loading'), {
+                fontFamily,
+                fontSize: '14px',
                 fontStyle: 'bold',
                 color: PALETTE.slateMidHex,
             })
             .setOrigin(0.5);
 
-        TextureFactory.generateAll(this);
-        this.scene.start('MainMenu');
+        this.percentText = this.add
+            .text(cx, cy + 44, '0%', {
+                fontFamily,
+                fontSize: '13px',
+                fontStyle: 'bold',
+                color: PALETTE.slateMidHex,
+            })
+            .setOrigin(0.5);
+    }
+
+    private setProgress(raw: number): void {
+        const ratio = Math.max(0, Math.min(1, raw));
+        this.barFill?.setScale(ratio, 1);
+        this.percentText?.setText(`${Math.round(ratio * 100)}%`);
     }
 }

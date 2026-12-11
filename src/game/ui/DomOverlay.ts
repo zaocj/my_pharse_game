@@ -159,6 +159,8 @@ export interface LevelUpModalState {
     canBanish: boolean;
     /** Remaining input-lock time (ms): the cards fade in over it and ignore clicks until it ends */
     inputLockMs: number;
+    /** First-run tutorial line shown above the cards */
+    tutorialHint?: string;
 }
 
 export interface LevelUpModalHandlers {
@@ -853,13 +855,14 @@ export class DomOverlay {
     }
 
     /**
-     * First-run coach tip (top centre). Pass null to hide it. Re-renders only when the step or
-     * language changes, so it is safe to call every frame.
+     * First-run tutorial tip (top centre). Pass null to hide it. Re-renders only when the step,
+     * progress or language changes, so it is safe to call every frame.
      */
-    public updateCoachTip(step: CoachStep | null, onSkip: () => void): void {
+    public updateCoachTip(step: CoachStep | null, onSkip: () => void, progress?: { done: number; total: number }): void {
         const slot = this.root.querySelector<HTMLElement>('#hud-coach-slot');
         if (!slot) return;
-        const key = step ? `${step}|${I18nManager.getInstance().getLocale()}` : '';
+        const prog = progress ? `${progress.done}/${progress.total}` : '';
+        const key = step ? `${step}|${prog}|${I18nManager.getInstance().getLocale()}` : '';
         if (slot.dataset.key === key) return;
         slot.dataset.key = key;
         if (!step) {
@@ -868,7 +871,7 @@ export class DomOverlay {
         }
         slot.innerHTML = `
             <div class="bb-coach-card">
-                <span class="bb-coach-title">${t('coach.title')}</span>
+                <span class="bb-coach-title">${t('coach.title')}${prog ? `<span class="bb-coach-prog">${prog}</span>` : ''}</span>
                 <span class="bb-coach-text">${t(`coach.${step}` as TranslationKey)}</span>
                 <button class="bb-coach-skip" type="button">${t('coach.skip')}</button>
             </div>
@@ -877,6 +880,62 @@ export class DomOverlay {
             e.stopPropagation();
             onSkip();
         });
+    }
+
+    /** Tutorial opening card (modal): the goal in three lines, then start or skip */
+    public showTutorialIntro(onStart: () => void, onSkip: () => void): void {
+        const slot = document.getElementById('hud-modal-slot');
+        if (!slot) return;
+        slot.innerHTML = `
+            <div class="bb-modal-backdrop">
+                <div class="bb-paper-card bb-tutorial-card" role="dialog" aria-label="${t('tutorial.title')}">
+                    <div class="bb-badge bb-badge-mint">${t('tutorial.badge')}</div>
+                    <h2 class="bb-modal-title">${t('tutorial.title')}</h2>
+                    <ol class="bb-tutorial-list">
+                        <li>${t('tutorial.goal')}</li>
+                        <li>${t('tutorial.enemies')}</li>
+                        <li>${t('tutorial.loop')}</li>
+                    </ol>
+                    <div class="bb-tutorial-actions">
+                        <button class="bb-btn bb-btn-primary" type="button" data-action="tutorial-start">${t('tutorial.start')}</button>
+                        <button class="bb-btn bb-btn-ghost" type="button" data-action="tutorial-skip">${t('tutorial.skip')}</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        slot.querySelector('[data-action="tutorial-start"]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            onStart();
+        });
+        slot.querySelector('[data-action="tutorial-skip"]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            onSkip();
+        });
+        slot.querySelector<HTMLButtonElement>('[data-action="tutorial-start"]')?.focus();
+    }
+
+    /** Short toast when the tutorial has been completed */
+    public showTutorialDoneToast(): void {
+        this.activeToastEnemy = null;
+        this.activeToastAffixes = null;
+        this.activeToastEvolution = null;
+        const slot = document.getElementById('hud-toast-slot');
+        if (slot) {
+            slot.innerHTML = `
+                <div class="bb-discovery-toast bb-evolution-toast">
+                    <div class="bb-discovery-head">
+                        <span class="bb-badge bb-badge-mint">${t('tutorial.doneBadge')}</span>
+                    </div>
+                    <div class="bb-discovery-tip">${t('tutorial.doneText')}</div>
+                </div>
+            `;
+        }
+        if (this.toastTimerId !== null) window.clearTimeout(this.toastTimerId);
+        this.toastTimerId = window.setTimeout(() => {
+            this.toastTimerId = null;
+            const s2 = document.getElementById('hud-toast-slot');
+            if (s2) s2.innerHTML = '';
+        }, 6000);
     }
 
     public showEnemyDiscoveryToast(type: EnemyType): void {
@@ -1303,6 +1362,7 @@ export class DomOverlay {
                         <div class="bb-badge bb-badge-mint">${badge}</div>
                         <h2 class="bb-modal-title">${t('levelup.title')}</h2>
                         <p class="bb-modal-sub">${t('levelup.subtitle')}</p>
+                        ${state.tutorialHint ? `<p class="bb-tutorial-hint">${state.tutorialHint}</p>` : ''}
                         <div class="bb-choice-grid${lockMs > 0 ? ' is-entering' : ''}" style="--bb-enter-ms: ${lockMs}ms">
                             ${cards
                                 .map((c, idx) => {

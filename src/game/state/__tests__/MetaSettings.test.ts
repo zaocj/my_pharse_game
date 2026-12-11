@@ -44,4 +44,28 @@ describe('MetaSaveManager settings', () => {
         expect(saved.musicVolume).toBe(0.35);
         expect(saved.reduceShake).toBe(false);
     });
+
+    it('shows the tutorial to new players only, and lets Settings bring it back', () => {
+        expect(freshManager().mgr.isTutorialDone()).toBe(false);
+        // Saves from before the field: a returning player has already played
+        expect(freshManager({ bestWave: 4 }).mgr.isTutorialDone()).toBe(true);
+        expect(freshManager({ bestWave: 0 }).mgr.isTutorialDone()).toBe(false);
+        expect(freshManager({ bestWave: 4, tutorialDone: false }).mgr.isTutorialDone()).toBe(false);
+
+        const { mgr, store } = freshManager({ bestWave: 0 });
+        mgr.setTutorialDone(true);
+        expect(JSON.parse(store.get(KEY) ?? '{}').tutorialDone).toBe(true);
+        mgr.setTutorialDone(false);
+        expect(mgr.isTutorialDone()).toBe(false);
+    });
+
+    it('treats the old coach flag as a finished tutorial', () => {
+        const store = new Map<string, string>([['bastion_and_beyond_coach_v1', 'done']]);
+        (globalThis as unknown as { window: unknown }).window = {
+            localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
+        };
+        (MetaSaveManager as unknown as { instance: MetaSaveManager | null }).instance = null;
+        store.set(KEY, JSON.stringify({ bestWave: 0 }));
+        expect(MetaSaveManager.getInstance().isTutorialDone()).toBe(true);
+    });
 });

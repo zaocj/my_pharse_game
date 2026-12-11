@@ -1928,6 +1928,67 @@ html, body {
     cursor: pointer;
 }
 
+.bb-coach-prog {
+    margin-left: 6px;
+    color: #8A8F98;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+.bb-tutorial-card {
+    max-width: 560px;
+    text-align: left;
+}
+
+.bb-tutorial-list {
+    margin: 6px 0 18px;
+    padding-left: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 16px;
+    line-height: 1.5;
+}
+
+.bb-tutorial-list b { color: var(--coral); }
+
+.bb-tutorial-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+.bb-tutorial-hint {
+    margin: -4px auto 12px;
+    max-width: 720px;
+    padding: 8px 12px;
+    border-left: 4px solid var(--coral);
+    border-radius: 10px;
+    background: var(--paper-card);
+    font-size: 14px;
+    text-align: left;
+}
+
+.bb-tutorial-hint b {
+    display: inline-block;
+    padding: 0 5px;
+    border: 1.5px solid var(--paper-grid);
+    border-radius: 5px;
+    background: #fff;
+    font-weight: 800;
+}
+
+.bb-setting-btn {
+    flex: none;
+    padding: 6px 14px;
+    font-size: 13px;
+}
+
+.bb-setting-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
 @keyframes bb-coach-in {
     from { opacity: 0; transform: translateY(-6px); }
     to { opacity: 1; transform: none; }

@@ -14,6 +14,8 @@ export interface MetaSaveData {
     sfxVolume: number;
     /** Turns off camera shake and hit-stop freezes */
     reduceShake: boolean;
+    /** First-run tutorial finished or skipped (Settings can reset it) */
+    tutorialDone: boolean;
     locale: 'en' | 'zh';
     seenEnemies: EnemyType[];
     /** Elite affixes the player has met (first sighting shows a tip) */
@@ -45,6 +47,16 @@ export interface MetaSaveData {
 type TalentId = keyof MetaSaveData['talents'];
 
 const STORAGE_KEY = 'bastion_and_beyond_save_v1';
+/** Pre-save-field coach flag (f4d29fa); a player who finished/hid the old coach counts as done */
+const LEGACY_COACH_KEY = 'bastion_and_beyond_coach_v1';
+
+function legacyCoachDone(): boolean {
+    try {
+        return window.localStorage.getItem(LEGACY_COACH_KEY) === 'done';
+    } catch {
+        return false;
+    }
+}
 
 const DEFAULT_SAVE: MetaSaveData = {
     bestWave: 0,
@@ -53,6 +65,7 @@ const DEFAULT_SAVE: MetaSaveData = {
     musicVolume: 0.7,
     sfxVolume: 0.8,
     reduceShake: false,
+    tutorialDone: false,
     locale: 'en',
     seenEnemies: [],
     seenAffixes: [],
@@ -133,6 +146,11 @@ export class MetaSaveManager {
                 musicVolume: clampVolume(parsed.musicVolume, DEFAULT_SAVE.musicVolume),
                 sfxVolume: clampVolume(parsed.sfxVolume, DEFAULT_SAVE.sfxVolume),
                 reduceShake: Boolean(parsed.reduceShake),
+                // Saves from before this field: returning players (or anyone who closed the old coach) skip it
+                tutorialDone:
+                    typeof parsed.tutorialDone === 'boolean'
+                        ? parsed.tutorialDone
+                        : legacyCoachDone() || (typeof parsed.bestWave === 'number' && parsed.bestWave > 0),
                 locale: parsed.locale === 'zh' ? 'zh' : 'en',
                 seenEnemies: Array.isArray(parsed.seenEnemies)
                     ? parsed.seenEnemies.filter((v): v is EnemyType => typeof v === 'string')
@@ -176,6 +194,7 @@ export class MetaSaveManager {
             musicVolume: this.data.musicVolume,
             sfxVolume: this.data.sfxVolume,
             reduceShake: this.data.reduceShake,
+            tutorialDone: this.data.tutorialDone,
             locale: this.data.locale,
             seenEnemies: [...this.data.seenEnemies],
             seenAffixes: [...this.data.seenAffixes],
@@ -252,6 +271,16 @@ export class MetaSaveManager {
 
     public setReduceShake(on: boolean): void {
         this.data.reduceShake = on;
+        this.persist();
+    }
+
+    public isTutorialDone(): boolean {
+        return this.data.tutorialDone;
+    }
+
+    /** true = finished/skipped; false = show the first-run tutorial again on the next wave-1 run */
+    public setTutorialDone(done: boolean): void {
+        this.data.tutorialDone = done;
         this.persist();
     }
 

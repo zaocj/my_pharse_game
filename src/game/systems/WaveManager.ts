@@ -47,6 +47,8 @@ export class WaveManager {
     public currentWave = 0;
     public isWaveActive = false;
     public intermissionTimer = 5.0; // Brief opening prep before first wave
+    /** Freezes the between-wave countdown (the tutorial sets it while a "do this first" tip is up) */
+    public holdCountdown = false;
     public totalInWave = 0;
 
     private spawnQueue: SpawnEntry[] = [];
@@ -109,6 +111,7 @@ export class WaveManager {
 
     public update(dt: number, aliveEnemies: number, onSpawn: (enemy: Enemy) => void): void {
         if (!this.isWaveActive) {
+            if (this.holdCountdown) return;
             this.intermissionTimer = Math.max(0, this.intermissionTimer - dt);
             if (this.intermissionTimer <= 0) {
                 this.startNextWave();

@@ -12,6 +12,7 @@ function makeMeta(): MetaSaveData {
         musicVolume: 0.7,
         sfxVolume: 0.8,
         reduceShake: false,
+        tutorialDone: false,
         locale: 'en',
         seenEnemies: [],
         seenAffixes: [],

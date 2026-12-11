@@ -5,7 +5,7 @@ import { seededRandom } from '../graphics/PaperArt';
 import { RunLog, RunSnapshot } from '../state/RunLog';
 import { drawBush, drawFlower, drawPebble, drawTuft } from '../graphics/StructureArt';
 import { ALL_FRONTS, BALANCE, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, SHOW_WORLD_LABELS, Side } from '../config/constants';
-import { DISCOVERY_ENEMY_TIPS, LevelUpCard, META_EXTRA_SLOT_ORDER, TurretType } from '../config/gameData';
+import { DISCOVERY_ENEMY_TIPS, LevelUpCard, META_EXTRA_SLOT_ORDER, TurretType, TURRET_CONFIGS } from '../config/gameData';
 import { SoundSynth } from '../audio/SoundSynth';
 import { MusicEngine } from '../audio/MusicEngine';
 import { CitadelCore, ForgePad, OutpostBarricade, TurretSlot, WallSegment } from '../entities/DefenseStructures';
@@ -21,7 +21,7 @@ import { HeroSkillSystem } from '../systems/HeroSkills';
 import { clampHeat, heatModifiers } from '../systems/HeatLevels';
 import { InteractionSystem } from '../systems/InteractionSystem';
 import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
-import { CoachTips } from '../systems/CoachTips';
+import { CoachStep, CoachTips, COACH_STEPS, holdsWaveCountdown } from '../systems/CoachTips';
 import { DomOverlay, QuitPreview } from '../ui/DomOverlay';
 import { HeroId, isHeroId } from '../config/heroes';
 
@@ -106,11 +106,19 @@ export class Game extends Scene {
     /** Banked gold already paid out at the victory screen, so a later game over doesn't bank it twice */
     private alreadyBanked = 0;
     private wasWaveActive = false;
-    /** First-run control tips; inactive for returning players */
+    /** First-run tutorial; inactive for returning players */
     private coach!: CoachTips;
     private coachMovedDist = 0;
     private coachLastPos = { x: 0, y: 0 };
     private coachSkillUsed = false;
+    private coachForgeVisited = false;
+    private coachWallRepaired = false;
+    private coachWallHp: number[] = [];
+    /** The tutorial already topped up gold for the first tower */
+    private coachBuildGift = false;
+    private coachArrowGfx: Phaser.GameObjects.Graphics | null = null;
+    /** The tutorial's opening card is up (the run waits behind it) */
+    private isTutorialIntro = false;
     private runLog!: RunLog;
     private pendingChoices: PendingChoice[] = [];
     private lastAnnouncedLevel = 1;
@@ -147,6 +155,8 @@ export class Game extends Scene {
         this.isLevelUpPaused = false;
         this.isGameOver = false;
         this.isVictoryPaused = false;
+        this.isTutorialIntro = false;
+        this.coachArrowGfx = null;
         this.victoryReached = false;
         this.pendingVictory = false;
         this.alreadyBanked = 0;
@@ -247,13 +257,16 @@ export class Game extends Scene {
         this.combat = new CombatSystem(this);
         this.skills = new HeroSkillSystem(this, this.combat);
 
-        // First-run coach: only for brand-new players starting at wave 1 (or any run opened with ?coach)
+        // First-run tutorial: until finished/skipped, on runs that start at wave 1 (?coach forces it)
         const forceCoach = new URLSearchParams(window.location.search).has('coach');
-        this.coach = new CoachTips(forceCoach || (meta.bestWave === 0 && devStartWave === 1));
-        if (forceCoach && CoachTips.isDismissed()) this.coach = CoachTips.forced();
+        this.coach = new CoachTips(forceCoach || (!meta.tutorialDone && devStartWave === 1));
         this.coachMovedDist = 0;
         this.coachLastPos = { x: this.hero.x, y: this.hero.y };
         this.coachSkillUsed = false;
+        this.coachForgeVisited = false;
+        this.coachWallRepaired = false;
+        this.coachWallHp = [];
+        this.coachBuildGift = false;
         this.selfRepairAccum = 0;
         this.bossController = new BossController(this);
         this.waves = new WaveManager(this, devStartWave, this.heat);
@@ -289,6 +302,10 @@ export class Game extends Scene {
             this.heat
         );
         this.syncHud();
+
+        this.coachWallHp = this.walls.map((w) => w.hp);
+        this.coachArrowGfx = this.add.graphics().setDepth(40);
+        if (this.coach.isActive) this.openTutorialIntro();
 
         // Live refresh world text & DOM UI when language toggles mid-run
         this.unsubscribeLocale = I18nManager.getInstance().subscribe(() => {
@@ -916,7 +933,12 @@ export class Game extends Scene {
 
     private isPausedOrOver(): boolean {
         return (
-            this.isManualPaused || this.isBuildModalOpen || this.isLevelUpPaused || this.isGameOver || this.isVictoryPaused
+            this.isManualPaused ||
+            this.isBuildModalOpen ||
+            this.isLevelUpPaused ||
+            this.isGameOver ||
+            this.isVictoryPaused ||
+            this.isTutorialIntro
         );
     }
 
@@ -1021,7 +1043,8 @@ export class Game extends Scene {
     }
 
     private toggleBuildModal(): void {
-        if (this.isGameOver || this.isLevelUpPaused || this.isManualPaused || this.isVictoryPaused) return;
+        if (this.isGameOver || this.isLevelUpPaused || this.isManualPaused || this.isVictoryPaused || this.isTutorialIntro)
+            return;
         this.isBuildModalOpen = !this.isBuildModalOpen;
         if (this.isBuildModalOpen) {
             this.updateLoneHeroState();
@@ -1035,7 +1058,7 @@ export class Game extends Scene {
     }
 
     private toggleManualPause(): void {
-        if (this.isGameOver || this.isLevelUpPaused || this.isVictoryPaused) return;
+        if (this.isGameOver || this.isLevelUpPaused || this.isVictoryPaused || this.isTutorialIntro) return;
         if (this.isBuildModalOpen) {
             this.isBuildModalOpen = false;
         }
@@ -1200,6 +1223,7 @@ export class Game extends Scene {
                 banishCost: this.runState.getBanishCost(),
                 canBanish,
                 inputLockMs: Math.max(0, this.levelUpInputUnlockAt - performance.now()),
+                tutorialHint: this.coach.isActive ? t('coach.cards') : undefined,
             },
             {
                 onPick: (card) => this.applyLevelUpChoice(card),
@@ -1514,22 +1538,134 @@ export class Game extends Scene {
         }
     }
 
-    /** Feeds the first-run coach and shows its current tip */
+    /** Tutorial opening card: explains the goal; the run waits behind it */
+    private openTutorialIntro(): void {
+        this.isTutorialIntro = true;
+        this.tweens.pauseAll();
+        this.hero.onPointerUp();
+        this.overlay.showTutorialIntro(
+            () => {
+                this.isTutorialIntro = false;
+                this.overlay.hideModal();
+                this.tweens.resumeAll();
+            },
+            () => {
+                this.isTutorialIntro = false;
+                this.overlay.hideModal();
+                this.tweens.resumeAll();
+                this.endTutorial();
+            }
+        );
+    }
+
+    /** Stops the tutorial for good (skipped or finished) and saves that */
+    private endTutorial(): void {
+        this.coach.dismiss();
+        MetaSaveManager.getInstance().setTutorialDone(true);
+        this.waves.holdCountdown = false;
+        this.coachArrowGfx?.clear();
+        this.overlay.updateCoachTip(null, () => {});
+    }
+
+    /** Feeds the tutorial, shows its current tip and points at the thing it talks about */
     private updateCoach(): void {
         if (!this.coach.isActive) return;
         this.coachMovedDist += Math.hypot(this.hero.x - this.coachLastPos.x, this.hero.y - this.coachLastPos.y);
         this.coachLastPos = { x: this.hero.x, y: this.hero.y };
+        if (Math.hypot(this.hero.x - this.forge.x, this.hero.y - this.forge.y) <= this.forge.radius + 46) {
+            this.coachForgeVisited = true;
+        }
+        let wallDamaged = false;
+        this.walls.forEach((w, i) => {
+            if (w.hp < w.maxHp - 0.5) wallDamaged = true;
+            // HP going up between frames = the player repaired or rebuilt it
+            if (w.hp > (this.coachWallHp[i] ?? w.hp) + 0.5) this.coachWallRepaired = true;
+            this.coachWallHp[i] = w.hp;
+        });
+        const rs = this.runState;
         const step = this.coach.update({
             movedDist: this.coachMovedDist,
+            collected: rs.totalGoldEarned > 0 || rs.xp > 0 || rs.level > 1,
             turretBuilt: this.turrets.some((tSlot) => tSlot.turretType !== null),
             skillUsed: this.coachSkillUsed,
+            forgeVisited: this.coachForgeVisited,
+            wallDamaged,
+            wallRepaired: this.coachWallRepaired,
             waveActive: this.waves.isWaveActive,
             wave: this.waves.currentWave,
         });
-        this.overlay.updateCoachTip(step, () => {
-            this.coach.dismiss();
-            this.overlay.updateCoachTip(null, () => {});
+        if (this.coach.consumeCompleted()) {
+            this.endTutorial();
+            this.overlay.showTutorialDoneToast();
+            this.soundSynth.play('levelup');
+            return;
+        }
+        // The build lesson holds the countdown, so make sure the first tower is affordable
+        if (step === 'build' && !this.coachBuildGift) {
+            this.coachBuildGift = true;
+            const cheapest = Math.min(...Object.values(TURRET_CONFIGS).map((c) => c.buildCost));
+            if (rs.gold < cheapest) {
+                rs.addGold(cheapest - rs.gold, false);
+                this.soundSynth.play('coin');
+                this.syncHud();
+            }
+        }
+        this.waves.holdCountdown = holdsWaveCountdown(step);
+        this.overlay.updateCoachTip(step, () => this.endTutorial(), {
+            done: this.coach.doneCount,
+            total: COACH_STEPS.length,
         });
+        this.drawCoachArrow(step);
+    }
+
+    /** Where the current tip wants the player to go (null = nowhere in particular) */
+    private coachTarget(step: CoachStep | null): { x: number; y: number } | null {
+        if (step === 'forge') return { x: this.forge.x, y: this.forge.y - 30 };
+        if (step === 'build') {
+            let best: TurretSlot | null = null;
+            let bestScore = Infinity;
+            for (const slot of this.turrets) {
+                if (slot.turretType !== null) continue;
+                // Unlocked pads first: a locked one costs extra before it can hold a tower
+                const score = Math.hypot(slot.x - this.hero.x, slot.y - this.hero.y) + (slot.unlocked ? 0 : 10000);
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = slot;
+                }
+            }
+            return best ? { x: best.x, y: best.y - 18 } : null;
+        }
+        if (step === 'repair') {
+            let worst: WallSegment | null = null;
+            for (const w of this.walls) {
+                if (w.hp >= w.maxHp - 0.5) continue;
+                if (!worst || w.hp / w.maxHp < worst.hp / worst.maxHp) worst = w;
+            }
+            if (!worst) return null;
+            // Keep the arrow below the HUD and the tip card
+            const top = Math.max(worst.top + 30, 200);
+            return { x: worst.x, y: Phaser.Math.Clamp(this.hero.y, top, Math.max(top, worst.bottom - 20)) };
+        }
+        return null;
+    }
+
+    /** Bobbing paper arrow above the tutorial's target (hidden once the hero is standing there) */
+    private drawCoachArrow(step: CoachStep | null): void {
+        const g = this.coachArrowGfx;
+        if (!g) return;
+        g.clear();
+        const target = this.coachTarget(step);
+        if (!target || Math.hypot(target.x - this.hero.x, target.y - this.hero.y) < 46) return;
+        const bob = Math.sin(this.time.now / 220) * 5;
+        const tipY = target.y - 30 + bob;
+        const tri = (dx: number, dy: number) => {
+            g.fillTriangle(target.x - 13 + dx, tipY - 20 + dy, target.x + 13 + dx, tipY - 20 + dy, target.x + dx, tipY + dy);
+            g.fillRect(target.x - 5 + dx, tipY - 36 + dy, 10, 17);
+        };
+        g.fillStyle(PALETTE.shadowColor, 0.14);
+        tri(3, 5);
+        g.fillStyle(PALETTE.enemyCoral, 1);
+        tri(0, 0);
     }
 
     /** Self-Repair Rigs (Engineer): intact walls & towers mend 1% max HP per second during waves */

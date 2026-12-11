@@ -26,6 +26,15 @@ export function renderSettingsControlsHtml(): string {
                 </span>
                 <input type="checkbox" class="bb-switch" data-setting="shake" ${meta.isReduceShake() ? 'checked' : ''} />
             </label>
+            <div class="bb-setting-row bb-setting-toggle">
+                <span class="bb-setting-text">
+                    <span class="bb-setting-name">${t('settings.tutorial')}</span>
+                    <span class="bb-setting-hint">${t('settings.tutorialHint')}</span>
+                </span>
+                <button class="bb-btn bb-btn-ghost bb-setting-btn" type="button" data-setting="tutorial" ${meta.isTutorialDone() ? '' : 'disabled'}>
+                    ${meta.isTutorialDone() ? t('settings.tutorialReplay') : t('settings.tutorialQueued')}
+                </button>
+            </div>
             ${SoundSynth.getInstance().isMuted() ? `<p class="bb-setting-note">${t('settings.mutedNote')}</p>` : ''}
         </div>
     `;
@@ -62,6 +71,14 @@ export function bindSettingsControls(root: HTMLElement): void {
 
     root.querySelector<HTMLInputElement>('[data-setting="shake"]')?.addEventListener('change', (e) => {
         meta.setReduceShake((e.target as HTMLInputElement).checked);
+    });
+
+    const tutorialBtn = root.querySelector<HTMLButtonElement>('[data-setting="tutorial"]');
+    tutorialBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        meta.setTutorialDone(false);
+        tutorialBtn.disabled = true;
+        tutorialBtn.textContent = t('settings.tutorialQueued');
     });
 }
 

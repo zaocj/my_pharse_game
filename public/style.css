@@ -649,12 +649,13 @@ html, body {
 /* ---------- LEVEL UP 3-CHOICE CARDS ---------- */
 .bb-choice-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
-    margin-top: 10px;
+    margin-top: 18px;
 }
 
 .bb-choice-card {
+    min-width: 0;
     text-align: left;
     background: var(--paper-bg);
     border: 2px solid var(--paper-grid);
@@ -1744,31 +1745,33 @@ html, body {
 }
 
 /* ui-paper-assets */
-/* Level-up cards wear jack's folded-paper frames: 9-slice border-image (corners keep their folds, edges stretch). */
+/* Level-up cards wear unified Morandi folded-paper frames: 9-slice border-image with clean outset crests. */
 .bb-choice-card.bb-rarity-common,
 .bb-choice-card.bb-rarity-rare,
 .bb-choice-card.bb-rarity-epic,
 .bb-choice-card.bb-rarity-legendary {
     border-style: solid;
     border-color: transparent;
-    border-width: 46px 20px 18px;
+    border-width: 28px 24px 26px;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
-    padding: 4px 4px 6px;
+    padding: 0 2px 2px;
     gap: 8px;
-    border-image: url('assets/ui/card-frame-common.png') 125 56 50 56 fill / 46px 20px 18px stretch;
+    border-image: url('assets/ui/card-frame-common.png') 78 68 74 68 fill / 28px 24px 26px stretch;
     filter: drop-shadow(3px 5px 0 rgba(47, 53, 66, 0.14));
 }
 .bb-choice-card.bb-rarity-rare {
-    border-image-source: url('assets/ui/card-frame-rare.png');
+    border-width: 22px 24px 24px;
+    border-image: url('assets/ui/card-frame-rare.png') 76 68 68 68 fill / 22px 24px 24px / 6px 0 0 0 stretch;
 }
 .bb-choice-card.bb-rarity-epic {
-    border-image-source: url('assets/ui/card-frame-epic.png');
+    border-width: 26px 26px 28px;
+    border-image: url('assets/ui/card-frame-epic.png') 94 74 78 74 fill / 26px 26px 28px / 8px 0 0 0 stretch;
 }
 .bb-choice-card.bb-rarity-legendary {
-    border-image: url('assets/ui/card-frame-legendary.png') 163 56 50 56 fill / 60px 20px 18px stretch;
-    border-width: 60px 20px 18px;
+    border-width: 22px 26px 26px;
+    border-image: url('assets/ui/card-frame-legendary.png') 102 74 72 74 fill / 22px 26px 26px / 15px 0 0 0 stretch;
 }
 .bb-choice-card.bb-rarity-common:hover,
 .bb-choice-card.bb-rarity-rare:hover,
@@ -1836,9 +1839,10 @@ html, body {
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
     padding-bottom: 4px;
     overflow: hidden;
+    max-width: 100%;
 }
 .bb-sprite {
     flex: none;

@@ -64,7 +64,7 @@ function paperCardArt(badgeId: string, heroId: string): string | null {
         case 'mortar':
             return towerSpriteHtml(badgeId, 1, 86);
         case 'allTowers':
-            return towerSpriteHtml('archer', 0, 70) + towerSpriteHtml('frost', 0, 70) + towerSpriteHtml('mortar', 0, 70);
+            return towerSpriteHtml('archer', 0, 50) + towerSpriteHtml('frost', 0, 50) + towerSpriteHtml('mortar', 0, 50);
         case 'economy':
             return img('assets/ui/icon-coin.png', 40) + img('assets/ui/icon-coin.png', 54) + img('assets/ui/icon-coin.png', 40);
         case 'fortress':

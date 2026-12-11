@@ -68,6 +68,7 @@ const TAG_TO_BADGE: Partial<Record<TranslationKey, keyof typeof BADGES>> = {
     'card.tag.frostTower': 'frost',
     'card.tag.mortarTower': 'mortar',
     'card.tag.economy': 'economy',
+    'card.tag.goldRepair': 'economy',
     'card.tag.fortress': 'fortress',
     'card.tag.citadel': 'fortress',
 };

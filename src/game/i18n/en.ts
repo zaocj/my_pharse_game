@@ -128,7 +128,7 @@ export const en = {
     'interact.heavyCrossbow': 'Heavy Crossbow',
     'interact.heavyCrossbowEquipped': 'Heavy Crossbow (Equipped)',
     'interact.towerDmg': 'All Towers +15% DMG (T{tier})',
-    'interact.fortify': 'Fortify +4% DMG · +5% HP (#{tier})',
+    'interact.fortify': 'Fortify +7% DMG · +6% HP (#{tier})',
     'branch.archer.a.name': 'Piercer',
     'branch.archer.a.desc': '+25% DMG, arrows pierce 2',
     'branch.archer.b.name': 'Volley',

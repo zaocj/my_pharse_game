@@ -174,6 +174,8 @@ export const BALANCE = {
     slotUnlockBaseCost: 55,
 
     baseStartingGold: 0,
+    /** Guaranteed clear bounty after Wave 1 so 0g starts can build a first tower before Wave 2 */
+    wave1ClearBonus: 35,
     /** XP needed for Lv.1 -> Lv.2. Each further level needs `xpPerLevel` more (linear, not exponential,
      *  so early levels don't come every few seconds and late waves still grant roughly one level each). */
     baseXpToLevel: 70,
@@ -220,11 +222,11 @@ export const BALANCE = {
     lateRewardStartWave: 8,
     lateRewardTaper: 0.035,
     lateRewardFloor: 0.7,
-    /** Forge "Fortify" (repeatable gold sink): towers +6% damage, structures +5% max HP per tier */
-    fortifyBaseCost: 180,
+    /** Forge "Fortify" (repeatable gold sink): towers +7% damage, structures +6% max HP per tier */
+    fortifyBaseCost: 140,
     fortifyCostGrowth: 1.25,
-    fortifyDamageMult: 1.04,
-    fortifyHpMult: 1.05,
+    fortifyDamageMult: 1.07,
+    fortifyHpMult: 1.06,
 
     /** Clearing this wave wins the run (the player may continue in endless mode) */
     victoryWave: 15,
@@ -236,9 +238,9 @@ export const BALANCE = {
     midHpGrowth: 1.1,
     /** Elites ramp faster from the same start wave (jack 2026-12-09): wave 15 = 1.2^7 ≈ x3.58 on top of the elite x2.3 */
     midHpGrowthElite: 1.2,
-    /** Late HP ramp (jack 2026-12-09): from this wave on, every enemy & Boss HP is additionally x`lateHpGrowth` per wave (on top of midHpGrowth, frozen after victoryWave) */
+    /** Late HP ramp: from this wave on, every enemy & Boss HP is additionally x`lateHpGrowth` per wave (on top of midHpGrowth, frozen after victoryWave; wave 15 = 1.26^5 ≈ x3.18) */
     lateHpGrowthStartWave: 10,
-    lateHpGrowth: 1.4,
+    lateHpGrowth: 1.26,
     /** Lone Bastion card at full ratio (no towers, no walls): hero damage +100%, fire rate +60% */
     loneHeroDmgBonus: 1.0,
     loneHeroRateBonus: 0.6,

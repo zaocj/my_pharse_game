@@ -364,8 +364,10 @@ export function main(args: string[]): void {
 
     for (let w = 1; w <= maxWave; w++) {
         const s = averageWave(w, SAMPLES, heat);
+        const wave1Bonus = w === 1 ? BALANCE.wave1ClearBonus : 0;
         const chapterGold = isBossWave(w) ? BALANCE.chapterGoldBase + BALANCE.chapterGoldPerChapter * (w / BALANCE.chapterWaves) : 0;
-        cumulativeGold += s.gold + chapterGold;
+        const extraGold = wave1Bonus + chapterGold;
+        cumulativeGold += s.gold + extraGold;
         xp += s.xp;
         while (xp >= need) {
             xp -= need;
@@ -379,7 +381,7 @@ export function main(args: string[]): void {
         const autoRatio = effectiveDps(auto.build, s.singleSideShare) / needDps;
         const autoMark = (r: number) => (r >= 1.2 ? ' ' : r >= 0.8 ? '~' : '!');
         const autoCols = `${pad(cardMult.toFixed(2), 7)} ${`${autoRatio.toFixed(2)}${autoMark(autoRatio)}`.padStart(9)} ${`${(autoRatio * cardMult).toFixed(2)}${autoMark(autoRatio * cardMult)}`.padStart(9)}`;
-        auto.addIncome(s.gold + chapterGold, repairShare);
+        auto.addIncome(s.gold + extraGold, repairShare);
         const cols = BUILDS.map((b, i) => {
             const ratio = effectiveDps(b, s.singleSideShare) / needDps;
             const mark = ratio >= 1.2 ? ' ' : ratio >= 0.8 ? '~' : '!';
@@ -390,7 +392,7 @@ export function main(args: string[]): void {
             `${pad(w, 4)}${isBossWave(w) ? 'B' : ' '} ${pad(s.enemies.toFixed(0), 4)} ${pad(s.totalHp.toFixed(0), 9)} ${pad(
                 s.spawnSeconds.toFixed(1),
                 8
-            )} ${pad(needDps.toFixed(0), 6)} ${pad((s.gold + chapterGold).toFixed(0), 5)} ${pad(cumulativeGold.toFixed(0), 8)} ${pad(level, 4)}   ${cols.join(' ')} ${autoCols}`
+            )} ${pad(needDps.toFixed(0), 6)} ${pad((s.gold + extraGold).toFixed(0), 5)} ${pad(cumulativeGold.toFixed(0), 8)} ${pad(level, 4)}   ${cols.join(' ')} ${autoCols}`
         );
     }
     console.log('\nB = Boss wave. ~ tight, ! falls behind. Reference builds assume no repairs; "auto" keeps the repair share aside.');

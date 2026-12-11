@@ -130,7 +130,7 @@ export const zh: Record<TranslationKey, string> = {
     'interact.heavyCrossbow': '重型穿甲连弩',
     'interact.heavyCrossbowEquipped': '重型穿甲连弩（已装备）',
     'interact.towerDmg': '全炮塔伤害 +15% (T{tier})',
-    'interact.fortify': '城防强化 塔伤+4% 生命+5% ({tier})',
+    'interact.fortify': '城防强化 塔伤+7% 生命+6% ({tier})',
     'branch.archer.a.name': '穿甲弩塔',
     'branch.archer.a.desc': '伤害+25%，箭矢穿透 2 个敌人',
     'branch.archer.b.name': '连射箭塔',

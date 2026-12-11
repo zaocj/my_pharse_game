@@ -925,6 +925,12 @@ export class Game extends Scene {
         // Every coin & gem left on the map flies to the hero
         this.combat.vacuumAllPickups();
 
+        // Guaranteed wave-1 bounty so 0g starts can build their first tower before wave 2
+        if (wave === 1 && BALANCE.wave1ClearBonus > 0) {
+            this.runState.addGold(BALANCE.wave1ClearBonus, false);
+            this.soundSynth.play('coin');
+        }
+
         // Every Boss wave closes a chapter
         if (wave > 0 && wave % BALANCE.chapterWaves === 0) {
             const chapter = wave / BALANCE.chapterWaves;

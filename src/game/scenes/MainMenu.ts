@@ -182,7 +182,10 @@ export class MainMenu extends Scene {
         const cx = MAP.citadelPos.x + STAGE_SHIFT_X;
         const cy = MAP.citadelPos.y;
         if (this.textures.exists('citadel')) {
-            this.add.image(cx, cy, 'citadel').setOrigin(0.47, 0.5).setScale(0.5).setDepth(14);
+            const cShadow = this.add.graphics().setDepth(13);
+            cShadow.fillStyle(PALETTE.shadowColor, 0.16);
+            cShadow.fillEllipse(cx + 4, cy + 36, 140, 48);
+            this.add.image(cx, cy - 4, 'citadel').setOrigin(0.5, 0.52).setScale(0.43).setDepth(14);
         } else {
             const cg = this.add.graphics({ x: cx, y: cy }).setDepth(14);
             drawCitadel(cg, 0.9);
@@ -192,7 +195,10 @@ export class MainMenu extends Scene {
         const fx = MAP.forgePos.x + STAGE_SHIFT_X;
         const fy = MAP.forgePos.y + 18;
         if (this.textures.exists('armory')) {
-            this.add.image(fx, fy, 'armory').setOrigin(0.5, 0.55).setScale(0.54).setDepth(14);
+            const aShadow = this.add.graphics().setDepth(13);
+            aShadow.fillStyle(PALETTE.shadowColor, 0.16);
+            aShadow.fillEllipse(fx + 3, fy + 28, 92, 32);
+            this.add.image(fx, fy - 4, 'armory').setOrigin(0.5, 0.58).setScale(0.47).setDepth(14);
         } else {
             const fg = this.add.graphics({ x: fx, y: fy }).setDepth(14);
             drawForge(fg);

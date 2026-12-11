@@ -78,8 +78,10 @@ export class CitadelCore {
 
     private drawBase(): void {
         if (this.scene.textures.exists('citadel')) {
-            // 2x art (305x281) shown at ~120px wide, origin on the castle's ground centre
-            this.bodyImg = this.scene.add.image(0, 0, 'citadel').setOrigin(0.47, 0.5).setScale(0.46);
+            // Soft Morandi paper ground shadow + 2x origami keep (364x320 -> ~146x128px)
+            this.bodyGfx.fillStyle(PALETTE.shadowColor, 0.16);
+            this.bodyGfx.fillEllipse(4, 34, 132, 46);
+            this.bodyImg = this.scene.add.image(0, -4, 'citadel').setOrigin(0.5, 0.52).setScale(0.4);
             return;
         }
         drawCitadel(this.bodyGfx, 0.9);
@@ -144,13 +146,19 @@ export class ForgePad {
 
     constructor(scene: Phaser.Scene) {
         this.container = scene.add.container(this.x, this.y).setDepth(15);
-        // jack's paper armory (2x art, ~113px wide); code-drawn forge is the fallback
-        const g = scene.textures.exists('armory')
-            ? scene.add.image(0, 0, 'armory').setOrigin(0.5, 0.55).setScale(0.56)
-            : drawForge(scene.add.graphics());
+        // Origami forge & armory workshop (209x240 -> ~98x112px); code-drawn forge is the fallback
+        const shadowGfx = scene.add.graphics();
+        let g: Phaser.GameObjects.GameObject;
+        if (scene.textures.exists('armory')) {
+            shadowGfx.fillStyle(PALETTE.shadowColor, 0.16);
+            shadowGfx.fillEllipse(3, 28, 92, 32);
+            g = scene.add.image(0, -4, 'armory').setOrigin(0.5, 0.58).setScale(0.47);
+        } else {
+            g = drawForge(scene.add.graphics());
+        }
 
         this.labelText = scene.add
-            .text(0, 38, t('world.forgeArmory'), {
+            .text(0, 44, t('world.forgeArmory'), {
                 fontFamily: 'system-ui, -apple-system, sans-serif',
                 fontSize: '10px',
                 fontStyle: 'bold',
@@ -160,7 +168,7 @@ export class ForgePad {
             .setOrigin(0.5);
 
         this.labelText.setVisible(SHOW_WORLD_LABELS);
-        this.container.add([g, this.labelText]);
+        this.container.add([shadowGfx, g, this.labelText]);
     }
 
     public refreshLocale(): void {

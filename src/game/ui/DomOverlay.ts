@@ -114,6 +114,7 @@ export interface MainMenuOptions {
 export interface HudHandlers {
     onNextWave: () => void;
     onToggleBuild: () => void;
+    onToggleSpeed: () => 1 | 2;
     onTogglePause: () => void;
     onToggleMute: () => boolean;
     onToggleLocale: () => void;
@@ -557,6 +558,7 @@ export class DomOverlay {
 
                 <div class="bb-hud-group bb-hud-right">
                     <button class="bb-btn bb-btn-ghost bb-btn-sm bb-btn-ico" id="hud-build">${HUD_ICONS.deck}<span class="bb-btn-label">${t('hud.buildBtn', { count: 0 })}</span></button>
+                    <button class="bb-btn bb-btn-ghost bb-btn-sm bb-speed-btn" id="hud-speed" title="${t('hud.speedTooltip')}">1×</button>
                     <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-lang">${t('lang.toggle')}</button>
                     <button class="bb-btn bb-btn-ghost bb-btn-sm bb-btn-ico" id="hud-mute">${HUD_ICONS.sound}<span class="bb-btn-label">${isMuted ? t('common.mutedShort') : t('common.soundShort')}</span></button>
                     <button class="bb-btn bb-btn-slate bb-btn-sm bb-btn-ico" id="hud-pause">${HUD_ICONS.pause}<span class="bb-btn-label">${t('common.pauseBtn')}</span></button>
@@ -588,6 +590,12 @@ export class DomOverlay {
         buildBtn?.addEventListener('click', (e) => {
             e.stopPropagation();
             handlers.onToggleBuild();
+        });
+
+        const speedBtn = this.root.querySelector('#hud-speed');
+        speedBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.updateSpeedButton(handlers.onToggleSpeed());
         });
 
         const pauseBtn = this.root.querySelector('#hud-pause');
@@ -643,13 +651,22 @@ export class DomOverlay {
         if (cd) cd.textContent = ready ? '' : String(Math.ceil(s.secondsLeft));
     }
 
+    public updateSpeedButton(speed: 1 | 2): void {
+        const speedBtn = document.getElementById('hud-speed');
+        if (!speedBtn) return;
+        speedBtn.textContent = `${speed}×`;
+        speedBtn.classList.toggle('is-fast', speed === 2);
+    }
+
     public refreshHudStaticLabels(isMuted: boolean): void {
         const coreLabel = document.getElementById('hud-core-label');
+        const speedBtn = document.getElementById('hud-speed');
         const langBtn = document.getElementById('hud-lang');
         const muteBtn = document.getElementById('hud-mute');
         const pauseBtn = document.getElementById('hud-pause');
 
         if (coreLabel) coreLabel.textContent = t('hud.core');
+        if (speedBtn) speedBtn.setAttribute('title', t('hud.speedTooltip'));
         if (langBtn) langBtn.textContent = t('lang.toggle');
         if (muteBtn) setBtnLabel(muteBtn, isMuted ? t('common.mutedShort') : t('common.soundShort'));
         if (pauseBtn) setBtnLabel(pauseBtn, t('common.pauseBtn'));

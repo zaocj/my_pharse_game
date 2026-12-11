@@ -62,6 +62,7 @@ export const zh: Record<TranslationKey, string> = {
     'hud.nextDir.both': '⇄ 两侧',
     'hud.nextWaveBtn': '立即开波 (R)',
     'hud.nextWaveBonusBtn': '提前开波 (+{bonus}g) [R]',
+    'hud.speedTooltip': '切换 1× / 2× 战斗倍速 (F)',
 
     // Map / World Labels
     'world.citadelCore': '主堡核心',

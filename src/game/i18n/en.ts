@@ -60,6 +60,7 @@ export const en = {
     'hud.nextDir.both': '⇄ Both',
     'hud.nextWaveBtn': 'NEXT WAVE (R)',
     'hud.nextWaveBonusBtn': 'NEXT WAVE (+{bonus}g) [R]',
+    'hud.speedTooltip': 'Toggle 1x / 2x Speed (F)',
 
     // Map / World Labels
     'world.citadelCore': 'CITADEL CORE',

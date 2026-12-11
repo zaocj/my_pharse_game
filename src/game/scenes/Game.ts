@@ -129,6 +129,8 @@ export class Game extends Scene {
     private heartbeatTimer = 0;
     /** Beacon Level (difficulty tier) of this run */
     private heat = 0;
+    /** Simulation speed toggle (1x or 2x), always reset to 1x on scene init/shutdown */
+    private gameSpeed: 1 | 2 = 1;
 
     constructor() {
         super('Game');
@@ -163,6 +165,9 @@ export class Game extends Scene {
         this.lowHpTween = null;
         this.heartbeatTimer = 0;
         this.heat = 0;
+        this.gameSpeed = 1;
+        this.anims.globalTimeScale = 1;
+        this.tweens.timeScale = 1;
         this.zoneLabels = {};
         this.unsubscribeLocale = null;
     }
@@ -274,6 +279,7 @@ export class Game extends Scene {
             {
                 onNextWave: () => this.handleEarlyNextWave(),
                 onToggleBuild: () => this.toggleBuildModal(),
+                onToggleSpeed: () => this.toggleGameSpeed(),
                 onTogglePause: () => this.toggleManualPause(),
                 onToggleMute: () => this.soundSynth.toggleMute(),
                 onToggleLocale: () => I18nManager.getInstance().toggleLocale(),
@@ -293,6 +299,8 @@ export class Game extends Scene {
 
         // Clean shutdown to prevent leaked listeners/tweens/objects on <1s restart
         this.events.once('shutdown', () => {
+            this.anims.globalTimeScale = 1;
+            this.tweens.timeScale = 1;
             this.music.setDucked(false);
             this.unsubscribeLocale?.();
             this.unsubscribeLocale = null;
@@ -325,13 +333,54 @@ export class Game extends Scene {
         }
 
         // Strict delta-based frame-rate independence (60Hz / 144Hz / 240Hz identical speed)
-        let dt = Math.min(delta, 50) / 1000;
-        // Boss-kill slow motion: the world runs at a fraction of speed for a moment (tweens keep real time)
+        const baseDt = Math.min(delta, 50) / 1000;
+        // Boss-kill slow motion overrides 2x speed so the slow-mo payoff always reads clearly
+        let stepDt = baseDt;
+        let subSteps = 1;
         if (this.slowMoMs > 0) {
             this.slowMoMs -= delta;
-            dt *= FEEL.bossSlowMoTimeScale;
+            stepDt = baseDt * FEEL.bossSlowMoTimeScale;
+        } else {
+            subSteps = this.gameSpeed;
         }
 
+        for (let s = 0; s < subSteps; s++) {
+            this.stepSimulation(stepDt);
+            if (this.isPausedOrOver()) return;
+        }
+
+        const ctx = this.interaction.update(
+            stepDt * subSteps,
+            this.hero,
+            this.runState,
+            this.citadel,
+            this.forge,
+            this.turrets,
+            this.walls,
+            this.barricades,
+            () => this.queueLevelUp('blessing')
+        );
+        this.overlay.updateContextPanel(ctx);
+        this.updateCoach();
+
+        this.drawAimIndicator();
+
+        // Show the victory screen once the wave-end vacuum has banked every pickup
+        if (this.pendingVictory && !this.combat.hasLivePickups()) {
+            this.pendingVictory = false;
+            this.triggerVictory();
+            return;
+        }
+
+        this.hudSyncAccum += baseDt;
+        if (this.hudSyncAccum >= 0.08) {
+            this.hudSyncAccum = 0;
+            this.syncHud();
+        }
+    }
+
+    /** Advances all world simulation by one fixed-cap step (called twice per frame at 2x speed to prevent tunneling). */
+    private stepSimulation(dt: number): void {
         this.runState.tickTimers(dt);
         this.updateLoneHeroState();
         this.hero.update(dt, this.runState, this.cursors, this.wasd, this.walls);
@@ -393,35 +442,6 @@ export class Game extends Scene {
         }
         this.updateSelfRepair(dt);
         this.updateImpactFeedback(dt);
-
-        const ctx = this.interaction.update(
-            dt,
-            this.hero,
-            this.runState,
-            this.citadel,
-            this.forge,
-            this.turrets,
-            this.walls,
-            this.barricades,
-            () => this.queueLevelUp('blessing')
-        );
-        this.overlay.updateContextPanel(ctx);
-        this.updateCoach();
-
-        this.drawAimIndicator();
-
-        // Show the victory screen once the wave-end vacuum has banked every pickup
-        if (this.pendingVictory && !this.combat.hasLivePickups()) {
-            this.pendingVictory = false;
-            this.triggerVictory();
-            return;
-        }
-
-        this.hudSyncAccum += dt;
-        if (this.hudSyncAccum >= 0.08) {
-            this.hudSyncAccum = 0;
-            this.syncHud();
-        }
     }
 
     private requestHitStop(ms: number): void {
@@ -805,6 +825,13 @@ export class Game extends Scene {
             }
         });
 
+        // Battle speed toggle (1x / 2x) bound to F
+        onKey('F', () => {
+            if (!this.isPausedOrOver()) {
+                this.overlay.updateSpeedButton(this.toggleGameSpeed());
+            }
+        });
+
         // Hero skill bound to Q (and the HUD skill button)
         onKey('Q', () => this.castSkill());
 
@@ -977,6 +1004,14 @@ export class Game extends Scene {
         }
         this.runState.wave = this.waves.currentWave;
         this.syncHud();
+    }
+
+    private toggleGameSpeed(): 1 | 2 {
+        if (this.isGameOver) return this.gameSpeed;
+        this.gameSpeed = this.gameSpeed === 1 ? 2 : 1;
+        this.anims.globalTimeScale = this.gameSpeed;
+        this.tweens.timeScale = this.gameSpeed;
+        return this.gameSpeed;
     }
 
     private toggleBuildModal(): void {

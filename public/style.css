@@ -206,6 +206,16 @@ html, body {
 .bb-btn-primary { background: var(--sage); color: #FDFCF9; }
 .bb-btn-gold { background: var(--gold); color: var(--slate-dark); }
 .bb-btn-slate { background: var(--slate-dark); color: #FDFCF9; }
+.bb-speed-btn {
+    min-width: 42px;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+}
+.bb-speed-btn.is-fast {
+    background: var(--gold);
+    border-color: var(--gold-dark);
+    color: var(--slate-dark);
+}
 .bb-btn-ghost {
     background: var(--paper-card);
     color: var(--slate-dark);

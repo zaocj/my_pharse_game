@@ -50,9 +50,16 @@ export class Preloader extends Scene {
         this.load.image('map-desk', 'assets/map/map-desk.jpg');
         this.load.image('citadel', 'assets/map/citadel.png');
         this.load.image('armory', 'assets/map/armory.png');
-        // painted towers (4 frames: Lv1, Lv2, Lv3 A, Lv3 B); missing types fall back to code art
+        // Split origami towers: base + rotating head (4 frames each of 128x128: Lv1, Lv2, Lv3A, Lv3B)
         for (const type of ['frost', 'archer', 'mortar'] as const) {
-            this.load.spritesheet(`tower-${type}`, `assets/sprites/tower-${type}.png`, { frameWidth: 128, frameHeight: 192 });
+            this.load.spritesheet(`tower-${type}-base`, `assets/sprites/tower-${type}-base.png`, {
+                frameWidth: 128,
+                frameHeight: 128,
+            });
+            this.load.spritesheet(`tower-${type}-head`, `assets/sprites/tower-${type}-head.png`, {
+                frameWidth: 128,
+                frameHeight: 128,
+            });
         }
         // Hero sprite sheets: 6 columns x 5 rows of 128px cells (idle / run / attack / hit / death), feet at (64, 118)
         for (const id of ['ranger', 'vanguard', 'engineer']) {

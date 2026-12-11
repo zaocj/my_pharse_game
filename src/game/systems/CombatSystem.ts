@@ -700,7 +700,6 @@ export class CombatSystem {
             if (!slot.turretType || !stats) continue;
 
             slot.fireCooldown = Math.max(0, slot.fireCooldown - dt);
-            if (slot.fireCooldown > 0) continue;
 
             // Mortars cannot target flying enemies; Archer & Frost can hit air
             const canHitAir = slot.turretType !== 'mortar';
@@ -709,6 +708,8 @@ export class CombatSystem {
 
             const angle = Phaser.Math.Angle.Between(slot.x, slot.y, target.x, target.y);
             slot.setAimAngle(angle);
+            if (slot.fireCooldown > 0) continue;
+
             slot.recoil();
             const effectiveRate = runState.getEffectiveTurretFireRateMult() * slot.getEffectiveFireRateMult();
             slot.fireCooldown = Math.max(0.12, stats.fireInterval / effectiveRate);

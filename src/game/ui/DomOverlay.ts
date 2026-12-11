@@ -38,10 +38,13 @@ function heroSpriteHtml(heroId: string, size = 84, frame = 0): string {
     return `<div class="bb-sprite" style="width:${size}px;height:${size}px;background-image:url('assets/sprites/hero-${heroId}.png');background-size:600% 500%;background-position:${x}% ${y}%"></div>`;
 }
 
-/** One frame of a painted tower sheet (4 cells of 128x192). */
-function towerSpriteHtml(type: string, frame: number, height = 84): string {
-    const w = Math.round((height * 128) / 192);
-    return `<div class="bb-sprite" style="width:${w}px;height:${height}px;background-image:url('assets/sprites/tower-${type}.png');background-size:400% 100%;background-position:${(frame / 3) * 100}% 0"></div>`;
+/** Composite frame of a split origami tower (base + head sheets, 4 cells of 128x128). */
+function towerSpriteHtml(type: string, frame: number, size = 80): string {
+    const pos = `${(frame / 3) * 100}% 0`;
+    return `<div class="bb-tower-composite" style="width:${size}px;height:${size}px">
+        <div class="bb-sprite bb-tower-layer" style="background-image:url('assets/sprites/tower-${type}-base.png');background-size:400% 100%;background-position:${pos}"></div>
+        <div class="bb-sprite bb-tower-layer bb-tower-head-layer" style="background-image:url('assets/sprites/tower-${type}-head.png');background-size:400% 100%;background-position:${pos}"></div>
+    </div>`;
 }
 
 /** Card header art drawn from jack's paper assets (heroes, towers, castle, coins). */

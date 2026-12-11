@@ -1800,6 +1800,19 @@ html, body {
     background-repeat: no-repeat;
     filter: drop-shadow(2px 3px 0 rgba(47, 53, 66, 0.14));
 }
+.bb-tower-composite {
+    position: relative;
+    flex: none;
+}
+.bb-tower-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+.bb-tower-head-layer {
+    transform: translateY(-11%) scale(0.86);
+}
 .bb-art-img {
     display: block;
     flex: none;

@@ -315,9 +315,17 @@ export class WallSegment {
 }
 
 /**
- * Painted tower art: spritesheet `tower-<type>` (2x, 128x192 cells, foot at (64,178)),
- * frames 0 = Lv.1, 1 = Lv.2, 2 = Lv.3 branch A, 3 = Lv.3 branch B. Types without a sheet stay code-drawn.
+ * Split origami tower art: `tower-<type>-base` + `tower-<type>-head` (2x, 128x128 cells),
+ * frames 0 = Lv.1, 1 = Lv.2, 2 = Lv.3 branch A, 3 = Lv.3 branch B.
+ * Archer & Mortar heads rotate 360° toward targets with directional recoil; Frost heads gently spin & pulse.
  */
+const SPLIT_BASE_SCALE = 0.58;
+const SPLIT_HEAD_SCALE = 0.48;
+const SPLIT_BASE_Y = 5;
+const SPLIT_HEAD_Y = -7;
+const SPLIT_RECOIL_PX = 5.5;
+
+/** Legacy single-sprite tower art fallback (128x192 cells). */
 const TOWER_ART_SCALE = 0.52;
 const TOWER_ART_FOOT_Y = 16;
 
@@ -355,7 +363,13 @@ export class TurretSlot {
     /** Lv.3 path token (sage diamond = path A, coral chevrons = path B), opposite corner from the overclock badge */
     private branchGfx: Phaser.GameObjects.Graphics;
     private headScale = 1;
-    /** Painted tower sprite (null until a type with a sheet is built) */
+    /** Split origami tower sprites (base pedestal + rotating weapon/crystal head) */
+    private baseImg: Phaser.GameObjects.Sprite | null = null;
+    private headImg: Phaser.GameObjects.Sprite | null = null;
+    private headRecoilTween: Phaser.Tweens.Tween | null = null;
+    private baseRecoilTween: Phaser.Tweens.Tween | null = null;
+    private frostSpinTween: Phaser.Tweens.Tween | null = null;
+    /** Legacy single-sprite painted tower fallback */
     private towerImg: Phaser.GameObjects.Sprite | null = null;
 
     constructor(
@@ -550,9 +564,57 @@ export class TurretSlot {
     public setAimAngle(angle: number): void {
         this.aimAngle = angle;
         this.headGfx.setRotation(angle);
+        if (this.headImg?.visible && this.turretType !== 'frost') {
+            this.headImg.setRotation(angle);
+        }
     }
 
     public recoil(): void {
+        if (this.headImg?.visible) {
+            this.headRecoilTween?.stop();
+            this.headRecoilTween = null;
+
+            if (this.turretType === 'frost') {
+                this.headImg.setScale(SPLIT_HEAD_SCALE);
+                this.headRecoilTween = this.scene.tweens.add({
+                    targets: this.headImg,
+                    scaleX: SPLIT_HEAD_SCALE * 1.18,
+                    scaleY: SPLIT_HEAD_SCALE * 1.18,
+                    duration: 110,
+                    yoyo: true,
+                    ease: 'Quad.easeOut',
+                });
+                return;
+            }
+
+            const kick = this.turretType === 'mortar' ? SPLIT_RECOIL_PX * 1.25 : SPLIT_RECOIL_PX;
+            this.headImg.setPosition(0, SPLIT_HEAD_Y).setScale(SPLIT_HEAD_SCALE);
+            this.headRecoilTween = this.scene.tweens.add({
+                targets: this.headImg,
+                x: -Math.cos(this.aimAngle) * kick,
+                y: SPLIT_HEAD_Y - Math.sin(this.aimAngle) * kick,
+                scaleX: SPLIT_HEAD_SCALE * 0.9,
+                scaleY: SPLIT_HEAD_SCALE * 1.08,
+                duration: this.turretType === 'mortar' ? 85 : 65,
+                yoyo: true,
+                ease: 'Quad.easeOut',
+            });
+
+            if (this.turretType === 'mortar' && this.baseImg?.visible) {
+                this.baseRecoilTween?.stop();
+                this.baseImg.setScale(SPLIT_BASE_SCALE);
+                this.baseRecoilTween = this.scene.tweens.add({
+                    targets: this.baseImg,
+                    scaleX: SPLIT_BASE_SCALE * 1.05,
+                    scaleY: SPLIT_BASE_SCALE * 0.94,
+                    duration: 75,
+                    yoyo: true,
+                    ease: 'Quad.easeOut',
+                });
+            }
+            return;
+        }
+
         const img = this.towerImg;
         if (img?.visible) {
             // whole painted tower squashes on its foot when it fires
@@ -623,6 +685,14 @@ export class TurretSlot {
 
         g.setScale(TOWER_SCALE);
         this.branchGfx.clear();
+        this.frostSpinTween?.stop();
+        this.frostSpinTween = null;
+        this.headRecoilTween?.stop();
+        this.headRecoilTween = null;
+        this.baseRecoilTween?.stop();
+        this.baseRecoilTween = null;
+        this.baseImg?.setVisible(false);
+        this.headImg?.setVisible(false);
         this.towerImg?.setVisible(false);
         this.levelBadge.setPosition(20, -30);
         this.hpBg.setY(40);
@@ -635,15 +705,50 @@ export class TurretSlot {
             return;
         }
 
-        const sheet = `tower-${this.turretType}`;
-        if (this.scene.textures.exists(sheet)) {
+        const baseKey = `tower-${this.turretType}-base`;
+        const headKey = `tower-${this.turretType}-head`;
+        const legacySheet = `tower-${this.turretType}`;
+        const frame = towerArtFrame(this.level, this.branch);
+
+        if (this.scene.textures.exists(baseKey) && this.scene.textures.exists(headKey)) {
+            if (!this.baseImg) {
+                this.baseImg = this.scene.add.sprite(0, SPLIT_BASE_Y, baseKey, 0).setOrigin(0.5, 0.56);
+                this.container.addAt(this.baseImg, 2);
+            }
+            if (!this.headImg) {
+                this.headImg = this.scene.add.sprite(0, SPLIT_HEAD_Y, headKey, 0).setOrigin(0.5, 0.5);
+                this.container.addAt(this.headImg, 3);
+            }
+            this.baseImg.setTexture(baseKey, frame).setPosition(0, SPLIT_BASE_Y).setScale(SPLIT_BASE_SCALE).setVisible(true);
+            this.headImg
+                .setTexture(headKey, frame)
+                .setPosition(0, SPLIT_HEAD_Y)
+                .setScale(SPLIT_HEAD_SCALE)
+                .setVisible(true);
+
+            if (this.turretType === 'frost') {
+                this.frostSpinTween = this.scene.tweens.add({
+                    targets: this.headImg,
+                    rotation: this.headImg.rotation + Phaser.Math.TAU,
+                    duration: 9500,
+                    repeat: -1,
+                    ease: 'Linear',
+                });
+            } else {
+                this.headImg.setRotation(this.aimAngle);
+            }
+
+            this.levelBadge.setPosition(this.side === 'left' ? -24 : 24, 10);
+            this.hpBg.setY(34);
+            this.hpFill.setY(34);
+        } else if (this.scene.textures.exists(legacySheet)) {
             if (!this.towerImg) {
-                this.towerImg = this.scene.add.sprite(0, TOWER_ART_FOOT_Y, sheet, 0).setOrigin(0.5, 178 / 192);
+                this.towerImg = this.scene.add.sprite(0, TOWER_ART_FOOT_Y, legacySheet, 0).setOrigin(0.5, 178 / 192);
                 this.container.addAt(this.towerImg, 2);
             }
             this.scene.tweens.killTweensOf(this.towerImg);
             this.towerImg
-                .setTexture(sheet, towerArtFrame(this.level, this.branch))
+                .setTexture(legacySheet, frame)
                 .setScale(TOWER_ART_SCALE)
                 .setFlipX(this.side === 'left')
                 .setVisible(true);

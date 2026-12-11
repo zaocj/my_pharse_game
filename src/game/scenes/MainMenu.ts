@@ -111,20 +111,44 @@ export class MainMenu extends Scene {
             g.fillRoundedRect(leftX + 8, MAP.gateTopY + 20, w - 16, 80, 5);
         }
 
-        // Showcase painted towers perched on the four gate slots
-        const showcaseTowers: Array<{ x: number; y: number; key: string; frame: number }> = [
-            { x: ALL_FRONTS[0].turretSlots[1].x + STAGE_SHIFT_X, y: ALL_FRONTS[0].turretSlots[1].y, key: 'tower-archer', frame: 1 },
-            { x: ALL_FRONTS[0].turretSlots[2].x + STAGE_SHIFT_X, y: ALL_FRONTS[0].turretSlots[2].y, key: 'tower-frost', frame: 0 },
-            { x: ALL_FRONTS[1].turretSlots[1].x + STAGE_SHIFT_X, y: ALL_FRONTS[1].turretSlots[1].y, key: 'tower-mortar', frame: 1 },
-            { x: ALL_FRONTS[1].turretSlots[2].x + STAGE_SHIFT_X, y: ALL_FRONTS[1].turretSlots[2].y, key: 'tower-archer', frame: 2 },
+        // Showcase split origami towers perched on the four gate slots
+        const showcaseTowers: Array<{ x: number; y: number; type: 'archer' | 'frost' | 'mortar'; frame: number; angle: number }> = [
+            { x: ALL_FRONTS[0].turretSlots[1].x + STAGE_SHIFT_X, y: ALL_FRONTS[0].turretSlots[1].y, type: 'archer', frame: 1, angle: Math.PI },
+            { x: ALL_FRONTS[0].turretSlots[2].x + STAGE_SHIFT_X, y: ALL_FRONTS[0].turretSlots[2].y, type: 'frost', frame: 0, angle: 0 },
+            { x: ALL_FRONTS[1].turretSlots[1].x + STAGE_SHIFT_X, y: ALL_FRONTS[1].turretSlots[1].y, type: 'mortar', frame: 1, angle: 0 },
+            { x: ALL_FRONTS[1].turretSlots[2].x + STAGE_SHIFT_X, y: ALL_FRONTS[1].turretSlots[2].y, type: 'archer', frame: 2, angle: 0 },
         ];
         for (const tDef of showcaseTowers) {
-            if (!this.textures.exists(tDef.key)) continue;
-            this.add
-                .sprite(tDef.x, tDef.y + 16, tDef.key, tDef.frame)
-                .setOrigin(0.5, 178 / 192)
-                .setScale(STAGE_TOWER_SCALE)
-                .setDepth(12);
+            const baseKey = `tower-${tDef.type}-base`;
+            const headKey = `tower-${tDef.type}-head`;
+            if (this.textures.exists(baseKey) && this.textures.exists(headKey)) {
+                this.add
+                    .sprite(tDef.x, tDef.y + 5, baseKey, tDef.frame)
+                    .setOrigin(0.5, 0.56)
+                    .setScale(0.58)
+                    .setDepth(12);
+                const head = this.add
+                    .sprite(tDef.x, tDef.y - 7, headKey, tDef.frame)
+                    .setOrigin(0.5, 0.5)
+                    .setScale(0.48)
+                    .setRotation(tDef.angle)
+                    .setDepth(13);
+                if (tDef.type === 'frost') {
+                    this.tweens.add({
+                        targets: head,
+                        rotation: Phaser.Math.TAU,
+                        duration: 9500,
+                        repeat: -1,
+                        ease: 'Linear',
+                    });
+                }
+            } else if (this.textures.exists(`tower-${tDef.type}`)) {
+                this.add
+                    .sprite(tDef.x, tDef.y + 16, `tower-${tDef.type}`, tDef.frame)
+                    .setOrigin(0.5, 178 / 192)
+                    .setScale(STAGE_TOWER_SCALE)
+                    .setDepth(12);
+            }
         }
 
         // Central Citadel (shifted right)

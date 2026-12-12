@@ -298,11 +298,8 @@ export class Game extends Scene {
                 onToggleBuild: () => this.toggleBuildModal(),
                 onToggleSpeed: () => this.toggleGameSpeed(),
                 onTogglePause: () => this.toggleManualPause(),
-                onToggleMute: () => this.soundSynth.toggleMute(),
-                onToggleLocale: () => I18nManager.getInstance().toggleLocale(),
                 onSkill: () => this.castSkill(),
             },
-            this.soundSynth.isMuted(),
             this.heat
         );
         this.syncHud();
@@ -314,7 +311,7 @@ export class Game extends Scene {
         // Live refresh world text & DOM UI when language toggles mid-run
         this.unsubscribeLocale = I18nManager.getInstance().subscribe(() => {
             this.refreshWorldLocale();
-            this.overlay.refreshHudStaticLabels(this.soundSynth.isMuted());
+            this.overlay.refreshHudStaticLabels();
             this.syncHud();
         });
 
@@ -1082,7 +1079,8 @@ export class Game extends Scene {
                 () => this.returnToMainMenuFromPause(),
                 () => this.restartFromPause(),
                 () => I18nManager.getInstance().toggleLocale(),
-                () => this.getQuitPreview()
+                () => this.getQuitPreview(),
+                { isMuted: () => this.soundSynth.isMuted(), onToggleMute: () => this.soundSynth.toggleMute() }
             );
         } else {
             this.tweens.resumeAll();

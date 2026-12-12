@@ -6,9 +6,6 @@ export const en = {
     // Common
     'common.soundOn': 'SOUND: ON',
     'common.soundOff': 'SOUND: OFF',
-    'common.soundShort': 'SOUND',
-    'common.mutedShort': 'MUTED',
-    'common.pauseBtn': 'PAUSE (P)',
     'common.lvShort': 'Lv.{lv}',
     'common.lvUpper': 'LV.{lv}',
     'common.maxed': 'MAXED',
@@ -59,12 +56,15 @@ export const en = {
     'hud.loneHeroBadge': 'LONE +{pct}%',
     'hud.goldenBastionBadge': 'VAULT +{pct}%',
     'hud.overdriveBadge': 'OVERDRIVE {sec}s',
-    'hud.buildBtn': 'DECK / STATS ({count}) [B]',
     'hud.nextDir.left': '← Left',
     'hud.nextDir.right': 'Right →',
     'hud.nextDir.both': '⇄ Both',
     'hud.nextWaveBtn': 'NEXT WAVE (R)',
     'hud.nextWaveBonusBtn': 'NEXT WAVE (+{bonus}g) [R]',
+    'hud.buildTooltip': 'Deck / Stats (B)',
+    'hud.pauseTooltip': 'Pause / Menu (P)',
+    'pause.soundOn': 'Sound: On',
+    'pause.soundOff': 'Sound: Off',
     'hud.speedTooltip': 'Toggle 1x / 2x Speed (F)',
 
     // Map / World Labels

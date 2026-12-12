@@ -124,7 +124,7 @@ html, body {
 }
 
 .bb-xp-track {
-    width: 84px;
+    width: 64px;
     height: 8px;
 }
 .bb-xp-fill {
@@ -161,6 +161,40 @@ html, body {
     font-size: 11px;
     font-weight: 600;
     color: var(--slate-mid);
+}
+
+/* Slim top bar: every item stays on one line (zh used to wrap one glyph per line) */
+.bb-hud-top .bb-pill,
+.bb-hud-top .bb-btn,
+.bb-wave-title,
+.bb-wave-sub {
+    white-space: nowrap;
+}
+.bb-hud-group { flex-wrap: nowrap; }
+.bb-hud-left, .bb-hud-right { flex: 1 1 0; min-width: max-content; }
+@media (max-width: 1040px) {
+    .bb-hud-top { gap: 8px; padding: 10px 12px; }
+    .bb-hud-group { gap: 6px; }
+    .bb-hud-top .bb-pill { padding: 5px 9px; }
+    .bb-xp-track { width: 40px; }
+    .bb-wave-card { min-width: 0; padding: 5px 10px; }
+}
+.bb-hud-right { justify-content: flex-end; }
+.bb-hud-center { flex: 0 0 auto; }
+.bb-hud-icon-btn {
+    min-width: 36px;
+    height: 32px;
+    padding: 0 10px;
+}
+.bb-hud-count {
+    font-size: 12px;
+    font-weight: 800;
+}
+.bb-build-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
 }
 
 .bb-wave-track {

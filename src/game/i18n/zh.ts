@@ -8,9 +8,6 @@ export const zh: Record<TranslationKey, string> = {
     // Common
     'common.soundOn': '音效：开',
     'common.soundOff': '音效：关',
-    'common.soundShort': '音效',
-    'common.mutedShort': '静音',
-    'common.pauseBtn': '暂停 (P)',
     'common.lvShort': 'Lv.{lv}',
     'common.lvUpper': 'LV.{lv}',
     'common.maxed': '已满级',
@@ -61,12 +58,15 @@ export const zh: Record<TranslationKey, string> = {
     'hud.loneHeroBadge': '孤胆 +{pct}%',
     'hud.goldenBastionBadge': '金垒 +{pct}%',
     'hud.overdriveBadge': '超载 {sec}s',
-    'hud.buildBtn': '卡组/属性 ({count}) [B]',
     'hud.nextDir.left': '← 左侧',
     'hud.nextDir.right': '右侧 →',
     'hud.nextDir.both': '⇄ 两侧',
     'hud.nextWaveBtn': '立即开波 (R)',
     'hud.nextWaveBonusBtn': '提前开波 (+{bonus}g) [R]',
+    'hud.buildTooltip': '卡组 / 属性 (B)',
+    'hud.pauseTooltip': '暂停 / 菜单 (P)',
+    'pause.soundOn': '音效：开',
+    'pause.soundOff': '音效：关',
     'hud.speedTooltip': '切换 1× / 2× 战斗倍速 (F)',
 
     // Map / World Labels

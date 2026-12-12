@@ -5,13 +5,6 @@ import { CARD_ART, HUD_ICONS } from './v2Art';
 import { HERO_DEFS, HERO_ORDER, HeroId, isHeroId, SKILL_DEFS } from '../config/heroes';
 import { downloadRunLogs, isRunLogExportEnabled } from '../state/RunLog';
 
-/** Replace a button's text while keeping its icon. */
-function setBtnLabel(btn: Element, text: string): void {
-    const label = btn.querySelector('.bb-btn-label');
-    if (label) label.textContent = text;
-    else btn.textContent = text;
-}
-
 /** Dev / ?log builds only: a button that downloads the stored run logs as JSON. */
 /** Paper-craft UI art (public/assets/ui, from jack's generated sheet). */
 const UI_IMG = {
@@ -116,8 +109,6 @@ export interface HudHandlers {
     onToggleBuild: () => void;
     onToggleSpeed: () => 1 | 2;
     onTogglePause: () => void;
-    onToggleMute: () => boolean;
-    onToggleLocale: () => void;
     onSkill: () => void;
 }
 
@@ -180,8 +171,9 @@ export class DomOverlay {
     private pendingAffixToasts: EliteAffix[][] = [];
     private activeToastEvolution: CardEvolutionDef | null = null;
     private toastTimerId: number | null = null;
-    private lastBuildStripKey = '';
     private mainMenuCleanup: (() => void) | null = null;
+    /** Beacon level of the current run; shown in the deck/stats modal instead of the top bar */
+    private hudHeat = 0;
 
     private constructor() {
         let el = document.getElementById('ui-overlay');
@@ -211,7 +203,6 @@ export class DomOverlay {
         this.activeToastAffixes = null;
         this.pendingAffixToasts = [];
         this.activeToastEvolution = null;
-        this.lastBuildStripKey = '';
         this.root.innerHTML = '';
         this.lastContextKey = '';
         this.currentContext = null;
@@ -658,9 +649,10 @@ export class DomOverlay {
         `;
     }
 
-    public mountGameHud(handlers: HudHandlers, isMuted: boolean, heat = 0): void {
+    public mountGameHud(handlers: HudHandlers, heat = 0): void {
         this.lastContextKey = '';
         this.activeModalRerender = null;
+        this.hudHeat = heat;
         this.root.innerHTML = `
             <div class="bb-hud-top">
                 <div class="bb-hud-group bb-hud-left">
@@ -675,17 +667,9 @@ export class DomOverlay {
                             <div class="bb-bar-fill bb-xp-fill" id="hud-xp-fill"></div>
                         </div>
                     </div>
-                    ${heat > 0 ? `<div class="bb-pill bb-pill-heat" id="hud-heat-pill" data-level="${heat}">${t('hud.heatPill', { level: heat })}</div>` : ''}
-                    <div class="bb-pill bb-pill-core">
+                    <div class="bb-pill bb-pill-core" id="hud-core-pill" title="${t('hud.core')}">
                         ${UI_IMG.heart}
-                        <span class="bb-core-label" id="hud-core-label">${t('hud.core')}</span>
                         <span id="hud-core-hp">500</span>
-                    </div>
-                    <div class="bb-pill bb-pill-lone" id="hud-lone-pill" style="display:none">
-                        <span id="hud-lone-text"></span>
-                    </div>
-                    <div class="bb-pill bb-pill-lone" id="hud-vault-pill" style="display:none">
-                        <span id="hud-vault-text"></span>
                     </div>
                     <div class="bb-pill bb-pill-overdrive" id="hud-overdrive-pill" style="display:none">
                         <span id="hud-overdrive-text"></span>
@@ -706,15 +690,12 @@ export class DomOverlay {
                 </div>
 
                 <div class="bb-hud-group bb-hud-right">
-                    <button class="bb-btn bb-btn-ghost bb-btn-sm bb-btn-ico" id="hud-build">${HUD_ICONS.deck}<span class="bb-btn-label">${t('hud.buildBtn', { count: 0 })}</span></button>
+                    <button class="bb-btn bb-btn-ghost bb-btn-sm bb-btn-ico bb-hud-icon-btn" id="hud-build" title="${t('hud.buildTooltip')}" aria-label="${t('hud.buildTooltip')}">${HUD_ICONS.deck}<span class="bb-hud-count" id="hud-build-count">0</span></button>
                     <button class="bb-btn bb-btn-ghost bb-btn-sm bb-speed-btn" id="hud-speed" title="${t('hud.speedTooltip')}">1×</button>
-                    <button class="bb-btn bb-btn-ghost bb-btn-sm" id="hud-lang">${t('lang.toggle')}</button>
-                    <button class="bb-btn bb-btn-ghost bb-btn-sm bb-btn-ico" id="hud-mute">${HUD_ICONS.sound}<span class="bb-btn-label">${isMuted ? t('common.mutedShort') : t('common.soundShort')}</span></button>
-                    <button class="bb-btn bb-btn-slate bb-btn-sm bb-btn-ico" id="hud-pause">${HUD_ICONS.pause}<span class="bb-btn-label">${t('common.pauseBtn')}</span></button>
+                    <button class="bb-btn bb-btn-slate bb-btn-sm bb-btn-ico bb-hud-icon-btn" id="hud-pause" title="${t('hud.pauseTooltip')}" aria-label="${t('hud.pauseTooltip')}">${HUD_ICONS.pause}</button>
                 </div>
             </div>
 
-            <div class="bb-build-strip" id="hud-build-strip"></div>
             <div class="bb-boss-slot" id="hud-boss-slot"></div>
             <div class="bb-toast-slot" id="hud-toast-slot"></div>
             <div class="bb-coach-slot" id="hud-coach-slot"></div>
@@ -751,19 +732,6 @@ export class DomOverlay {
         pauseBtn?.addEventListener('click', (e) => {
             e.stopPropagation();
             handlers.onTogglePause();
-        });
-
-        const muteBtn = this.root.querySelector('#hud-mute');
-        muteBtn?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const nowMuted = handlers.onToggleMute();
-            if (muteBtn) setBtnLabel(muteBtn, nowMuted ? t('common.mutedShort') : t('common.soundShort'));
-        });
-
-        const langBtn = this.root.querySelector('#hud-lang');
-        langBtn?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            handlers.onToggleLocale();
         });
 
         const skillBtn = this.root.querySelector('#hud-skill');
@@ -807,23 +775,19 @@ export class DomOverlay {
         speedBtn.classList.toggle('is-fast', speed === 2);
     }
 
-    public refreshHudStaticLabels(isMuted: boolean): void {
-        const coreLabel = document.getElementById('hud-core-label');
+    public refreshHudStaticLabels(): void {
+        const corePill = document.getElementById('hud-core-pill');
+        const buildBtn = document.getElementById('hud-build');
         const speedBtn = document.getElementById('hud-speed');
-        const langBtn = document.getElementById('hud-lang');
-        const muteBtn = document.getElementById('hud-mute');
         const pauseBtn = document.getElementById('hud-pause');
-
-        if (coreLabel) coreLabel.textContent = t('hud.core');
+        if (corePill) corePill.setAttribute('title', t('hud.core'));
         if (speedBtn) speedBtn.setAttribute('title', t('hud.speedTooltip'));
-        if (langBtn) langBtn.textContent = t('lang.toggle');
-        if (muteBtn) setBtnLabel(muteBtn, isMuted ? t('common.mutedShort') : t('common.soundShort'));
-        if (pauseBtn) setBtnLabel(pauseBtn, t('common.pauseBtn'));
-        const heatPill = document.getElementById('hud-heat-pill');
-        if (heatPill) heatPill.textContent = t('hud.heatPill', { level: heatPill.dataset.level ?? '' });
+        for (const [el, key] of [[buildBtn, 'hud.buildTooltip'], [pauseBtn, 'hud.pauseTooltip']] as const) {
+            el?.setAttribute('title', t(key));
+            el?.setAttribute('aria-label', t(key));
+        }
 
         this.lastContextKey = '';
-        this.lastBuildStripKey = '';
         if (this.activeToastEvolution) {
             this.renderEvolutionToast(this.activeToastEvolution);
         } else if (this.activeToastEnemy) {
@@ -1092,14 +1056,9 @@ export class DomOverlay {
         const lvEl = document.getElementById('hud-level');
         const xpFill = document.getElementById('hud-xp-fill');
         const coreEl = document.getElementById('hud-core-hp');
-        const lonePill = document.getElementById('hud-lone-pill');
-        const loneText = document.getElementById('hud-lone-text');
-        const vaultPill = document.getElementById('hud-vault-pill');
-        const vaultText = document.getElementById('hud-vault-text');
         const overdrivePill = document.getElementById('hud-overdrive-pill');
         const overdriveText = document.getElementById('hud-overdrive-text');
         const buildBtn = document.getElementById('hud-build');
-        const buildStrip = document.getElementById('hud-build-strip');
         const waveTitle = document.getElementById('hud-wave-title');
         const waveSub = document.getElementById('hud-wave-sub');
         const waveFill = document.getElementById('hud-wave-fill');
@@ -1110,31 +1069,11 @@ export class DomOverlay {
         if (xpFill) xpFill.style.width = `${Math.min(100, (runState.xp / runState.xpToNext) * 100)}%`;
         if (coreEl) coreEl.textContent = `${Math.ceil(citadelHp)}/${citadelMaxHp}`;
         if (buildBtn) {
-            const totalCards = runState.getTotalPickedCards();
+            // the deck button only shows a count; evolutions add a ✦ mark (this runs every frame, so diff first)
             const evoCount = runState.unlockedEvolutions.size;
-            const buildLabel =
-                evoCount > 0
-                    ? `${t('hud.buildBtn', { count: totalCards })} ✦${evoCount}`
-                    : t('hud.buildBtn', { count: totalCards });
-            // only touch the DOM when the label actually changes (this runs every frame)
-            const labelEl = buildBtn.querySelector('.bb-btn-label');
-            if (labelEl && labelEl.textContent !== buildLabel) labelEl.textContent = buildLabel;
-        }
-        if (lonePill && loneText) {
-            if (runState.hasLoneHero) {
-                lonePill.style.display = 'inline-flex';
-                loneText.textContent = t('hud.loneHeroBadge', { pct: runState.getLoneHeroDamageBonusPct() });
-            } else {
-                lonePill.style.display = 'none';
-            }
-        }
-        if (vaultPill && vaultText) {
-            if (runState.hasGoldenBastion) {
-                vaultPill.style.display = 'inline-flex';
-                vaultText.textContent = t('hud.goldenBastionBadge', { pct: runState.getGoldenBastionBonusPct() });
-            } else {
-                vaultPill.style.display = 'none';
-            }
+            const countText = `${runState.getTotalPickedCards()}${evoCount > 0 ? ` ✦${evoCount}` : ''}`;
+            const countEl = buildBtn.querySelector('.bb-hud-count');
+            if (countEl && countEl.textContent !== countText) countEl.textContent = countText;
         }
         if (overdrivePill && overdriveText) {
             if (runState.overdriveTimer > 0) {
@@ -1144,31 +1083,6 @@ export class DomOverlay {
                 overdrivePill.style.display = 'none';
             }
         }
-        if (buildStrip) {
-            const loc = I18nManager.getInstance().getLocale();
-            const stripKey = `${loc}|${Array.from(runState.unlockedEvolutions).join(',')}|${Array.from(runState.pickedCards.entries())
-                .map(([id, n]) => `${id}:${n}`)
-                .join(',')}`;
-            if (stripKey !== this.lastBuildStripKey) {
-                this.lastBuildStripKey = stripKey;
-                const chips: string[] = [];
-                for (const evo of CARD_EVOLUTIONS) {
-                    if (runState.hasEvolution(evo.id)) {
-                        chips.push(`<span class="bb-strip-chip bb-strip-evo">✦ ${t(evo.titleKey)}</span>`);
-                    }
-                }
-                for (const [cardId, stacks] of runState.pickedCards.entries()) {
-                    const card = LEVEL_UP_CARDS.find((c) => c.id === cardId);
-                    if (!card) continue;
-                    const stackSuffix = card.maxStacks > 1 ? ` ×${stacks}` : '';
-                    chips.push(
-                        `<span class="bb-strip-chip bb-strip-rarity-${card.rarity}">${t(card.titleKey)}${stackSuffix}</span>`
-                    );
-                }
-                buildStrip.innerHTML = chips.join('');
-            }
-        }
-
         const formatDir = (dir: WaveDirectionSummary): string => {
             if (dir === 'left') return t('hud.nextDir.left');
             if (dir === 'right') return t('hud.nextDir.right');
@@ -1461,6 +1375,16 @@ export class DomOverlay {
 
             const pickedEntries = Array.from(runState.pickedCards.entries());
             const banishedIds = Array.from(runState.banishedCardIds);
+            const statusChips: string[] = [];
+            if (this.hudHeat > 0) {
+                statusChips.push(`<span class="bb-pill bb-pill-heat">${t('hud.heatPill', { level: this.hudHeat })}</span>`);
+            }
+            if (runState.hasLoneHero) {
+                statusChips.push(`<span class="bb-pill bb-pill-lone">${t('hud.loneHeroBadge', { pct: runState.getLoneHeroDamageBonusPct() })}</span>`);
+            }
+            if (runState.hasGoldenBastion) {
+                statusChips.push(`<span class="bb-pill bb-pill-lone">${t('hud.goldenBastionBadge', { pct: runState.getGoldenBastionBonusPct() })}</span>`);
+            }
 
             slot.innerHTML = `
                 <div class="bb-modal-backdrop" data-action="backdrop">
@@ -1475,6 +1399,7 @@ export class DomOverlay {
                         </div>
 
                         <div class="bb-section-title">${t('build.statsHeader')}</div>
+                        ${statusChips.length > 0 ? `<div class="bb-build-status">${statusChips.join('')}</div>` : ''}
                         <div class="bb-build-stats-grid">
                             <div class="bb-stat-pill">
                                 <span class="bb-stat-label">${t('build.statHeroDmg')}</span>
@@ -1601,7 +1526,8 @@ export class DomOverlay {
         onMainMenu: () => void,
         onRestart: () => void,
         onToggleLocale: () => void,
-        getQuitPreview: () => QuitPreview
+        getQuitPreview: () => QuitPreview,
+        sound?: { isMuted: () => boolean; onToggleMute: () => boolean }
     ): void {
         const slot = document.getElementById('hud-modal-slot');
         if (!slot) return;
@@ -1675,6 +1601,7 @@ export class DomOverlay {
                             <button class="bb-btn bb-btn-primary" data-action="resume">${t('pause.resume')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="settings">${t('settings.open')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="lang">${t('lang.toggle')}</button>
+                            ${sound ? `<button class="bb-btn bb-btn-ghost bb-btn-ico" data-action="mute">${HUD_ICONS.sound}<span>${sound.isMuted() ? t('pause.soundOff') : t('pause.soundOn')}</span></button>` : ''}
                             <button class="bb-btn bb-btn-gold" data-action="endrun">${t('pause.endRun')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="mainmenu">${t('pause.mainMenu')}</button>
                             <button class="bb-btn bb-btn-ghost" data-action="restart">${t('pause.restart')}</button>
@@ -1710,6 +1637,11 @@ export class DomOverlay {
             slot.querySelector('[data-action="settings"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 openSettingsPanel(slot);
+            });
+            slot.querySelector('[data-action="mute"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                sound?.onToggleMute();
+                render();
             });
             bindRunLogExport(slot);
         };

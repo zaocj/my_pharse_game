@@ -5,7 +5,8 @@ import { Game as MainGame } from './scenes/Game';
 import { GameOver } from './scenes/GameOver';
 import { MainMenu } from './scenes/MainMenu';
 import { Preloader } from './scenes/Preloader';
-import { patchTextResolution, RENDER_SCALE } from './systems/RenderScale';
+import { isTouchUi } from './platform/Device';
+import { gameCanvasSize, patchTextResolution, RENDER_SCALE, trackTouchResize } from './systems/RenderScale';
 
 patchTextResolution();
 
@@ -68,15 +69,19 @@ function installScrollKeyGuard(game: Phaser.Game): void {
 }
 
 const StartGame = (parent: string) => {
+    // Phones/tablets: canvas = the landscape screen (no letterbox); the battle camera follows the hero
+    const size = gameCanvasSize(isTouchUi());
     const game = new Phaser.Game({
         ...config,
         parent,
         scale: {
             ...config.scale,
+            ...size,
             parent,
         },
     });
     installScrollKeyGuard(game);
+    trackTouchResize(game);
     return game;
 };
 

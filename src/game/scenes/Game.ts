@@ -1,5 +1,5 @@
 import Phaser, { Scene } from 'phaser';
-import { applyCameraScale } from '../systems/RenderScale';
+import { applyCameraScale, isFollowCamera } from '../systems/RenderScale';
 import { hitStopAllowed, shakeCamera } from '../systems/ScreenShake';
 import { seededRandom } from '../graphics/PaperArt';
 import { RunLog, RunSnapshot } from '../state/RunLog';
@@ -84,6 +84,7 @@ export class Game extends Scene {
     private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
     /** Drops the touch joystick (pause, modals); null on desktop */
     private touchStickRelease: (() => void) | null = null;
+    private touchStickDraw: (() => void) | null = null;
     private unsubscribePortrait: (() => void) | null = null;
     private wasd!: {
         W: Phaser.Input.Keyboard.Key;
@@ -260,6 +261,8 @@ export class Game extends Scene {
 
         // Hero spawns in central safe zone between Citadel and Forge
         this.hero = new Hero(this, MAP.heroSpawnPos.x, MAP.heroSpawnPos.y, this.runState.heroId);
+        // Phones/tablets: zoomed-in camera that tracks the hero (desktop keeps the whole board in view)
+        if (isFollowCamera()) applyCameraScale(this, this.hero.container);
 
         // Systems
         this.combat = new CombatSystem(this);
@@ -349,6 +352,7 @@ export class Game extends Scene {
             this.unsubscribePortrait?.();
             this.unsubscribePortrait = null;
             this.touchStickRelease = null;
+            this.touchStickDraw = null;
             this.overlay.clear();
         });
     }
@@ -359,6 +363,8 @@ export class Game extends Scene {
         setGameplayActive(
             !this.isManualPaused && !this.isGameOver && !this.isVictoryPaused && !this.isTutorialIntro
         );
+        this.clampEdgeWarningsToView();
+        this.touchStickDraw?.();
         if (this.isPausedOrOver()) {
             // A finger held still while a card pick / modal opens must not keep walking the hero afterwards
             this.touchStickRelease?.();
@@ -943,20 +949,31 @@ export class Game extends Scene {
         });
     }
 
-    /** Touch joystick: origin where the finger lands, knob follows it; the hero walks in that direction. */
+    /**
+     * Touch joystick: origin where the finger lands, knob follows it; the hero walks in that direction.
+     * Tracked in canvas pixels (the camera may scroll under the finger) and drawn in world space each frame.
+     */
     private setupTouchStick(): void {
-        const BASE_R = 46;
-        const DEAD = 8;
+        const cam = this.cameras.main;
+        // Canvas pixels per CSS px, so the stick feels the same size on every phone
+        const pxPerCss = () => this.scale.gameSize.height / Math.max(1, Math.min(window.innerWidth, window.innerHeight));
+        const BASE_CSS = 52;
+        const KNOB_CSS = 20;
+        const DEAD_CSS = 8;
         const gfx = this.add.graphics().setDepth(5000).setVisible(false);
         let origin: { x: number; y: number } | null = null;
+        let knob = { x: 0, y: 0 };
         let activeId = -1;
-        const draw = (kx: number, ky: number) => {
+        const draw = () => {
             if (!origin) return;
+            const k = pxPerCss() / cam.zoom; // CSS px -> world units
+            const o = cam.getWorldPoint(origin.x, origin.y);
+            const n = cam.getWorldPoint(knob.x, knob.y);
             gfx.clear();
-            gfx.fillStyle(0x2f3542, 0.12).fillCircle(origin.x, origin.y, BASE_R);
-            gfx.lineStyle(2, 0xfdfcf9, 0.55).strokeCircle(origin.x, origin.y, BASE_R);
-            gfx.fillStyle(0xfdfcf9, 0.7).fillCircle(kx, ky, 18);
-            gfx.lineStyle(2, 0x2f3542, 0.25).strokeCircle(kx, ky, 18);
+            gfx.fillStyle(0x2f3542, 0.12).fillCircle(o.x, o.y, BASE_CSS * k);
+            gfx.lineStyle(2 * k, 0xfdfcf9, 0.6).strokeCircle(o.x, o.y, BASE_CSS * k);
+            gfx.fillStyle(0xfdfcf9, 0.72).fillCircle(n.x, n.y, KNOB_CSS * k);
+            gfx.lineStyle(2 * k, 0x2f3542, 0.25).strokeCircle(n.x, n.y, KNOB_CSS * k);
         };
         const release = () => {
             if (!origin && activeId === -1) return;
@@ -966,12 +983,14 @@ export class Game extends Scene {
             this.hero.setTouchStick(0, 0);
         };
         this.touchStickRelease = release;
+        this.touchStickDraw = draw;
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
             if (this.isPausedOrOver() || origin) return;
-            origin = { x: pointer.worldX, y: pointer.worldY };
+            origin = { x: pointer.x, y: pointer.y };
+            knob = { x: pointer.x, y: pointer.y };
             activeId = pointer.id;
             gfx.setVisible(true);
-            draw(origin.x, origin.y);
+            draw();
         });
         this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
             if (!origin || pointer.id !== activeId) return;
@@ -979,12 +998,14 @@ export class Game extends Scene {
                 release();
                 return;
             }
-            const dx = pointer.worldX - origin.x;
-            const dy = pointer.worldY - origin.y;
+            const base = BASE_CSS * pxPerCss();
+            const dx = pointer.x - origin.x;
+            const dy = pointer.y - origin.y;
             const len = Math.hypot(dx, dy);
-            const k = len > BASE_R ? BASE_R / len : 1;
-            draw(origin.x + dx * k, origin.y + dy * k);
-            if (len < DEAD) this.hero.setTouchStick(0, 0);
+            const k = len > base ? base / len : 1;
+            knob = { x: origin.x + dx * k, y: origin.y + dy * k };
+            draw();
+            if (len < DEAD_CSS * pxPerCss()) this.hero.setTouchStick(0, 0);
             else this.hero.setTouchStick(dx / len, dy / len);
         });
         const onUp = (pointer: Phaser.Input.Pointer) => {
@@ -992,6 +1013,16 @@ export class Game extends Scene {
         };
         this.input.on('pointerup', onUp);
         this.input.on('pointerupoutside', onUp);
+    }
+
+    /** Follow camera: keep the spawn-side warning arrows on screen even when that map edge is scrolled away. */
+    private clampEdgeWarningsToView(): void {
+        if (!isFollowCamera()) return;
+        const v = this.cameras.main.worldView;
+        if (v.width <= 0) return;
+        const y = Phaser.Math.Clamp(MAP.gateCenterY, v.y + 60, v.bottom - 60);
+        this.edgeWarnings.left?.container.setPosition(Math.max(30, v.x + 30), y);
+        this.edgeWarnings.right?.container.setPosition(Math.min(GAME_WIDTH - 30, v.right - 30), y);
     }
 
     /** Background music follows the fight: calm between waves, pulse in a wave, drums for a Boss */

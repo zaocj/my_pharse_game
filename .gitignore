@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# CrazyGames preview videos (upload-only assets, kept out of git)
+promo/*.mp4

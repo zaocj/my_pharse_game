@@ -24,6 +24,10 @@ import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
 import { CoachStep, CoachTips, COACH_STEPS, holdsWaveCountdown } from '../systems/CoachTips';
 import { DomOverlay, QuitPreview } from '../ui/DomOverlay';
 import { HeroId, isHeroId } from '../config/heroes';
+import { happytime, setGameplayActive, showMidgameAd } from '../platform/CrazyGames';
+
+/** Site confetti for a new best wave only once the record means something */
+const HAPPYTIME_MIN_WAVE = 5;
 
 /** Ignore level-up picks / rerolls / banishes this long after the modal opens, so hotkeys pressed mid-combat don't pick a card by accident. */
 const LEVEL_UP_INPUT_LOCK_MS = 400;
@@ -316,6 +320,7 @@ export class Game extends Scene {
 
         // Clean shutdown to prevent leaked listeners/tweens/objects on <1s restart
         this.events.once('shutdown', () => {
+            setGameplayActive(false);
             this.anims.globalTimeScale = 1;
             this.tweens.timeScale = 1;
             this.music.setDucked(false);
@@ -339,6 +344,10 @@ export class Game extends Scene {
 
     update(_time: number, delta: number): void {
         this.updateMusic();
+        // CrazyGames gameplayStart/Stop: menus, pause, settlement and the tutorial intro card are breaks
+        setGameplayActive(
+            !this.isManualPaused && !this.isGameOver && !this.isVictoryPaused && !this.isTutorialIntro
+        );
         if (this.isPausedOrOver()) {
             return;
         }
@@ -983,6 +992,7 @@ export class Game extends Scene {
         const result = meta.recordRunResult(BALANCE.victoryWave, this.runState.totalGoldEarned, 0, bankMult);
         meta.recordHeroWave(this.runState.heroId, BALANCE.victoryWave);
         this.alreadyBanked = result.bankedAdded;
+        happytime();
 
         this.overlay.updateContextPanel(null);
         this.overlay.showGameOverModal(
@@ -997,8 +1007,8 @@ export class Game extends Scene {
                 heatUnlocked,
                 damageBySource: cloneDamageTotals(this.runState.damageBySource),
             },
-            () => this.scene.restart(),
-            () => this.scene.start('MainMenu'),
+            () => showMidgameAd(() => this.scene.restart()),
+            () => showMidgameAd(() => this.scene.start('MainMenu')),
             () => {
                 // Endless mode: keep playing this run; a later game over banks only what's new
                 this.isVictoryPaused = false;
@@ -1140,8 +1150,8 @@ export class Game extends Scene {
                 quit: true,
                 damageBySource: cloneDamageTotals(this.runState.damageBySource),
             },
-            () => this.scene.restart(),
-            () => this.scene.start('MainMenu')
+            () => showMidgameAd(() => this.scene.restart()),
+            () => showMidgameAd(() => this.scene.start('MainMenu'))
         );
     }
 
@@ -1152,15 +1162,15 @@ export class Game extends Scene {
         this.isManualPaused = false;
         this.isBuildModalOpen = false;
         this.settleRunFromPause();
-        this.scene.start('MainMenu');
+        showMidgameAd(() => this.scene.start('MainMenu'));
     }
 
     /** "Restart" from the pause menu (after confirm): keeps the selected hero and resets everything else to wave 1. */
     private restartFromPause(): void {
         if (this.isGameOver) return;
-        this.isManualPaused = false;
         this.isBuildModalOpen = false;
-        this.scene.restart();
+        // Stay paused (frozen) while a possible ad plays; the restart resets the flags
+        showMidgameAd(() => this.scene.restart());
     }
 
     private queueLevelUp(source: ChoiceSource): void {
@@ -1477,6 +1487,7 @@ export class Game extends Scene {
             this.alreadyBanked,
             heatModifiers(this.heat).bankMult
         );
+        if (result.isNewBest && waveReached >= HAPPYTIME_MIN_WAVE) happytime();
 
         this.overlay.updateContextPanel(null);
         this.overlay.showGameOverModal(
@@ -1489,12 +1500,8 @@ export class Game extends Scene {
                 heat: this.heat,
                 damageBySource: cloneDamageTotals(this.runState.damageBySource),
             },
-            () => {
-                this.scene.restart();
-            },
-            () => {
-                this.scene.start('MainMenu');
-            }
+            () => showMidgameAd(() => this.scene.restart()),
+            () => showMidgameAd(() => this.scene.start('MainMenu'))
         );
     }
 

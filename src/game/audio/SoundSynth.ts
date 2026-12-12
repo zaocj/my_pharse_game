@@ -1,4 +1,5 @@
 import { MetaSaveManager } from '../state/MetaSaveManager';
+import { isPlatformMuted, onPlatformMuteChange } from '../platform/CrazyGames';
 import { jitterRatio, MAX_COMBO_STEP, nextComboStep, pentatonicRatio } from './SoundMath';
 
 export type SoundName =
@@ -58,6 +59,15 @@ export class SoundSynth {
     private constructor() {
         this.muted = MetaSaveManager.getInstance().isMuted();
         this.sfxVolume = MetaSaveManager.getInstance().getSfxVolume();
+        // CrazyGames' site mute and ad breaks override the in-game toggle (it can't re-enable audio)
+        onPlatformMuteChange(() => this.notifyMute());
+    }
+
+    private notifyMute(): void {
+        const m = this.isMuted();
+        if (m && this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+        if (!m && this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        for (const fn of this.muteListeners) fn(m);
     }
 
     /** 0..1, applied live to every effect */
@@ -73,15 +83,16 @@ export class SoundSynth {
         return SoundSynth.instance;
     }
 
+    /** Effective mute: the player's toggle, or the platform (CrazyGames mute setting / ad playing) */
     public isMuted(): boolean {
-        return this.muted;
+        return this.muted || isPlatformMuted();
     }
 
     public toggleMute(): boolean {
         this.muted = !this.muted;
         MetaSaveManager.getInstance().setMuted(this.muted);
-        for (const fn of this.muteListeners) fn(this.muted);
-        return this.muted;
+        this.notifyMute();
+        return this.isMuted();
     }
 
     public onMuteChange(fn: (muted: boolean) => void): void {
@@ -99,7 +110,7 @@ export class SoundSynth {
     }
 
     private ensureContext(): AudioContext | null {
-        if (this.muted) return null;
+        if (this.isMuted()) return null;
         if (!this.ctx) {
             const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
             if (!AudioCtx) return null;

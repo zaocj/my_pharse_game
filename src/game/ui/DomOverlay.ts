@@ -399,6 +399,12 @@ export class DomOverlay {
                     `;
                     leftDock.querySelector('[data-action="play"]')?.addEventListener('click', (e) => {
                         e.stopPropagation();
+                        // Nothing to pick yet (one hero, no Beacon Levels): one click lands in gameplay (CrazyGames rule)
+                        const now = metaMgr.getData();
+                        if (now.heroesUnlocked.length <= 1 && now.heatUnlocked === 0) {
+                            options.onPlay();
+                            return;
+                        }
                         mode = 'prep';
                         activeTab = null;
                         render();

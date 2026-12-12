@@ -3,6 +3,7 @@ import { EliteAffix, isEliteAffix } from '../config/eliteAffixes';
 import { EnemyType, META_UPGRADES, metaUpgradeCost } from '../config/gameData';
 import { clampHeat, MAX_HEAT } from '../systems/HeatLevels';
 import { HERO_DEFS, HeroId, isHeroId } from '../config/heroes';
+import { platformLocale, platformStorage } from '../platform/CrazyGames';
 
 export interface MetaSaveData {
     bestWave: number;
@@ -115,8 +116,8 @@ export class MetaSaveManager {
 
     private load(): MetaSaveData {
         try {
-            const raw = window.localStorage.getItem(STORAGE_KEY);
-            if (!raw) return structuredClone(DEFAULT_SAVE);
+            const raw = platformStorage.getItem(STORAGE_KEY);
+            if (!raw) return { ...structuredClone(DEFAULT_SAVE), locale: platformLocale() ?? DEFAULT_SAVE.locale };
             const parsed = JSON.parse(raw) as Partial<MetaSaveData>;
             const victories =
                 typeof parsed.victories === 'number' ? Math.max(0, Math.floor(parsed.victories)) : 0;
@@ -151,7 +152,7 @@ export class MetaSaveManager {
                     typeof parsed.tutorialDone === 'boolean'
                         ? parsed.tutorialDone
                         : legacyCoachDone() || (typeof parsed.bestWave === 'number' && parsed.bestWave > 0),
-                locale: parsed.locale === 'zh' ? 'zh' : 'en',
+                locale: parsed.locale === 'zh' || parsed.locale === 'en' ? parsed.locale : (platformLocale() ?? 'en'),
                 seenEnemies: Array.isArray(parsed.seenEnemies)
                     ? parsed.seenEnemies.filter((v): v is EnemyType => typeof v === 'string')
                     : [],
@@ -180,7 +181,7 @@ export class MetaSaveManager {
 
     private persist(): void {
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+            platformStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
         } catch {
             // Ignore quota/private-mode storage errors
         }

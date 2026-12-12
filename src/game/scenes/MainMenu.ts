@@ -1,3 +1,4 @@
+import { loadingStop, setGameplayActive } from '../platform/CrazyGames';
 import Phaser, { Scene } from 'phaser';
 import { applyCameraScale } from '../systems/RenderScale';
 import { ALL_FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE } from '../config/constants';
@@ -37,6 +38,9 @@ export class MainMenu extends Scene {
 
     create(): void {
         applyCameraScale(this);
+        // First menu = loading finished (no-op later); the menu is a break, not gameplay
+        loadingStop();
+        setGameplayActive(false);
         this.cameras.main.setBackgroundColor(PALETTE.bg);
         this.drawPaperStage();
         this.createHeroShowcase(this.currentHeroId);

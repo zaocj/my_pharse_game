@@ -93,6 +93,7 @@ export class Hero {
     // Input state
     private moveVec = new Phaser.Math.Vector2();
     private pointerDownPos = new Phaser.Math.Vector2();
+    private touchStick = new Phaser.Math.Vector2();
     private pointerDragging = false;
     public manualAimActive = false;
     public manualAimPoint = new Phaser.Math.Vector2();
@@ -209,6 +210,11 @@ export class Hero {
         }
     }
 
+    /** Touch joystick direction (unit vector, or 0,0 when released); keyboard input wins when both are used */
+    public setTouchStick(x: number, y: number): void {
+        this.touchStick.set(x, y);
+    }
+
     public onPointerUp(): void {
         this.manualAimActive = false;
         this.pointerDragging = false;
@@ -280,9 +286,14 @@ export class Hero {
         if (cursors.right.isDown || wasd.D.isDown) mx += 1;
         if (cursors.up.isDown || wasd.W.isDown) my -= 1;
         if (cursors.down.isDown || wasd.S.isDown) my += 1;
+        if (mx === 0 && my === 0 && (this.touchStick.x !== 0 || this.touchStick.y !== 0)) {
+            mx = this.touchStick.x;
+            my = this.touchStick.y;
+        }
 
         const speed = runState.getHeroSpeed();
-        this.moveFace = mx;
+        // Joystick input is analog: face by its sign, and ignore near-vertical pushes so the body doesn't flicker
+        this.moveFace = Math.abs(mx) > 0.2 ? Math.sign(mx) : 0;
         this.aimFaceTimer = Math.max(0, this.aimFaceTimer - dt);
         const prevX = this.x;
         const prevY = this.y;

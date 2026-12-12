@@ -42,7 +42,7 @@ interface CrazySdk {
         removeItem(key: string): void;
     };
     user?: {
-        systemInfo?: { locale?: string; countryCode?: string };
+        systemInfo?: { locale?: string; countryCode?: string; device?: { type?: string } };
     };
 }
 
@@ -204,6 +204,15 @@ export function platformLocale(): 'en' | 'zh' | null {
     const raw = sdk?.user?.systemInfo?.locale;
     if (!raw) return null;
     return raw.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+
+/**
+ * Device class from the SDK (null outside CrazyGames). CrazyGames asks games to pick mobile controls from
+ * this, not from touch support (touch laptops are desktops).
+ */
+export function platformDeviceType(): 'desktop' | 'tablet' | 'mobile' | null {
+    const raw = sdk?.user?.systemInfo?.device?.type;
+    return raw === 'desktop' || raw === 'tablet' || raw === 'mobile' ? raw : null;
 }
 
 /** Report whether the player is actively playing right now. Cheap to call every frame (deduped). */

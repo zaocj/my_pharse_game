@@ -334,10 +334,10 @@ export class DomOverlay {
                 if (controlsBar) {
                     controlsBar.innerHTML = `
                         <span><b>${t('menu.hintMoveKey')}</b> ${t('menu.hintMoveDesc')}</span>
-                        <span><b>${t('menu.hintShootKey')}</b> ${t('menu.hintShootDesc')}</span>
+                        <span class="bb-desktop-only"><b>${t('menu.hintShootKey')}</b> ${t('menu.hintShootDesc')}</span>
                         <span><b>${t('menu.hintBuildKey')}</b> ${t('menu.hintBuildDesc')}</span>
                         <span><b>${t('menu.hintSkillKey')}</b> ${t('menu.hintSkillDesc')}</span>
-                        <span><b>${t('menu.hintPauseKey')}</b> ${t('menu.hintPauseDesc')}</span>
+                        <span class="bb-desktop-only"><b>${t('menu.hintPauseKey')}</b> ${t('menu.hintPauseDesc')}</span>
                     `;
                 }
             }

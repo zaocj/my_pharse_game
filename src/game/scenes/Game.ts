@@ -25,6 +25,7 @@ import { CoachStep, CoachTips, COACH_STEPS, holdsWaveCountdown } from '../system
 import { DomOverlay, QuitPreview } from '../ui/DomOverlay';
 import { HeroId, isHeroId } from '../config/heroes';
 import { happytime, setGameplayActive, showMidgameAd } from '../platform/CrazyGames';
+import { isPortraitBlocked, isTouchUi, onPortraitBlockedChange } from '../platform/Device';
 
 /** Site confetti for a new best wave only once the record means something */
 const HAPPYTIME_MIN_WAVE = 5;
@@ -81,6 +82,9 @@ export class Game extends Scene {
     private music = MusicEngine.getInstance();
 
     private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+    /** Drops the touch joystick (pause, modals); null on desktop */
+    private touchStickRelease: (() => void) | null = null;
+    private unsubscribePortrait: (() => void) | null = null;
     private wasd!: {
         W: Phaser.Input.Keyboard.Key;
         A: Phaser.Input.Keyboard.Key;
@@ -315,6 +319,13 @@ export class Game extends Scene {
             this.syncHud();
         });
 
+        // Phone turned upright: the rotate prompt covers the game, so pause the run (resume is the player's call)
+        const pauseForPortrait = (blocked: boolean) => {
+            if (blocked && !this.isPausedOrOver()) this.toggleManualPause();
+        };
+        this.unsubscribePortrait = onPortraitBlockedChange(pauseForPortrait);
+        pauseForPortrait(isPortraitBlocked());
+
         // Clean shutdown to prevent leaked listeners/tweens/objects on <1s restart
         this.events.once('shutdown', () => {
             setGameplayActive(false);
@@ -335,6 +346,9 @@ export class Game extends Scene {
             this.combat.destroyAll();
             this.input.keyboard?.removeAllListeners();
             this.input.removeAllListeners();
+            this.unsubscribePortrait?.();
+            this.unsubscribePortrait = null;
+            this.touchStickRelease = null;
             this.overlay.clear();
         });
     }
@@ -346,6 +360,8 @@ export class Game extends Scene {
             !this.isManualPaused && !this.isGameOver && !this.isVictoryPaused && !this.isTutorialIntro
         );
         if (this.isPausedOrOver()) {
+            // A finger held still while a card pick / modal opens must not keep walking the hero afterwards
+            this.touchStickRelease?.();
             return;
         }
 
@@ -907,6 +923,12 @@ export class Game extends Scene {
         onKey('THREE', () => handleNumberKey('3'));
         onKey('FOUR', () => handleNumberKey('4'));
 
+        // Phones/tablets: drag anywhere = floating joystick (the hero never hides under the finger), auto-aim only
+        if (isTouchUi()) {
+            this.setupTouchStick();
+            return;
+        }
+
         // Pointer drag-move & manual aim
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
             if (this.isPausedOrOver() || !pointer.leftButtonDown()) return;
@@ -919,6 +941,57 @@ export class Game extends Scene {
         this.input.on('pointerup', () => {
             this.hero.onPointerUp();
         });
+    }
+
+    /** Touch joystick: origin where the finger lands, knob follows it; the hero walks in that direction. */
+    private setupTouchStick(): void {
+        const BASE_R = 46;
+        const DEAD = 8;
+        const gfx = this.add.graphics().setDepth(5000).setVisible(false);
+        let origin: { x: number; y: number } | null = null;
+        let activeId = -1;
+        const draw = (kx: number, ky: number) => {
+            if (!origin) return;
+            gfx.clear();
+            gfx.fillStyle(0x2f3542, 0.12).fillCircle(origin.x, origin.y, BASE_R);
+            gfx.lineStyle(2, 0xfdfcf9, 0.55).strokeCircle(origin.x, origin.y, BASE_R);
+            gfx.fillStyle(0xfdfcf9, 0.7).fillCircle(kx, ky, 18);
+            gfx.lineStyle(2, 0x2f3542, 0.25).strokeCircle(kx, ky, 18);
+        };
+        const release = () => {
+            if (!origin && activeId === -1) return;
+            origin = null;
+            activeId = -1;
+            gfx.setVisible(false).clear();
+            this.hero.setTouchStick(0, 0);
+        };
+        this.touchStickRelease = release;
+        this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+            if (this.isPausedOrOver() || origin) return;
+            origin = { x: pointer.worldX, y: pointer.worldY };
+            activeId = pointer.id;
+            gfx.setVisible(true);
+            draw(origin.x, origin.y);
+        });
+        this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+            if (!origin || pointer.id !== activeId) return;
+            if (this.isPausedOrOver() || !pointer.isDown) {
+                release();
+                return;
+            }
+            const dx = pointer.worldX - origin.x;
+            const dy = pointer.worldY - origin.y;
+            const len = Math.hypot(dx, dy);
+            const k = len > BASE_R ? BASE_R / len : 1;
+            draw(origin.x + dx * k, origin.y + dy * k);
+            if (len < DEAD) this.hero.setTouchStick(0, 0);
+            else this.hero.setTouchStick(dx / len, dy / len);
+        });
+        const onUp = (pointer: Phaser.Input.Pointer) => {
+            if (pointer.id === activeId) release();
+        };
+        this.input.on('pointerup', onUp);
+        this.input.on('pointerupoutside', onUp);
     }
 
     /** Background music follows the fight: calm between waves, pulse in a wave, drums for a Boss */
@@ -1057,6 +1130,7 @@ export class Game extends Scene {
             this.updateLoneHeroState();
             this.tweens.pauseAll();
             this.hero.onPointerUp();
+            this.touchStickRelease?.();
             this.overlay.showBuildModal(this.runState, this.hero.hp, () => this.toggleBuildModal());
         } else {
             this.tweens.resumeAll();

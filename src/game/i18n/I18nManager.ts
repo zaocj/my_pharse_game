@@ -1,3 +1,4 @@
+import { isTouchUi } from '../platform/Device';
 import { MetaSaveManager } from '../state/MetaSaveManager';
 import { en, TranslationKey } from './en';
 import { zh } from './zh';
@@ -58,7 +59,10 @@ export class I18nManager {
 
     public t(key: TranslationKey, params?: Record<string, string | number>): string {
         const dict = DICTIONARIES[this.locale] ?? en;
-        let text = dict[key] ?? en[key] ?? key;
+        // Phones/tablets use the `<key>.touch` wording when one exists ("tap" instead of "press E")
+        const touchKey = `${key}.touch` as TranslationKey;
+        const useTouch = isTouchUi() && touchKey in en;
+        let text = (useTouch ? (dict[touchKey] ?? en[touchKey]) : undefined) ?? dict[key] ?? en[key] ?? key;
         if (params) {
             for (const [k, v] of Object.entries(params)) {
                 text = text.split(`{${k}}`).join(String(v));

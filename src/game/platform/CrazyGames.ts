@@ -65,6 +65,11 @@ function readSdk(): CrazySdk | null {
     return (window as unknown as { CrazyGames?: { SDK?: CrazySdk } }).CrazyGames?.SDK ?? null;
 }
 
+function hasNoSdkFlag(): boolean {
+    if (typeof location === 'undefined') return false;
+    return new URLSearchParams(location.search).has('nosdk');
+}
+
 function onCrazyGamesHost(): boolean {
     if (typeof window === 'undefined' || typeof location === 'undefined') return false;
     const params = new URLSearchParams(location.search);
@@ -124,7 +129,7 @@ function migrateLocalSaves(): void {
  * Must finish before any save is read, because the Data module preloads the player's data in init().
  */
 export async function initPlatform(): Promise<void> {
-    if (!onCrazyGamesHost()) return;
+    if (!onCrazyGamesHost() && (hasNoSdkFlag() || !readSdk())) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         await Promise.race([
@@ -237,6 +242,11 @@ export function loadingStop(): void {
 /** Site celebration (confetti). Use sparingly: victory, a real new record. */
 export function happytime(): void {
     safeCall((s) => s.game.happytime());
+}
+
+/** True while an ad overlay is playing (callers treat this as paused/non-gameplay). */
+export function isAdPlaying(): boolean {
+    return adPlaying;
 }
 
 /** True while the SDK wants the game silent (site mute setting, or an ad is playing). */

@@ -111,6 +111,20 @@ describe('CrazyGames bridge without the SDK', () => {
         await cg.initPlatform();
         expect(cg.isSdkActive()).toBe(false);
     });
+
+    it('initializes a pre-injected SDK on localhost (e.g. QA Tool extension) unless ?nosdk is set', async () => {
+        const f = fakeSdk();
+        installGlobals('', fakeStore(), f.sdk);
+        const cg = await load();
+        await cg.initPlatform();
+        expect(cg.isSdkActive()).toBe(true);
+
+        const f2 = fakeSdk();
+        installGlobals('?nosdk=1', fakeStore(), f2.sdk);
+        const cg2 = await load();
+        await cg2.initPlatform();
+        expect(cg2.isSdkActive()).toBe(false);
+    });
 });
 
 describe('CrazyGames bridge with the SDK', () => {

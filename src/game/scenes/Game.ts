@@ -25,7 +25,7 @@ import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
 import { CoachStep, CoachTips, COACH_STEPS, holdsWaveCountdown } from '../systems/CoachTips';
 import { DomOverlay, QuitPreview } from '../ui/DomOverlay';
 import { HeroId, isHeroId } from '../config/heroes';
-import { happytime, isRewardedAdAvailable, setGameplayActive, showMidgameAd, showRewardedAd } from '../platform/CrazyGames';
+import { happytime, isAdPlaying, isRewardedAdAvailable, setGameplayActive, showMidgameAd, showRewardedAd } from '../platform/CrazyGames';
 import { isPortraitBlocked, isTouchUi, onPortraitBlockedChange } from '../platform/Device';
 
 /** Site confetti for a new best wave only once the record means something */
@@ -373,9 +373,9 @@ export class Game extends Scene {
 
     update(_time: number, delta: number): void {
         this.updateMusic();
-        // CrazyGames gameplayStart/Stop: menus, pause, revive prompt and settlement are breaks
+        // CrazyGames gameplayStart/Stop: menus, pause, revive prompt, settlement and active ads are breaks
         setGameplayActive(
-            !this.isManualPaused && !this.isGameOver && !this.isVictoryPaused && !this.isRevivePromptOpen
+            !this.isManualPaused && !this.isGameOver && !this.isVictoryPaused && !this.isRevivePromptOpen && !isAdPlaying()
         );
         this.clampEdgeWarningsToView();
         this.touchStickDraw?.();
@@ -1062,7 +1062,8 @@ export class Game extends Scene {
             this.isLevelUpPaused ||
             this.isGameOver ||
             this.isVictoryPaused ||
-            this.isRevivePromptOpen
+            this.isRevivePromptOpen ||
+            isAdPlaying()
         );
     }
 

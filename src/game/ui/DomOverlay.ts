@@ -1873,11 +1873,11 @@ export class DomOverlay {
 
                         <div class="bb-gameover-footer">
                             ${runLogExportButton()}
-                            <button class="bb-btn bb-btn-ghost" data-action="menu">${t('gameover.mainMenu')}</button>
-                            <button class="bb-btn ${isVictory ? 'bb-btn-ghost' : 'bb-btn-primary bb-btn-lg'}" data-action="again">${t('gameover.playAgain')}</button>
+                            <button class="bb-btn bb-btn-ghost" data-action="menu" ${adLoading ? 'disabled' : ''}>${t('gameover.mainMenu')}</button>
+                            <button class="bb-btn ${isVictory ? 'bb-btn-ghost' : 'bb-btn-primary bb-btn-lg'}" data-action="again" ${adLoading ? 'disabled' : ''}>${t('gameover.playAgain')}</button>
                             ${
                                 isVictory && onContinueEndless
-                                    ? `<button class="bb-btn bb-btn-primary bb-btn-lg" data-action="continue">${t('victory.continue')}</button>`
+                                    ? `<button class="bb-btn bb-btn-primary bb-btn-lg" data-action="continue" ${adLoading ? 'disabled' : ''}>${t('victory.continue')}</button>`
                                     : ''
                             }
                         </div>
@@ -1908,14 +1908,17 @@ export class DomOverlay {
             });
             slot.querySelector('[data-action="again"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
+                if (adLoading) return;
                 onPlayAgain();
             });
             slot.querySelector('[data-action="continue"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
+                if (adLoading) return;
                 onContinueEndless?.();
             });
             slot.querySelector('[data-action="menu"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
+                if (adLoading) return;
                 onMainMenu();
             });
             const bindHeroGoalUnlock = () => {

@@ -91,6 +91,18 @@ export class BossController {
         };
     }
 
+    /** Cancels active Boss attack telegraphs and delays next cast (used after Citadel revive). */
+    public resetTelegraphs(): void {
+        this.slamState = 'idle';
+        this.slamWindupElapsed = 0;
+        this.slamTimer = Math.max(this.slamTimer, 2.5);
+        this.bombardState = 'idle';
+        this.bombardElapsed = 0;
+        this.bombardTarget = null;
+        this.bombardTimer = Math.max(this.bombardTimer, 2.5);
+        this.telegraphGfx.clear();
+    }
+
     public update(
         dt: number,
         hero: Hero,

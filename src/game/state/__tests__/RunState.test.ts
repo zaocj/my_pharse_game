@@ -22,6 +22,8 @@ function makeMeta(): MetaSaveData {
         heroesUnlocked: ['ranger'],
         heroSelected: 'ranger',
         heroBestWave: {},
+        lastDailyClaimDay: '',
+        dailyStreak: 0,
         talents: {
             startingGold: 0,
             heroMight: 0,

@@ -255,49 +255,91 @@ function setAdPlaying(playing: boolean): void {
 }
 
 /**
- * Show a midgame ad (between runs), then run `next`. Without the SDK, on adblock, cooldown or error
- * `next` runs right away. Audio is muted while the ad plays; callers only use this from non-gameplay screens.
+ * Show a midgame or rewarded ad, preventing concurrent calls and handling SDK silence/errors.
  */
 let adPending = false;
 
+export interface RewardedAdCallbacks {
+    onReward: () => void;
+    onError?: () => void;
+}
+
+/** True when rewarded ads can be offered (active SDK, or local Vite dev preview outside CrazyGames). */
+export function isRewardedAdAvailable(): boolean {
+    if (sdk !== null) return true;
+    const isDev = Boolean((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV);
+    return isDev && !onCrazyGamesHost();
+}
+
+function runAdRequest(type: 'midgame' | 'rewarded', onFinish: () => void, onFail: () => void): void {
+    if (!sdk) {
+        onFail();
+        return;
+    }
+    // A second click while the first ad request is in flight is ignored (no double restart/reward)
+    if (adPending) return;
+    adPending = true;
+    let done = false;
+    const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        adPending = false;
+        if (ok) onFinish();
+        else onFail();
+    };
+    setGameplayActive(false);
+    let started = false;
+    // Never strand the player on a modal if the SDK goes quiet before an ad starts
+    const timeoutId = setTimeout(() => {
+        if (!started) finish(false);
+    }, 10000);
+    const clearPendingTimeout = () => clearTimeout(timeoutId);
+    try {
+        sdk.ad.requestAd(type, {
+            adStarted: () => {
+                started = true;
+                clearPendingTimeout();
+                setAdPlaying(true);
+            },
+            adFinished: () => {
+                clearPendingTimeout();
+                setAdPlaying(false);
+                finish(true);
+            },
+            adError: () => {
+                clearPendingTimeout();
+                setAdPlaying(false);
+                finish(false);
+            },
+        });
+    } catch {
+        clearPendingTimeout();
+        setAdPlaying(false);
+        finish(false);
+    }
+}
+
+/**
+ * Show a midgame ad (between runs), then run `next`. Without the SDK, on adblock, cooldown or error
+ * `next` runs right away. Audio is muted while the ad plays; callers only use this from non-gameplay screens.
+ */
 export function showMidgameAd(next: () => void): void {
     if (!sdk) {
         next();
         return;
     }
-    // A second click while the first ad request is in flight is ignored (no double restart)
-    if (adPending) return;
-    adPending = true;
-    let done = false;
-    const finish = () => {
-        if (done) return;
-        done = true;
-        adPending = false;
-        next();
-    };
-    setGameplayActive(false);
-    let started = false;
-    // Never strand the player on the settlement screen if the SDK goes quiet before an ad starts
-    setTimeout(() => {
-        if (!started) finish();
-    }, 10000);
-    try {
-        sdk.ad.requestAd('midgame', {
-            adStarted: () => {
-                started = true;
-                setAdPlaying(true);
-            },
-            adFinished: () => {
-                setAdPlaying(false);
-                finish();
-            },
-            adError: () => {
-                setAdPlaying(false);
-                finish();
-            },
-        });
-    } catch {
-        setAdPlaying(false);
-        finish();
+    runAdRequest('midgame', next, next);
+}
+
+/**
+ * Show a rewarded ad. Only grants the reward on `adFinished` (or local Vite dev outside CrazyGames).
+ * Errors, adblock, or timeouts invoke `onError` without granting the reward.
+ */
+export function showRewardedAd(callbacks: RewardedAdCallbacks): void {
+    if (!sdk) {
+        if (isRewardedAdAvailable()) callbacks.onReward();
+        else callbacks.onError?.();
+        return;
     }
+    runAdRequest('rewarded', callbacks.onReward, () => callbacks.onError?.());
 }

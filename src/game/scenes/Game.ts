@@ -2,6 +2,7 @@ import Phaser, { Scene } from 'phaser';
 import { applyCameraScale, isFollowCamera } from '../systems/RenderScale';
 import { hitStopAllowed, shakeCamera } from '../systems/ScreenShake';
 import { seededRandom } from '../graphics/PaperArt';
+import { preloadBossSheets } from '../graphics/BossAssets';
 import { RunLog, RunSnapshot } from '../state/RunLog';
 import { drawBush, drawFlower, drawPebble, drawTuft } from '../graphics/StructureArt';
 import { ALL_FRONTS, BALANCE, FRONTS, GAME_HEIGHT, GAME_WIDTH, MAP, PALETTE, SHOW_WORLD_LABELS, Side } from '../config/constants';
@@ -24,7 +25,7 @@ import { WaveHudSnapshot, WaveManager } from '../systems/WaveManager';
 import { CoachStep, CoachTips, COACH_STEPS, holdsWaveCountdown } from '../systems/CoachTips';
 import { DomOverlay, QuitPreview } from '../ui/DomOverlay';
 import { HeroId, isHeroId } from '../config/heroes';
-import { happytime, setGameplayActive, showMidgameAd } from '../platform/CrazyGames';
+import { happytime, isRewardedAdAvailable, setGameplayActive, showMidgameAd, showRewardedAd } from '../platform/CrazyGames';
 import { isPortraitBlocked, isTouchUi, onPortraitBlockedChange } from '../platform/Device';
 
 /** Site confetti for a new best wave only once the record means something */
@@ -126,8 +127,15 @@ export class Game extends Scene {
     /** The tutorial already topped up gold for the first tower */
     private coachBuildGift = false;
     private coachArrowGfx: Phaser.GameObjects.Graphics | null = null;
-    /** The tutorial's opening card is up (the run waits behind it) */
-    private isTutorialIntro = false;
+    private coachHoldStep: CoachStep | null = null;
+    private coachHoldElapsed = 0;
+    private coachHoldTimedOut = false;
+    /** Wave 4 first west-front attack alert shown */
+    private leftAlertShown = false;
+    /** True while the Citadel Second-Wind revive prompt is on screen */
+    private isRevivePromptOpen = false;
+    /** Whether this run has already spent its once-per-run Citadel revive */
+    private reviveUsed = false;
     private runLog!: RunLog;
     private pendingChoices: PendingChoice[] = [];
     private lastAnnouncedLevel = 1;
@@ -164,8 +172,13 @@ export class Game extends Scene {
         this.isLevelUpPaused = false;
         this.isGameOver = false;
         this.isVictoryPaused = false;
-        this.isTutorialIntro = false;
+        this.isRevivePromptOpen = false;
+        this.reviveUsed = false;
         this.coachArrowGfx = null;
+        this.coachHoldStep = null;
+        this.coachHoldElapsed = 0;
+        this.coachHoldTimedOut = false;
+        this.leftAlertShown = false;
         this.victoryReached = false;
         this.pendingVictory = false;
         this.alreadyBanked = 0;
@@ -195,6 +208,7 @@ export class Game extends Scene {
         applyCameraScale(this);
         this.cameras.main.setBackgroundColor(PALETTE.bg);
         this.drawBattlefieldMap();
+        preloadBossSheets(this);
 
         const meta = MetaSaveManager.getInstance().getData();
         let heroId: HeroId = meta.heroSelected;
@@ -313,7 +327,7 @@ export class Game extends Scene {
 
         this.coachWallHp = this.walls.map((w) => w.hp);
         this.coachArrowGfx = this.add.graphics().setDepth(40);
-        if (this.coach.isActive) this.openTutorialIntro();
+        this.updateCoach();
 
         // Live refresh world text & DOM UI when language toggles mid-run
         this.unsubscribeLocale = I18nManager.getInstance().subscribe(() => {
@@ -359,9 +373,9 @@ export class Game extends Scene {
 
     update(_time: number, delta: number): void {
         this.updateMusic();
-        // CrazyGames gameplayStart/Stop: menus, pause, settlement and the tutorial intro card are breaks
+        // CrazyGames gameplayStart/Stop: menus, pause, revive prompt and settlement are breaks
         setGameplayActive(
-            !this.isManualPaused && !this.isGameOver && !this.isVictoryPaused && !this.isTutorialIntro
+            !this.isManualPaused && !this.isGameOver && !this.isVictoryPaused && !this.isRevivePromptOpen
         );
         this.clampEdgeWarningsToView();
         this.touchStickDraw?.();
@@ -406,7 +420,7 @@ export class Game extends Scene {
             () => this.queueLevelUp('blessing')
         );
         this.overlay.updateContextPanel(ctx);
-        this.updateCoach();
+        this.updateCoach(baseDt);
 
         this.drawAimIndicator();
 
@@ -465,7 +479,7 @@ export class Game extends Scene {
             this.barricades,
             {
                 onLevelUp: () => this.queueLevelUp('level'),
-                onCitadelDestroyed: () => this.triggerGameOver(),
+                onCitadelDestroyed: () => this.handleCitadelDestroyed(),
                 onBossKilled: (boss) => {
                     this.slowMoMs = FEEL.bossSlowMoMs;
                     this.bossController.handleBossDefeated(
@@ -1035,7 +1049,7 @@ export class Game extends Scene {
             this.music.setMood('calm');
             return;
         }
-        this.music.setDucked(this.isManualPaused);
+        this.music.setDucked(this.isManualPaused || this.isRevivePromptOpen);
         if (this.bossController.getHudSnapshot()) this.music.setMood('boss');
         else if (this.waves.isWaveActive) this.music.setMood('battle');
         else this.music.setMood('calm');
@@ -1048,7 +1062,7 @@ export class Game extends Scene {
             this.isLevelUpPaused ||
             this.isGameOver ||
             this.isVictoryPaused ||
-            this.isTutorialIntro
+            this.isRevivePromptOpen
         );
     }
 
@@ -1057,10 +1071,17 @@ export class Game extends Scene {
         // Every coin & gem left on the map flies to the hero
         this.combat.vacuumAllPickups();
 
-        // Guaranteed wave-1 bounty so 0g starts can build their first tower before wave 2
+        // Guaranteed wave-1 bounty so players can build/upgrade early before wave 2
         if (wave === 1 && BALANCE.wave1ClearBonus > 0) {
             this.runState.addGold(BALANCE.wave1ClearBonus, false);
             this.soundSynth.play('coin');
+        }
+
+        // Alert before Wave 4 when attacks switch to the left front for the first time
+        if (wave === 3 && !this.leftAlertShown && this.waves.getSnapshot(0).nextDirection === 'left') {
+            this.leftAlertShown = true;
+            this.overlay.showWarningToast(t('alert.westBadge'), t('alert.westBody'));
+            this.soundSynth.play('wave', -0.6);
         }
 
         // Every Boss wave closes a chapter
@@ -1095,13 +1116,14 @@ export class Game extends Scene {
         this.alreadyBanked = result.bankedAdded;
         happytime();
 
+        const totalVictoryBanked = result.bankedAdded + victoryBonus;
         this.overlay.updateContextPanel(null);
         this.overlay.showGameOverModal(
             {
                 waveReached: BALANCE.victoryWave,
                 kills: this.runState.kills,
                 goldEarned: this.runState.totalGoldEarned,
-                bankedAdded: result.bankedAdded + victoryBonus,
+                bankedAdded: totalVictoryBanked,
                 isNewBest: result.isNewBest,
                 victoryBonus,
                 heat: this.heat,
@@ -1117,7 +1139,8 @@ export class Game extends Scene {
                 this.tweens.resumeAll();
                 this.syncHud();
                 if (this.pendingChoices.length > 0) this.openLevelUpModal();
-            }
+            },
+            this.makeDoubleGoldHandler(totalVictoryBanked)
         );
     }
 
@@ -1154,7 +1177,7 @@ export class Game extends Scene {
     }
 
     private toggleBuildModal(): void {
-        if (this.isGameOver || this.isLevelUpPaused || this.isManualPaused || this.isVictoryPaused || this.isTutorialIntro)
+        if (this.isGameOver || this.isLevelUpPaused || this.isManualPaused || this.isVictoryPaused || this.isRevivePromptOpen)
             return;
         this.isBuildModalOpen = !this.isBuildModalOpen;
         if (this.isBuildModalOpen) {
@@ -1170,7 +1193,7 @@ export class Game extends Scene {
     }
 
     private toggleManualPause(): void {
-        if (this.isGameOver || this.isLevelUpPaused || this.isVictoryPaused || this.isTutorialIntro) return;
+        if (this.isGameOver || this.isLevelUpPaused || this.isVictoryPaused || this.isRevivePromptOpen) return;
         if (this.isBuildModalOpen) {
             this.isBuildModalOpen = false;
         }
@@ -1254,7 +1277,9 @@ export class Game extends Scene {
                 damageBySource: cloneDamageTotals(this.runState.damageBySource),
             },
             () => showMidgameAd(() => this.scene.restart()),
-            () => showMidgameAd(() => this.scene.start('MainMenu'))
+            () => showMidgameAd(() => this.scene.start('MainMenu')),
+            undefined,
+            this.makeDoubleGoldHandler(bankedAdded)
         );
     }
 
@@ -1279,7 +1304,7 @@ export class Game extends Scene {
     private queueLevelUp(source: ChoiceSource): void {
         if (source === 'level') this.lastAnnouncedLevel += 1;
         this.pendingChoices.push({ source, level: this.lastAnnouncedLevel });
-        if (!this.isLevelUpPaused && !this.isGameOver && !this.isVictoryPaused) {
+        if (!this.isLevelUpPaused && !this.isGameOver && !this.isVictoryPaused && !this.isRevivePromptOpen) {
             this.openLevelUpModal();
         }
     }
@@ -1571,8 +1596,82 @@ export class Game extends Scene {
         this.syncHud();
     }
 
+    private handleCitadelDestroyed(): void {
+        if (this.isGameOver || this.isRevivePromptOpen) return;
+        if (!this.reviveUsed && isRewardedAdAvailable()) {
+            this.openRevivePrompt();
+            return;
+        }
+        this.triggerGameOver();
+    }
+
+    private openRevivePrompt(): void {
+        this.isRevivePromptOpen = true;
+        this.isManualPaused = false;
+        this.isBuildModalOpen = false;
+        this.isLevelUpPaused = false;
+        this.tweens.pauseAll();
+        this.hero.onPointerUp();
+        this.touchStickRelease?.();
+        this.overlay.updateContextPanel(null);
+        this.overlay.showReviveModal(
+            ({ onUnavailable }) => {
+                showRewardedAd({
+                    onReward: () => this.applyRevive(),
+                    onError: onUnavailable,
+                });
+            },
+            () => {
+                this.isRevivePromptOpen = false;
+                this.triggerGameOver();
+            }
+        );
+    }
+
+    private applyRevive(): void {
+        if (this.isGameOver) return;
+        this.reviveUsed = true;
+        this.isRevivePromptOpen = false;
+        this.overlay.hideModal();
+        this.tweens.resumeAll();
+        this.citadel.restoreForRevive(0.6);
+        for (const w of this.walls) w.restorePartial(0.4);
+        this.wallWasIntact = this.walls.map((w) => w.isIntact);
+        this.hero.reviveNow();
+        this.combat.repelAllForRevive(this.citadel.x, this.citadel.y);
+        this.bossController.resetTelegraphs();
+        this.lastCitadelHp = this.citadel.hp;
+        this.soundSynth.play('levelup');
+        shakeCamera(this, 160, 0.004);
+        this.syncHud();
+        if (this.pendingChoices.length > 0 && !this.isLevelUpPaused) {
+            this.openLevelUpModal();
+        }
+    }
+
+    private makeDoubleGoldHandler(
+        baseBonus: number
+    ): ((onDone: (extraGold: number) => void, onUnavailable: () => void) => void) | undefined {
+        if (baseBonus <= 0 || !isRewardedAdAvailable()) return undefined;
+        let claimed = false;
+        return (onDone, onUnavailable) => {
+            if (claimed) return;
+            showRewardedAd({
+                onReward: () => {
+                    if (claimed) return;
+                    claimed = true;
+                    MetaSaveManager.getInstance().addBankedGold(baseBonus);
+                    this.soundSynth.play('coin');
+                    onDone(baseBonus);
+                },
+                onError: onUnavailable,
+            });
+        };
+    }
+
     private triggerGameOver(): void {
         if (this.isGameOver) return;
+        this.isRevivePromptOpen = false;
         this.isGameOver = true;
         this.runLog.finish('defeat', this.makeRunSnapshot());
         this.isManualPaused = false;
@@ -1604,7 +1703,9 @@ export class Game extends Scene {
                 damageBySource: cloneDamageTotals(this.runState.damageBySource),
             },
             () => showMidgameAd(() => this.scene.restart()),
-            () => showMidgameAd(() => this.scene.start('MainMenu'))
+            () => showMidgameAd(() => this.scene.start('MainMenu')),
+            undefined,
+            this.makeDoubleGoldHandler(result.bankedAdded)
         );
     }
 
@@ -1648,26 +1749,6 @@ export class Game extends Scene {
         }
     }
 
-    /** Tutorial opening card: explains the goal; the run waits behind it */
-    private openTutorialIntro(): void {
-        this.isTutorialIntro = true;
-        this.tweens.pauseAll();
-        this.hero.onPointerUp();
-        this.overlay.showTutorialIntro(
-            () => {
-                this.isTutorialIntro = false;
-                this.overlay.hideModal();
-                this.tweens.resumeAll();
-            },
-            () => {
-                this.isTutorialIntro = false;
-                this.overlay.hideModal();
-                this.tweens.resumeAll();
-                this.endTutorial();
-            }
-        );
-    }
-
     /** Stops the tutorial for good (skipped or finished) and saves that */
     private endTutorial(): void {
         this.coach.dismiss();
@@ -1678,7 +1759,7 @@ export class Game extends Scene {
     }
 
     /** Feeds the tutorial, shows its current tip and points at the thing it talks about */
-    private updateCoach(): void {
+    private updateCoach(dt = 0): void {
         if (!this.coach.isActive) return;
         this.coachMovedDist += Math.hypot(this.hero.x - this.coachLastPos.x, this.hero.y - this.coachLastPos.y);
         this.coachLastPos = { x: this.hero.x, y: this.hero.y };
@@ -1720,7 +1801,18 @@ export class Game extends Scene {
                 this.syncHud();
             }
         }
-        this.waves.holdCountdown = holdsWaveCountdown(step);
+        if (step !== this.coachHoldStep) {
+            this.coachHoldStep = step;
+            this.coachHoldElapsed = 0;
+            this.coachHoldTimedOut = false;
+        } else if (holdsWaveCountdown(step)) {
+            this.coachHoldElapsed += dt;
+            // Safety cap: never stall intermission on 'build' forever if the player doesn't build right away
+            if (step === 'build' && this.coachHoldElapsed >= 25) {
+                this.coachHoldTimedOut = true;
+            }
+        }
+        this.waves.holdCountdown = holdsWaveCountdown(step) && !this.coachHoldTimedOut;
         this.overlay.updateCoachTip(step, () => this.endTutorial(), {
             done: this.coach.doneCount,
             total: COACH_STEPS.length,

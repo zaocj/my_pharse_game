@@ -23,6 +23,8 @@ function meta(over: Partial<MetaSaveData> = {}): MetaSaveData {
         heroesUnlocked: ['ranger'],
         heroSelected: 'ranger',
         heroBestWave: {},
+        lastDailyClaimDay: '',
+        dailyStreak: 0,
         talents: {
             startingGold: 0,
             heroMight: 0,

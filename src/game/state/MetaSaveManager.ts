@@ -33,6 +33,10 @@ export interface MetaSaveData {
     heroSelected: HeroId;
     /** Best wave reached with each hero */
     heroBestWave: Partial<Record<HeroId, number>>;
+    /** Local YYYY-MM-DD when the daily supply bonus was last claimed */
+    lastDailyClaimDay: string;
+    /** Consecutive days the daily supply bonus has been claimed */
+    dailyStreak: number;
     talents: {
         startingGold: number;
         heroMight: number;
@@ -76,6 +80,8 @@ const DEFAULT_SAVE: MetaSaveData = {
     heroesUnlocked: ['ranger'],
     heroSelected: 'ranger',
     heroBestWave: {},
+    lastDailyClaimDay: '',
+    dailyStreak: 0,
     talents: {
         startingGold: 0,
         heroMight: 0,
@@ -87,6 +93,15 @@ const DEFAULT_SAVE: MetaSaveData = {
         extraReroll: 0,
     },
 };
+
+const DAILY_REWARDS: readonly number[] = [50, 80, 110, 140, 175];
+
+function localDayKey(date: Date): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
 
 function clampVolume(raw: unknown, fallback: number): number {
     if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
@@ -141,6 +156,11 @@ export class MetaSaveManager {
                     if (isHeroId(k) && typeof v === 'number' && Number.isFinite(v)) heroBestWave[k] = Math.max(0, Math.floor(v));
                 }
             }
+            const lastDailyClaimDay = typeof parsed.lastDailyClaimDay === 'string' ? parsed.lastDailyClaimDay : '';
+            const dailyStreak =
+                typeof parsed.dailyStreak === 'number' && Number.isFinite(parsed.dailyStreak)
+                    ? Math.max(0, Math.floor(parsed.dailyStreak))
+                    : 0;
             return {
                 bestWave: typeof parsed.bestWave === 'number' ? Math.max(0, Math.floor(parsed.bestWave)) : 0,
                 bankedGold: typeof parsed.bankedGold === 'number' ? Math.max(0, Math.floor(parsed.bankedGold)) : 0,
@@ -164,6 +184,8 @@ export class MetaSaveManager {
                 heroesUnlocked,
                 heroSelected,
                 heroBestWave,
+                lastDailyClaimDay,
+                dailyStreak,
                 talents: {
                     startingGold: clampTalent('startingGold', parsed.talents?.startingGold),
                     heroMight: clampTalent('heroMight', parsed.talents?.heroMight),
@@ -206,6 +228,8 @@ export class MetaSaveManager {
             heroesUnlocked: [...this.data.heroesUnlocked],
             heroSelected: this.data.heroSelected,
             heroBestWave: { ...this.data.heroBestWave },
+            lastDailyClaimDay: this.data.lastDailyClaimDay,
+            dailyStreak: this.data.dailyStreak,
             talents: { ...this.data.talents },
         };
     }
@@ -316,6 +340,53 @@ export class MetaSaveManager {
         this.data.bankedGold += bankedAdded;
         this.persist();
         return { isNewBest, bankedAdded };
+    }
+
+    /** Adds extra banked gold (e.g. from a settlement rewarded-ad bonus). */
+    public addBankedGold(amount: number): void {
+        const extra = Math.max(0, Math.floor(amount));
+        if (extra <= 0) return;
+        this.data.bankedGold += extra;
+        this.persist();
+    }
+
+    /** Returns today's daily supply claim status and tomorrow's D1 return reward preview. */
+    public getDailyStatus(now = new Date()): {
+        claimable: boolean;
+        reward: number;
+        streak: number;
+        tomorrowReward: number;
+    } {
+        const today = localDayKey(now);
+        const claimedToday = this.data.lastDailyClaimDay === today;
+        if (claimedToday) {
+            const streak = Math.max(1, this.data.dailyStreak);
+            const tomorrowStreak = Math.min(DAILY_REWARDS.length, streak + 1);
+            const tomorrowReward = DAILY_REWARDS[tomorrowStreak - 1];
+            return { claimable: false, reward: tomorrowReward, streak, tomorrowReward };
+        }
+        const yesterday = localDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+        const nextStreak =
+            this.data.lastDailyClaimDay === yesterday ? Math.min(DAILY_REWARDS.length, this.data.dailyStreak + 1) : 1;
+        const reward = DAILY_REWARDS[nextStreak - 1];
+        const tomorrowStreak = Math.min(DAILY_REWARDS.length, nextStreak + 1);
+        return {
+            claimable: true,
+            reward,
+            streak: nextStreak,
+            tomorrowReward: DAILY_REWARDS[tomorrowStreak - 1],
+        };
+    }
+
+    /** Claims today's daily supply bonus if unclaimed; returns `{ claimed, reward, streak }`. */
+    public claimDailyBonus(now = new Date()): { claimed: boolean; reward: number; streak: number } {
+        const status = this.getDailyStatus(now);
+        if (!status.claimable) return { claimed: false, reward: 0, streak: status.streak };
+        this.data.lastDailyClaimDay = localDayKey(now);
+        this.data.dailyStreak = status.streak;
+        this.data.bankedGold += status.reward;
+        this.persist();
+        return { claimed: true, reward: status.reward, streak: status.streak };
     }
 
     /**

@@ -209,4 +209,50 @@ describe('CrazyGames bridge with the SDK', () => {
         expect(cg.isPlatformMuted()).toBe(false);
         expect(b).toHaveBeenCalledOnce();
     });
+
+    it('grants rewarded ads only on adFinished, and triggers onError on adError or timeout', async () => {
+        const f = fakeSdk();
+        installGlobals('?useLocalSdk=true', fakeStore(), f.sdk);
+        const cg = await load();
+        await cg.initPlatform();
+        expect(cg.isRewardedAdAvailable()).toBe(true);
+
+        const onReward = vi.fn();
+        const onError = vi.fn();
+        cg.showRewardedAd({ onReward, onError });
+        f.ad().adStarted?.();
+        expect(cg.isPlatformMuted()).toBe(true);
+        f.ad().adFinished?.();
+        expect(cg.isPlatformMuted()).toBe(false);
+        expect(onReward).toHaveBeenCalledOnce();
+        expect(onError).not.toHaveBeenCalled();
+
+        const r2 = vi.fn();
+        const e2 = vi.fn();
+        cg.showRewardedAd({ onReward: r2, onError: e2 });
+        f.ad().adError?.('noFill');
+        expect(r2).not.toHaveBeenCalled();
+        expect(e2).toHaveBeenCalledOnce();
+
+        const r3 = vi.fn();
+        const e3 = vi.fn();
+        cg.showRewardedAd({ onReward: r3, onError: e3 });
+        vi.advanceTimersByTime(10001);
+        expect(r3).not.toHaveBeenCalled();
+        expect(e3).toHaveBeenCalledOnce();
+    });
+
+    it('denies rewarded ad fallback when on a CrazyGames host with SDK blocked', async () => {
+        installGlobals('', fakeStore());
+        const g = globalThis as unknown as Record<string, unknown>;
+        g.location = { search: '', hostname: 'games.crazygames.com' };
+        const cg = await load();
+        await cg.initPlatform();
+        expect(cg.isRewardedAdAvailable()).toBe(false);
+        const onReward = vi.fn();
+        const onError = vi.fn();
+        cg.showRewardedAd({ onReward, onError });
+        expect(onReward).not.toHaveBeenCalled();
+        expect(onError).toHaveBeenCalledOnce();
+    });
 });

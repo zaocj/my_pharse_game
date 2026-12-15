@@ -22,6 +22,8 @@ function makeMeta(): MetaSaveData {
         heroesUnlocked: ['ranger'],
         heroSelected: 'ranger',
         heroBestWave: {},
+        lastDailyClaimDay: '',
+        dailyStreak: 0,
         talents: {
             startingGold: 0,
             heroMight: 0,
@@ -47,28 +49,30 @@ function mulberry32(seed: number): () => number {
 }
 
 describe('P1: linear XP curve', () => {
-    it('needs 70 XP for Lv.2 and xpPerLevel more per level after that', () => {
+    it('needs baseXpToLevel XP for Lv.2 and xpPerLevel more per level after that', () => {
+        const base = BALANCE.baseXpToLevel;
         const step = BALANCE.xpPerLevel;
-        expect(RunState.xpRequiredForLevel(1)).toBe(70);
-        expect(RunState.xpRequiredForLevel(2)).toBe(70 + step);
-        expect(RunState.xpRequiredForLevel(10)).toBe(70 + step * 9);
+        expect(RunState.xpRequiredForLevel(1)).toBe(base);
+        expect(RunState.xpRequiredForLevel(2)).toBe(base + step);
+        expect(RunState.xpRequiredForLevel(10)).toBe(base + step * 9);
     });
 
     it('grants several levels from one big XP gain instead of only one', () => {
+        const base = BALANCE.baseXpToLevel;
         const rs = new RunState(makeMeta());
-        const gained = rs.addXp(70 + (70 + BALANCE.xpPerLevel) + 5);
+        const gained = rs.addXp(base + (base + BALANCE.xpPerLevel) + 5);
         expect(gained).toBe(2);
         expect(rs.level).toBe(3);
         expect(rs.xp).toBe(5);
-        expect(rs.xpToNext).toBe(70 + 2 * BALANCE.xpPerLevel);
+        expect(rs.xpToNext).toBe(base + 2 * BALANCE.xpPerLevel);
     });
 
     it('applies the War College talent to XP gains', () => {
         const meta = makeMeta();
         meta.talents.scholar = 5;
         const rs = new RunState(meta);
-        rs.addXp(50);
-        expect(rs.xp).toBeCloseTo(65);
+        rs.addXp(30);
+        expect(rs.xp).toBeCloseTo(39);
     });
 });
 

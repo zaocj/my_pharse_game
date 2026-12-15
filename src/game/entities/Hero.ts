@@ -542,6 +542,16 @@ export class Hero {
         this.refreshHpBar();
     }
 
+    /** Immediately revives/heals the hero with brief invulnerability (used on Citadel Second-Wind revive). */
+    public reviveNow(): void {
+        if (this.isDead) {
+            this.respawn();
+        } else {
+            this.healFull();
+        }
+        this.invulnTimer = Math.max(this.invulnTimer, 2.0);
+    }
+
     /** Sprite heroes leave a falling paper body where they died (the hero itself jumps to the spawn point). */
     private playDeathCorpse(): void {
         const s = this.bodySprite;

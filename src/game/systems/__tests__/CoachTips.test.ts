@@ -43,12 +43,12 @@ describe('first-run tutorial steps', () => {
         expect(step({ ...inWave, collected: true })).toBe('skill');
     });
 
-    it('teaches building, then the Forge, between waves after wave 1 and holds the countdown', () => {
+    it('teaches building, then non-blocking Forge, between waves after wave 1', () => {
         const after1 = { ...base, movedDist: 200, collected: true, skillUsed: true, wave: 1 };
         expect(step(after1)).toBe('build');
         expect(holdsWaveCountdown('build')).toBe(true);
         expect(step({ ...after1, turretBuilt: true })).toBe('forge');
-        expect(holdsWaveCountdown('forge')).toBe(true);
+        expect(holdsWaveCountdown('forge')).toBe(false);
         expect(step({ ...after1, turretBuilt: true, forgeVisited: true })).toBe('nextWave');
     });
 

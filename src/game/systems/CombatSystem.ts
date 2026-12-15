@@ -2077,6 +2077,27 @@ export class CombatSystem {
         emitter.explode(count, x, y);
     }
 
+    /**
+     * Second-Wind shockwave on Citadel revive: clears enemy projectiles and pushes all living enemies
+     * back outside their front wall line so the player gets a fair breath to regroup.
+     */
+    public repelAllForRevive(citadelX: number, citadelY: number): void {
+        for (const p of this.projectiles) {
+            if (p.kind === 'enemySpear') p.alive = false;
+        }
+        for (const e of this.enemies) {
+            if (!e.alive) continue;
+            const front = FRONTS[e.side];
+            const minOutX = outerEdgeX(front) + front.dir * (e.isBoss ? 72 : 44 + Math.random() * 48);
+            const targetX = front.dir < 0 ? Math.min(e.x, minOutX) : Math.max(e.x, minOutX);
+            e.reposition(Phaser.Math.Clamp(targetX, 24, 1256), e.y);
+            e.attackCooldown = Math.max(e.attackCooldown, e.isBoss ? 1.1 : 0.75);
+        }
+        this.playHealPulse(citadelX, citadelY, 340);
+        this.spawnShards(citadelX, citadelY, PALETTE.heroSage, 14);
+        this.spawnShards(citadelX, citadelY, PALETTE.goldMustard, 10);
+    }
+
     private drawTrails(): void {
         const g = this.trailGfx;
         g.clear();

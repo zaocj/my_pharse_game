@@ -6,8 +6,9 @@
  *   → build a tower → visit the Forge → call the next wave → done card
  *
  * plus a contextual "repair the wall" tip whenever a wall is damaged while the tutorial runs.
- * Each tip clears itself once the player does the thing it describes. While a "do this first" tip
- * is up between waves (move / build / forge) the wave countdown is held, so nobody gets rushed.
+ * Each tip clears itself once the player does the thing it describes. While an essential tip
+ * is up before/between waves (move / build) the wave countdown is held, so nobody gets rushed;
+ * Forge remains non-blocking so players never get stalled between waves.
  *
  * Step logic here is pure (unit-tested). Persistence lives in MetaSaveManager (`tutorialDone`).
  */
@@ -66,7 +67,7 @@ function isShowable(step: CoachStep, s: CoachSnapshot): boolean {
             return s.waveActive;
         case 'build':
         case 'forge':
-            // Starting gold is 0: the wave-1 bounty pays for the first tower, so teach it after wave 1
+            // Teach building / Forge after wave 1 once the wave-1 bounty has landed
             return !s.waveActive && s.wave >= 1;
         case 'nextWave':
             return !s.waveActive;
@@ -102,7 +103,7 @@ export function isCoachComplete(done: ReadonlySet<CoachStep>, s: CoachSnapshot):
 
 /** Tips that hold the between-wave countdown until the player has done them */
 export function holdsWaveCountdown(step: CoachStep | null): boolean {
-    return step === 'move' || step === 'build' || step === 'forge';
+    return step === 'move' || step === 'build';
 }
 
 export class CoachTips {

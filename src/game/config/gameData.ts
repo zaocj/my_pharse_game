@@ -982,7 +982,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.startingGold.effect',
         effectPerLevel: 25,
         maxLevel: 5,
-        baseCost: 70,
+        baseCost: 45,
         costGrowth: 2.0,
     },
     {
@@ -992,7 +992,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.heroMight.effect',
         effectPerLevel: 12,
         maxLevel: 5,
-        baseCost: 80,
+        baseCost: 50,
         costGrowth: 2.0,
     },
     {
@@ -1002,7 +1002,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.wallArmor.effect',
         effectPerLevel: 15,
         maxLevel: 5,
-        baseCost: 75,
+        baseCost: 50,
         costGrowth: 2.0,
     },
     {
@@ -1022,7 +1022,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.heroVitality.effect',
         effectPerLevel: 15,
         maxLevel: 5,
-        baseCost: 70,
+        baseCost: 45,
         costGrowth: 2.0,
     },
     {
@@ -1032,7 +1032,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.scholar.effect',
         effectPerLevel: 6,
         maxLevel: 5,
-        baseCost: 80,
+        baseCost: 55,
         costGrowth: 2.0,
     },
     {
@@ -1042,7 +1042,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.turretMight.effect',
         effectPerLevel: 8,
         maxLevel: 5,
-        baseCost: 85,
+        baseCost: 55,
         costGrowth: 2.0,
     },
     {
@@ -1052,7 +1052,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
         effectKey: 'meta.extraReroll.effect',
         effectPerLevel: 1,
         maxLevel: 3,
-        baseCost: 140,
+        baseCost: 120,
         costGrowth: 2.2,
     },
 ];

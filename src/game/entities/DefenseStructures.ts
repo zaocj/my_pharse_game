@@ -123,6 +123,13 @@ export class CitadelCore {
         this.refreshHpBar();
     }
 
+    /** Restores the Citadel to at least `ratio` of max HP on a Second-Wind revive. */
+    public restoreForRevive(ratio: number): void {
+        const target = Math.max(1, Math.round(this.maxHp * ratio));
+        this.hp = Math.min(this.maxHp, Math.max(this.hp, target));
+        this.refreshHpBar();
+    }
+
     public scaleMaxHp(factor: number, healRatio: number): void {
         this.maxHp = Math.round(this.maxHp * factor);
         this.hp = Math.min(this.maxHp, Math.round(this.hp + this.maxHp * healRatio));
@@ -268,6 +275,21 @@ export class WallSegment {
     public repairFull(): void {
         const wasBreached = this.hp <= 0;
         this.hp = this.maxHp;
+        this.redraw();
+        if (wasBreached) {
+            this.container.setPosition(this.x, this.y);
+            wallRebuild(this.scene, this.container, this.x, this.y, this.height);
+        } else {
+            repairPuff(this.scene, this.x, this.y);
+        }
+    }
+
+    /** Restores breached or heavily damaged walls up to `ratio` of max HP on revive. */
+    public restorePartial(ratio: number): void {
+        const target = Math.max(1, Math.round(this.maxHp * ratio));
+        if (this.hp >= target) return;
+        const wasBreached = this.hp <= 0;
+        this.hp = target;
         this.redraw();
         if (wasBreached) {
             this.container.setPosition(this.x, this.y);

@@ -691,6 +691,17 @@ export class Enemy {
         this.container.setPosition(this.x, this.y);
     }
 
+    /** Moves the unit cleanly without velocity-sampling spikes (e.g. revive knockback). */
+    public reposition(x: number, y: number): void {
+        this.x = x;
+        this.y = y;
+        this.lastSampleX = x;
+        this.lastSampleY = y;
+        this.velX = 0;
+        this.velY = 0;
+        this.container.setPosition(x, y);
+    }
+
     public moveToward(tx: number, ty: number, dt: number): void {
         const dx = tx - this.x;
         const dy = ty - this.y;

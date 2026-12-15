@@ -8,8 +8,8 @@ import { t } from '../i18n/I18nManager';
 const LOAD_PROGRESS_SHARE = 0.92;
 
 /**
- * Single-frame red origami enemy PNGs present in public/assets/sprites/.
- * Bosses use 2x4 animated spritesheets (boss-colossus / boss-mothership / boss-siegeTower).
+ * Single-frame red origami enemy WebP sprites present in public/assets/sprites/.
+ * Boss spritesheets (boss-colossus / boss-mothership / boss-siegeTower) are lazy-loaded in Game.create().
  */
 const DELIVERED_ENEMY_SPRITES: readonly string[] = [
     'infantry',
@@ -25,8 +25,6 @@ const DELIVERED_ENEMY_SPRITES: readonly string[] = [
     'mender',
     'crane',
 ];
-
-const DELIVERED_BOSS_SHEETS: readonly string[] = ['colossus', 'mothership', 'siegeTower'];
 
 export class Preloader extends Scene {
     private barFill: Phaser.GameObjects.Rectangle | null = null;
@@ -67,39 +65,32 @@ export class Preloader extends Scene {
         });
 
         // Paper-craft UI & map art: world structures use these when present
-        this.load.image('ui-coin', 'assets/ui/icon-coin.png');
-        this.load.image('map-desk', 'assets/map/map-desk.jpg');
-        this.load.image('citadel', 'assets/map/citadel.png');
-        this.load.image('armory', 'assets/map/armory.png');
-        this.load.image('wall-segment', 'assets/map/wall-segment.png');
-        this.load.image('wall-gate', 'assets/map/wall-gate.png');
-        this.load.image('outpost-barricade', 'assets/map/outpost-barricade.png');
-        this.load.spritesheet('turret-slot', 'assets/map/turret-slot.png', { frameWidth: 128, frameHeight: 128 });
+        this.load.image('ui-coin', 'assets/ui/icon-coin.webp');
+        this.load.image('map-desk', 'assets/map/map-desk.webp');
+        this.load.image('citadel', 'assets/map/citadel.webp');
+        this.load.image('armory', 'assets/map/armory.webp');
+        this.load.image('wall-segment', 'assets/map/wall-segment.webp');
+        this.load.image('wall-gate', 'assets/map/wall-gate.webp');
+        this.load.image('outpost-barricade', 'assets/map/outpost-barricade.webp');
+        this.load.spritesheet('turret-slot', 'assets/map/turret-slot.webp', { frameWidth: 128, frameHeight: 128 });
         // Split origami towers: base + rotating head (4 frames each of 128x128: Lv1, Lv2, Lv3A, Lv3B)
         for (const type of ['frost', 'archer', 'mortar'] as const) {
-            this.load.spritesheet(`tower-${type}-base`, `assets/sprites/tower-${type}-base.png`, {
+            this.load.spritesheet(`tower-${type}-base`, `assets/sprites/tower-${type}-base.webp`, {
                 frameWidth: 128,
                 frameHeight: 128,
             });
-            this.load.spritesheet(`tower-${type}-head`, `assets/sprites/tower-${type}-head.png`, {
+            this.load.spritesheet(`tower-${type}-head`, `assets/sprites/tower-${type}-head.webp`, {
                 frameWidth: 128,
                 frameHeight: 128,
             });
         }
         // Hero sprite sheets: 6 columns x 5 rows of 128px cells (idle / run / attack / hit / death), feet at (64, 118)
         for (const id of ['ranger', 'vanguard', 'engineer']) {
-            this.load.spritesheet(`hero-${id}`, `assets/sprites/hero-${id}.png`, { frameWidth: 128, frameHeight: 128 });
+            this.load.spritesheet(`hero-${id}`, `assets/sprites/hero-${id}.webp`, { frameWidth: 128, frameHeight: 128 });
         }
         // Red origami enemy sprites (single-frame chibi cardstock figures facing right)
         for (const id of DELIVERED_ENEMY_SPRITES) {
-            this.load.image(`enemy-${id}`, `assets/sprites/enemy-${id}.png`);
-        }
-        // Animated Boss spritesheets: 2 rows x 4 cols of 256x256 cells (row 0 = walk/fly, row 1 = attack)
-        for (const id of DELIVERED_BOSS_SHEETS) {
-            this.load.spritesheet(`boss-${id}`, `assets/sprites/boss-${id}.png`, {
-                frameWidth: 256,
-                frameHeight: 256,
-            });
+            this.load.image(`enemy-${id}`, `assets/sprites/enemy-${id}.webp`);
         }
     }
 

@@ -8,9 +8,9 @@ import { downloadRunLogs, isRunLogExportEnabled } from '../state/RunLog';
 /** Dev / ?log builds only: a button that downloads the stored run logs as JSON. */
 /** Paper-craft UI art (public/assets/ui, from jack's generated sheet). */
 const UI_IMG = {
-    coin: '<img class="bb-ico-img" src="assets/ui/icon-coin.png" alt="" aria-hidden="true">',
-    xp: '<img class="bb-ico-img" src="assets/ui/icon-xp.png" alt="" aria-hidden="true">',
-    heart: '<img class="bb-ico-img" src="assets/ui/icon-heart.png" alt="" aria-hidden="true">',
+    coin: '<img class="bb-ico-img" src="assets/ui/icon-coin.webp" alt="" aria-hidden="true">',
+    xp: '<img class="bb-ico-img" src="assets/ui/icon-xp.webp" alt="" aria-hidden="true">',
+    heart: '<img class="bb-ico-img" src="assets/ui/icon-heart.webp" alt="" aria-hidden="true">',
 } as const;
 
 function runLogExportButton(): string {
@@ -28,15 +28,15 @@ function bindRunLogExport(slot: HTMLElement): void {
 function heroSpriteHtml(heroId: string, size = 84, frame = 0): string {
     const x = ((frame % 6) / 5) * 100;
     const y = (Math.floor(frame / 6) / 4) * 100;
-    return `<div class="bb-sprite" style="width:${size}px;height:${size}px;background-image:url('assets/sprites/hero-${heroId}.png');background-size:600% 500%;background-position:${x}% ${y}%"></div>`;
+    return `<div class="bb-sprite" style="width:${size}px;height:${size}px;background-image:url('assets/sprites/hero-${heroId}.webp');background-size:600% 500%;background-position:${x}% ${y}%"></div>`;
 }
 
 /** Composite frame of a split origami tower (base + head sheets, 4 cells of 128x128). */
 function towerSpriteHtml(type: string, frame: number, size = 80): string {
     const pos = `${(frame / 3) * 100}% 0`;
     return `<div class="bb-tower-composite" style="width:${size}px;height:${size}px">
-        <div class="bb-sprite bb-tower-layer" style="background-image:url('assets/sprites/tower-${type}-base.png');background-size:400% 100%;background-position:${pos}"></div>
-        <div class="bb-sprite bb-tower-layer bb-tower-head-layer" style="background-image:url('assets/sprites/tower-${type}-head.png');background-size:400% 100%;background-position:${pos}"></div>
+        <div class="bb-sprite bb-tower-layer" style="background-image:url('assets/sprites/tower-${type}-base.webp');background-size:400% 100%;background-position:${pos}"></div>
+        <div class="bb-sprite bb-tower-layer bb-tower-head-layer" style="background-image:url('assets/sprites/tower-${type}-head.webp');background-size:400% 100%;background-position:${pos}"></div>
     </div>`;
 }
 
@@ -59,9 +59,9 @@ function paperCardArt(badgeId: string, heroId: string): string | null {
         case 'allTowers':
             return towerSpriteHtml('archer', 0, 50) + towerSpriteHtml('frost', 0, 50) + towerSpriteHtml('mortar', 0, 50);
         case 'economy':
-            return img('assets/ui/icon-coin.png', 40) + img('assets/ui/icon-coin.png', 54) + img('assets/ui/icon-coin.png', 40);
+            return img('assets/ui/icon-coin.webp', 40) + img('assets/ui/icon-coin.webp', 54) + img('assets/ui/icon-coin.webp', 40);
         case 'fortress':
-            return img('assets/map/citadel.png', 78);
+            return img('assets/map/citadel.webp', 78);
         default:
             return null;
     }
@@ -89,6 +89,7 @@ import type { TranslationKey } from '../i18n/en';
 import { I18nManager, t } from '../i18n/I18nManager';
 import type { CoachStep } from '../systems/CoachTips';
 import { MetaSaveData, MetaSaveManager } from '../state/MetaSaveManager';
+import { SoundSynth } from '../audio/SoundSynth';
 import { buildDamageBreakdown, DAMAGE_SOURCE_META, DamageTotals, formatDamage } from '../state/DamageStats';
 import { RunState } from '../state/RunState';
 import { BossHudSnapshot } from '../systems/BossController';
@@ -348,7 +349,7 @@ export class DomOverlay {
                         <aside class="bb-paper-card bb-mm-rail">
                             <div class="bb-mm-brand">
                                 <div class="bb-mm-brand-row">
-                                    <img class="bb-logo-badge" src="assets/ui/logo-badge.png" alt="" width="52" height="52">
+                                    <img class="bb-logo-badge" src="assets/ui/logo-badge.webp" alt="" width="52" height="52">
                                     <div class="bb-mm-brand-text">
                                         <span class="bb-badge bb-badge-sage" data-mm="badge"></span>
                                         <h1 class="bb-mm-title" data-mm="title"></h1>
@@ -361,13 +362,23 @@ export class DomOverlay {
                                 <button class="bb-btn bb-btn-primary bb-mm-play-btn" data-action="play">
                                     <span class="bb-mm-play-label">
                                         <span data-mm="play-label"></span>
-                                        <span class="bb-mm-dot" data-mm="play-hero-dot" aria-hidden="true"></span>
                                     </span>
                                     <span class="bb-mm-play-meta" data-mm="play-meta"></span>
                                 </button>
                             </div>
 
+                            <button class="bb-mm-daily" type="button" data-action="claim-daily">
+                                <span data-mm="daily-text"></span>
+                            </button>
+
                             <nav class="bb-mm-nav">
+                                <button class="bb-mm-nav-btn" data-action="open-prep">
+                                    <span class="bb-mm-nav-title" data-mm="nav-prep-title"></span>
+                                    <span class="bb-mm-nav-right">
+                                        <span class="bb-mm-nav-meta" data-mm="nav-prep-meta"></span>
+                                        <span class="bb-mm-dot" data-mm="play-hero-dot" aria-hidden="true"></span>
+                                    </span>
+                                </button>
                                 <button class="bb-mm-nav-btn" data-nav="talents">
                                     <span class="bb-mm-nav-title" data-mm="nav-talents-title"></span>
                                     <span class="bb-mm-nav-right">
@@ -390,15 +401,22 @@ export class DomOverlay {
                     `;
                     leftDock.querySelector('[data-action="play"]')?.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        // Nothing to pick yet (one hero, no Beacon Levels): one click lands in gameplay (CrazyGames rule)
-                        const now = metaMgr.getData();
-                        if (now.heroesUnlocked.length <= 1 && now.heatUnlocked === 0) {
-                            options.onPlay();
-                            return;
-                        }
+                        // Always 1-click into gameplay for maximum conversion; Hero/Heat setup lives in Loadout.
+                        options.onPlay();
+                    });
+                    leftDock.querySelector('[data-action="open-prep"]')?.addEventListener('click', (e) => {
+                        e.stopPropagation();
                         mode = 'prep';
                         activeTab = null;
                         render();
+                    });
+                    leftDock.querySelector('[data-action="claim-daily"]')?.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const res = metaMgr.claimDailyBonus();
+                        if (res.claimed) {
+                            SoundSynth.getInstance().play('coin');
+                            render();
+                        }
                     });
                     leftDock.querySelector('[data-action="mute"]')?.addEventListener('click', (e) => {
                         e.stopPropagation();
@@ -426,7 +444,24 @@ export class DomOverlay {
                 setText('[data-mm="title"]', t('menu.title'), leftDock);
                 setText('[data-mm="subtitle"]', t('menu.subtitle'), leftDock);
                 setText('[data-mm="play-label"]', `▶ ${t('menu.play')}`, leftDock);
-                setText('[data-mm="play-meta"]', t('menu.playSub'), leftDock);
+                setText('[data-mm="play-meta"]', `${t(selectedHero.nameKey)} · ${heatSummary}`, leftDock);
+
+                const daily = metaMgr.getDailyStatus();
+                const dailyBtn = leftDock.querySelector<HTMLButtonElement>('[data-action="claim-daily"]');
+                if (dailyBtn) {
+                    dailyBtn.classList.toggle('is-claimable', daily.claimable);
+                    dailyBtn.disabled = !daily.claimable;
+                    setText(
+                        '[data-mm="daily-text"]',
+                        daily.claimable
+                            ? t('daily.claim', { gold: daily.reward, day: daily.streak })
+                            : t('daily.claimed', { gold: daily.tomorrowReward }),
+                        dailyBtn
+                    );
+                }
+
+                setText('[data-mm="nav-prep-title"]', t('menu.navLoadout'), leftDock);
+                setText('[data-mm="nav-prep-meta"]', t(selectedHero.nameKey), leftDock);
                 setVisible('[data-mm="play-hero-dot"]', canBuyHero, leftDock);
 
                 setText('[data-mm="nav-talents-title"]', t('menu.navTalents'), leftDock);
@@ -601,7 +636,7 @@ export class DomOverlay {
                     <div class="bb-hero-info">
                         <div class="bb-hero-desc">${t(def.descKey)}</div>
                         <div class="bb-hero-skill">
-                            <img class="bb-hero-skill-ico" src="assets/ui/skill-${def.skill}.png" alt="" aria-hidden="true">
+                            <img class="bb-hero-skill-ico" src="assets/ui/skill-${def.skill}.webp" alt="" aria-hidden="true">
                             <span>Q · ${t(SKILL_DEFS[def.skill].nameKey)}</span>
                         </div>
                         <div class="bb-hero-foot">
@@ -757,7 +792,7 @@ export class DomOverlay {
         btn.classList.toggle('is-ready', ready);
         const icon = document.getElementById('hud-skill-icon') as HTMLImageElement | null;
         if (icon) {
-            const nextSrc = `assets/ui/skill-${s.skill}.png`;
+            const nextSrc = `assets/ui/skill-${s.skill}.webp`;
             if (icon.getAttribute('src') !== nextSrc) icon.setAttribute('src', nextSrc);
         }
         const name = document.getElementById('hud-skill-name');
@@ -850,38 +885,6 @@ export class DomOverlay {
             e.stopPropagation();
             onSkip();
         });
-    }
-
-    /** Tutorial opening card (modal): the goal in three lines, then start or skip */
-    public showTutorialIntro(onStart: () => void, onSkip: () => void): void {
-        const slot = document.getElementById('hud-modal-slot');
-        if (!slot) return;
-        slot.innerHTML = `
-            <div class="bb-modal-backdrop">
-                <div class="bb-paper-card bb-tutorial-card" role="dialog" aria-label="${t('tutorial.title')}">
-                    <div class="bb-badge bb-badge-mint">${t('tutorial.badge')}</div>
-                    <h2 class="bb-modal-title">${t('tutorial.title')}</h2>
-                    <ol class="bb-tutorial-list">
-                        <li>${t('tutorial.goal')}</li>
-                        <li>${t('tutorial.enemies')}</li>
-                        <li>${t('tutorial.loop')}</li>
-                    </ol>
-                    <div class="bb-tutorial-actions">
-                        <button class="bb-btn bb-btn-primary" type="button" data-action="tutorial-start">${t('tutorial.start')}</button>
-                        <button class="bb-btn bb-btn-ghost" type="button" data-action="tutorial-skip">${t('tutorial.skip')}</button>
-                    </div>
-                </div>
-            </div>
-        `;
-        slot.querySelector('[data-action="tutorial-start"]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            onStart();
-        });
-        slot.querySelector('[data-action="tutorial-skip"]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            onSkip();
-        });
-        slot.querySelector<HTMLButtonElement>('[data-action="tutorial-start"]')?.focus();
     }
 
     /** Short toast when the tutorial has been completed */
@@ -1019,6 +1022,30 @@ export class DomOverlay {
             const s = document.getElementById('hud-toast-slot');
             if (s) s.innerHTML = '';
         }, 4000);
+    }
+
+    /** Urgent directional / tactical alert toast (e.g. Wave 4 first west-side assault). */
+    public showWarningToast(badge: string, body: string): void {
+        this.activeToastEnemy = null;
+        this.activeToastAffixes = null;
+        this.activeToastEvolution = null;
+        const slot = document.getElementById('hud-toast-slot');
+        if (slot) {
+            slot.innerHTML = `
+                <div class="bb-discovery-toast">
+                    <div class="bb-discovery-head">
+                        <span class="bb-badge bb-badge-coral">${badge}</span>
+                    </div>
+                    <div class="bb-discovery-tip">${body}</div>
+                </div>
+            `;
+        }
+        if (this.toastTimerId !== null) window.clearTimeout(this.toastTimerId);
+        this.toastTimerId = window.setTimeout(() => {
+            this.toastTimerId = null;
+            const s2 = document.getElementById('hud-toast-slot');
+            if (s2) s2.innerHTML = '';
+        }, 5500);
     }
 
     private renderEvolutionToast(evo: CardEvolutionDef): void {
@@ -1650,19 +1677,136 @@ export class DomOverlay {
         render();
     }
 
+    /** True while the Citadel has an active Second-Wind rewarded ad option (used by Game Over/Revive UI). */
+    public showReviveModal(
+        onWatchAd: (handlers: { onUnavailable: () => void }) => void,
+        onDecline: () => void
+    ): void {
+        const slot = document.getElementById('hud-modal-slot');
+        if (!slot) return;
+        let loading = false;
+        let unavailable = false;
+
+        const render = () => {
+            slot.innerHTML = `
+                <div class="bb-modal-backdrop">
+                    <div class="bb-paper-card bb-pause-card bb-revive-card" role="dialog" aria-label="${t('revive.title')}">
+                        <div class="bb-badge bb-badge-gold">${t('revive.badge')}</div>
+                        <h2 class="bb-modal-title">${t('revive.title')}</h2>
+                        <p class="bb-modal-sub">${t('revive.desc')}</p>
+                        ${unavailable ? `<p class="bb-ad-note">${t('ad.unavailable')}</p>` : ''}
+                        <div class="bb-pause-actions">
+                            <button class="bb-btn bb-btn-gold bb-btn-lg" type="button" data-action="revive-ad" ${loading ? 'disabled' : ''}>
+                                ${loading ? t('ad.loading') : t('revive.watch')}
+                            </button>
+                            <button class="bb-btn bb-btn-ghost" type="button" data-action="revive-decline" ${loading ? 'disabled' : ''}>
+                                ${t('revive.decline')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            slot.querySelector('[data-action="revive-ad"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (loading) return;
+                loading = true;
+                unavailable = false;
+                render();
+                onWatchAd({
+                    onUnavailable: () => {
+                        loading = false;
+                        unavailable = true;
+                        render();
+                    },
+                });
+            });
+            slot.querySelector('[data-action="revive-decline"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (loading) return;
+                onDecline();
+            });
+        };
+
+        this.activeModalRerender = render;
+        render();
+    }
+
     public showGameOverModal(
         stats: SettlementStats,
         onPlayAgain: () => void,
         onMainMenu: () => void,
-        onContinueEndless?: () => void
+        onContinueEndless?: () => void,
+        onDoubleGold?: (onDone: (extraGold: number) => void, onUnavailable: () => void) => void
     ): void {
         const slot = document.getElementById('hud-modal-slot');
         if (!slot) return;
         const metaMgr = MetaSaveManager.getInstance();
         const isVictory = stats.victoryBonus !== undefined;
+        const baseBonus = stats.bankedAdded;
+        let doubledExtra = 0;
+        let adLoading = false;
+        let adUnavailable = false;
+        let unlockedHeroMsg: HeroId | null = null;
+
+        const renderHeroGoal = (meta: MetaSaveData): string => {
+            if (unlockedHeroMsg) {
+                const uDef = HERO_DEFS[unlockedHeroMsg];
+                return `
+                    <div class="bb-hero-goal is-unlocked">
+                        <div class="bb-hero-goal-portrait">${heroSpriteHtml(unlockedHeroMsg, 44)}</div>
+                        <div class="bb-hero-goal-body">
+                            <span class="bb-badge bb-badge-mint">${t('gameover.nextHero')}</span>
+                            <div class="bb-hero-goal-title">${t('gameover.heroUnlocked', { name: t(uDef.nameKey) })}</div>
+                        </div>
+                    </div>
+                `;
+            }
+            const nextId = HERO_ORDER.find((id) => !meta.heroesUnlocked.includes(id));
+            if (!nextId) return '';
+            const def = HERO_DEFS[nextId];
+            const pct = Math.min(100, Math.round((meta.bankedGold / def.unlockCost) * 100));
+            const left = Math.max(0, def.unlockCost - meta.bankedGold);
+            const ready = left === 0;
+            return `
+                <div class="bb-hero-goal">
+                    <div class="bb-hero-goal-portrait">${heroSpriteHtml(nextId, 44)}</div>
+                    <div class="bb-hero-goal-body">
+                        <div class="bb-hero-goal-head">
+                            <span class="bb-hero-goal-title">${t('gameover.nextHero')} · ${t(def.nameKey)}</span>
+                            <span class="bb-hero-goal-prog">${Math.min(meta.bankedGold, def.unlockCost)}g / ${def.unlockCost}g</span>
+                        </div>
+                        <div class="bb-bar-track bb-hero-goal-track">
+                            <div class="bb-bar-fill bb-hero-goal-fill" style="width:${pct}%"></div>
+                        </div>
+                    </div>
+                    ${
+                        ready
+                            ? `<button class="bb-btn bb-btn-gold bb-btn-sm" type="button" data-action="unlock-next-hero" data-hero-id="${nextId}">${t('gameover.heroReady', { name: t(def.nameKey) })}</button>`
+                            : `<span class="bb-hero-goal-left">${t('gameover.heroLeft', { gold: left })}</span>`
+                    }
+                </div>
+            `;
+        };
 
         const render = () => {
             const meta = metaMgr.getData();
+            const daily = metaMgr.getDailyStatus();
+            const showDoubleBanner = baseBonus > 0 && (Boolean(onDoubleGold) || doubledExtra > 0);
+            const adBannerHtml = !showDoubleBanner
+                ? ''
+                : doubledExtra > 0
+                  ? `<div class="bb-ad-banner is-claimed">
+                        <span class="bb-ad-banner-text">${t('gameover.doubledDone', { gold: doubledExtra })}</span>
+                    </div>`
+                  : `<div class="bb-ad-banner">
+                        <div class="bb-ad-banner-copy">
+                            <span class="bb-ad-banner-text">${t('gameover.doublePrompt', { gold: baseBonus })}</span>
+                            ${adUnavailable ? `<span class="bb-ad-note">${t('ad.unavailable')}</span>` : ''}
+                        </div>
+                        <button class="bb-btn bb-btn-gold bb-btn-sm" type="button" data-action="double-gold" ${adLoading ? 'disabled' : ''}>
+                            ${adLoading ? t('ad.loading') : t('gameover.doubleBtn', { gold: baseBonus })}
+                        </button>
+                    </div>`;
             slot.innerHTML = `
                 <div class="bb-modal-backdrop">
                     <div class="bb-paper-card bb-gameover-card">
@@ -1716,12 +1860,16 @@ export class DomOverlay {
                             }
                         </div>
 
+                        ${adBannerHtml}
+                        <div data-gameover="hero-goal-slot">${renderHeroGoal(meta)}</div>
                         ${stats.damageBySource ? this.renderDamageBreakdown(stats.damageBySource, false) : ''}
 
                         <div class="bb-section-title">${t('gameover.upgradeTalents')}</div>
                         <div class="bb-meta-grid">
                             ${this.renderMetaUpgradeCards(meta, metaMgr)}
                         </div>
+
+                        <div class="bb-gameover-daily-hint">${t('daily.tomorrowHint', { gold: daily.tomorrowReward })}</div>
 
                         <div class="bb-gameover-footer">
                             ${runLogExportButton()}
@@ -1738,6 +1886,26 @@ export class DomOverlay {
             `;
 
             bindRunLogExport(slot);
+            slot.querySelector('[data-action="double-gold"]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!onDoubleGold || adLoading || doubledExtra > 0) return;
+                adLoading = true;
+                adUnavailable = false;
+                render();
+                onDoubleGold(
+                    (extra) => {
+                        adLoading = false;
+                        doubledExtra = extra;
+                        stats.bankedAdded += extra;
+                        render();
+                    },
+                    () => {
+                        adLoading = false;
+                        adUnavailable = true;
+                        render();
+                    }
+                );
+            });
             slot.querySelector('[data-action="again"]')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 onPlayAgain();
@@ -1750,16 +1918,34 @@ export class DomOverlay {
                 e.stopPropagation();
                 onMainMenu();
             });
+            const bindHeroGoalUnlock = () => {
+                slot.querySelector<HTMLButtonElement>('[data-action="unlock-next-hero"]')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = (e.currentTarget as HTMLElement).dataset.heroId;
+                    if (!isHeroId(id)) return;
+                    if (metaMgr.unlockHero(id)) {
+                        unlockedHeroMsg = id;
+                        SoundSynth.getInstance().play('levelup');
+                        refreshMeta();
+                    }
+                });
+            };
             const refreshMeta = () => {
                 const updated = metaMgr.getData();
                 const goldEl = slot.querySelector<HTMLElement>('[data-gameover="banked-gold"]');
                 if (goldEl) goldEl.innerHTML = `${updated.bankedGold}g <small>(+${stats.bankedAdded}g)</small>`;
+                const goalSlot = slot.querySelector<HTMLElement>('[data-gameover="hero-goal-slot"]');
+                if (goalSlot) {
+                    goalSlot.innerHTML = renderHeroGoal(updated);
+                    bindHeroGoalUnlock();
+                }
                 const gridEl = slot.querySelector<HTMLElement>('.bb-meta-grid');
                 if (gridEl) {
                     gridEl.innerHTML = this.renderMetaUpgradeCards(updated, metaMgr);
                     this.bindMetaUpgradeButtons(metaMgr, refreshMeta, gridEl);
                 }
             };
+            bindHeroGoalUnlock();
             this.bindMetaUpgradeButtons(metaMgr, refreshMeta, slot);
         };
 

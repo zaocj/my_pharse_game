@@ -68,4 +68,24 @@ describe('MetaSaveManager settings', () => {
         store.set(KEY, JSON.stringify({ bestWave: 0 }));
         expect(MetaSaveManager.getInstance().isTutorialDone()).toBe(true);
     });
+
+    it('tracks daily supply streaks and prevents claiming twice on the same day', () => {
+        const { mgr } = freshManager({ bestWave: 1 });
+        const day1 = new Date(2026, 11, 15, 10, 0, 0);
+        expect(mgr.getDailyStatus(day1)).toEqual({ claimable: true, reward: 50, streak: 1, tomorrowReward: 80 });
+        expect(mgr.claimDailyBonus(day1)).toEqual({ claimed: true, reward: 50, streak: 1 });
+        expect(mgr.getData().bankedGold).toBe(50);
+        expect(mgr.claimDailyBonus(day1)).toEqual({ claimed: false, reward: 0, streak: 1 });
+        expect(mgr.getDailyStatus(day1).claimable).toBe(false);
+
+        // Consecutive day escalates streak and reward
+        const day2 = new Date(2026, 11, 16, 9, 0, 0);
+        expect(mgr.getDailyStatus(day2).streak).toBe(2);
+        expect(mgr.claimDailyBonus(day2)).toEqual({ claimed: true, reward: 80, streak: 2 });
+        expect(mgr.getData().bankedGold).toBe(130);
+
+        // Skipping a day resets streak back to 1
+        const day4 = new Date(2026, 11, 18, 9, 0, 0);
+        expect(mgr.claimDailyBonus(day4)).toEqual({ claimed: true, reward: 50, streak: 1 });
+    });
 });

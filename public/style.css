@@ -530,6 +530,134 @@ html, body {
     text-align: center;
 }
 
+.bb-revive-card {
+    max-width: 460px;
+}
+
+.bb-ad-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    background: rgba(253, 203, 110, 0.22);
+    border: 1.5px solid rgba(214, 158, 46, 0.45);
+    border-radius: 13px;
+}
+
+.bb-ad-banner.is-claimed {
+    background: rgba(85, 239, 196, 0.22);
+    border-color: rgba(0, 184, 148, 0.45);
+    justify-content: center;
+}
+
+.bb-ad-banner-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    text-align: left;
+}
+
+.bb-ad-banner-text {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--slate-dark);
+}
+
+.bb-ad-note {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #B84C33;
+}
+
+.bb-ad-banner-copy .bb-ad-note {
+    margin: 0;
+}
+
+.bb-hero-goal {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    background: var(--paper-bg);
+    border: 1.5px solid var(--paper-grid);
+    border-radius: 13px;
+}
+
+.bb-hero-goal.is-unlocked {
+    background: rgba(85, 239, 196, 0.22);
+    border-color: rgba(0, 184, 148, 0.45);
+}
+
+.bb-hero-goal-portrait {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--paper-card);
+    border: 1px solid var(--paper-grid);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.bb-hero-goal-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    text-align: left;
+}
+
+.bb-hero-goal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.bb-hero-goal-title {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--slate-dark);
+}
+
+.bb-hero-goal-prog {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--gold-dark);
+    white-space: nowrap;
+}
+
+.bb-hero-goal-track {
+    height: 7px;
+}
+
+.bb-hero-goal-fill {
+    background: var(--gold);
+}
+
+.bb-hero-goal-left {
+    flex: none;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--slate-mid);
+    white-space: nowrap;
+}
+
+.bb-gameover-daily-hint {
+    margin: -6px 0 12px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--sage-dark);
+    text-align: center;
+}
+
 .bb-menu-top-row {
     display: flex;
     justify-content: space-between;
@@ -1794,20 +1922,20 @@ html, body {
     box-shadow: none;
     padding: 0 2px 2px;
     gap: 8px;
-    border-image: url('assets/ui/card-frame-common.png') 78 68 74 68 fill / 28px 24px 26px stretch;
+    border-image: url('assets/ui/card-frame-common.webp') 78 68 74 68 fill / 28px 24px 26px stretch;
     filter: drop-shadow(3px 5px 0 rgba(47, 53, 66, 0.14));
 }
 .bb-choice-card.bb-rarity-rare {
     border-width: 22px 24px 24px;
-    border-image: url('assets/ui/card-frame-rare.png') 76 68 68 68 fill / 22px 24px 24px / 6px 0 0 0 stretch;
+    border-image: url('assets/ui/card-frame-rare.webp') 76 68 68 68 fill / 22px 24px 24px / 6px 0 0 0 stretch;
 }
 .bb-choice-card.bb-rarity-epic {
     border-width: 26px 26px 28px;
-    border-image: url('assets/ui/card-frame-epic.png') 94 74 78 74 fill / 26px 26px 28px / 8px 0 0 0 stretch;
+    border-image: url('assets/ui/card-frame-epic.webp') 94 74 78 74 fill / 26px 26px 28px / 8px 0 0 0 stretch;
 }
 .bb-choice-card.bb-rarity-legendary {
     border-width: 22px 26px 26px;
-    border-image: url('assets/ui/card-frame-legendary.png') 102 74 72 74 fill / 22px 26px 26px / 15px 0 0 0 stretch;
+    border-image: url('assets/ui/card-frame-legendary.webp') 102 74 72 74 fill / 22px 26px 26px / 15px 0 0 0 stretch;
 }
 .bb-choice-card.bb-rarity-common:hover,
 .bb-choice-card.bb-rarity-rare:hover,
@@ -1835,7 +1963,7 @@ html, body {
 /* Every popup (level-up, build, pause, game over, menu panels) sits on a kraft folded-paper frame (9-slice). */
 .bb-paper-card {
     border: 26px solid transparent;
-    border-image: url('assets/ui/panel-frame.png') 52 fill / 26px stretch;
+    border-image: url('assets/ui/panel-frame.webp') 52 fill / 26px stretch;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
@@ -1971,29 +2099,6 @@ html, body {
     letter-spacing: 0;
 }
 
-.bb-tutorial-card {
-    max-width: 560px;
-    text-align: left;
-}
-
-.bb-tutorial-list {
-    margin: 6px 0 18px;
-    padding-left: 22px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    font-size: 16px;
-    line-height: 1.5;
-}
-
-.bb-tutorial-list b { color: var(--coral); }
-
-.bb-tutorial-actions {
-    display: flex;
-    gap: 10px;
-    justify-content: center;
-}
-
 .bb-tutorial-hint {
     margin: -4px auto 12px;
     max-width: 720px;
@@ -2125,6 +2230,34 @@ html, body {
 
 .bb-mm-play-wrap {
     margin-top: 2px;
+}
+
+.bb-mm-daily {
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--paper-grid);
+    background: var(--paper-bg);
+    color: var(--slate-mid);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    text-align: center;
+    cursor: default;
+}
+
+.bb-mm-daily.is-claimable {
+    background: rgba(253, 203, 110, 0.34);
+    border-color: var(--gold-dark);
+    color: #7A5006;
+    cursor: pointer;
+    box-shadow: 2px 3px 0 rgba(47, 53, 66, 0.11);
+    transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+.bb-mm-daily.is-claimable:hover {
+    background: rgba(253, 203, 110, 0.52);
+    transform: translateY(-1px);
 }
 
 .bb-mm-play-btn {

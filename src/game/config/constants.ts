@@ -173,12 +173,12 @@ export const BALANCE = {
     barricadeBuildCost: 40,
     slotUnlockBaseCost: 55,
 
-    baseStartingGold: 0,
-    /** Guaranteed clear bounty after Wave 1 so 0g starts can build a first tower before Wave 2 */
+    baseStartingGold: 45,
+    /** Guaranteed clear bounty after Wave 1 so players can build/upgrade early before Wave 2 */
     wave1ClearBonus: 35,
-    /** XP needed for Lv.1 -> Lv.2. Each further level needs `xpPerLevel` more (linear, not exponential,
-     *  so early levels don't come every few seconds and late waves still grant roughly one level each). */
-    baseXpToLevel: 70,
+    /** XP needed for Lv.1 -> Lv.2 (45 so Wave 1 reliably grants the first 3-choice card pick).
+     *  Each further level needs `xpPerLevel` more (linear, not exponential). */
+    baseXpToLevel: 45,
     xpPerLevel: 46,
 
     waveIntermissionSeconds: 14,

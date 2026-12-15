@@ -565,6 +565,11 @@ export const en = {
     'settings.tutorialQueued': 'Next run',
     'fx.shatter': 'SHATTER!',
     'fx.execute': 'EXECUTE!',
+    'fx.streak': '{count}× STREAK!',
+    'fx.storm': '{count}× PAPER STORM!',
+    'fx.unstoppable': '{count}× UNSTOPPABLE!',
+    'fx.multiKill': 'MULTI-KILL!',
+    'fx.waveClear': 'WAVE {wave} CLEARED!',
     // Phones / tablets: `<key>.touch` replaces `<key>` (see I18nManager.t)
     'rotate.title': 'Turn your device sideways',
     'rotate.text': 'Midnight Desk Wars plays in landscape. The game is paused until you rotate.',

@@ -567,6 +567,11 @@ export const zh: Record<TranslationKey, string> = {
     'settings.tutorialQueued': '下一局显示',
     'fx.shatter': '冰碎!',
     'fx.execute': '处决!',
+    'fx.streak': '{count}连杀!',
+    'fx.storm': '{count}连杀 · 折纸风暴!',
+    'fx.unstoppable': '{count}连杀 · 势不可挡!',
+    'fx.multiKill': '群灭!',
+    'fx.waveClear': '第 {wave} 波清场!',
     // 手机 / 平板：`<key>.touch` 替换 `<key>`（见 I18nManager.t）
     'rotate.title': '请把设备横过来',
     'rotate.text': '午夜书桌大作战需要横屏游玩。横过来之前游戏会保持暂停。',

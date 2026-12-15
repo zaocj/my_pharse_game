@@ -473,6 +473,8 @@ export interface LevelUpCard {
     descKey: TranslationKey;
     /** Optional tower affinity for slight smart-draw weighting when built */
     towerAffinity?: TurretType;
+    /** Optional within-tier roll weight multiplier (default 1; does not change tier rarity odds) */
+    drawWeight?: number;
     /** Only offered to these heroes (omitted = every hero) */
     heroes?: HeroId[];
     /**
@@ -503,6 +505,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         id: 'war_chest',
         rarity: 'common',
         maxStacks: 6,
+        drawWeight: 1.6,
         titleKey: 'card.war_chest.title',
         tagKeys: ['card.tag.citadel', 'card.tag.goldRepair'],
         descKey: 'card.war_chest.desc',
@@ -511,6 +514,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         id: 'lucky_charm',
         rarity: 'rare',
         maxStacks: 3,
+        drawWeight: 2.6,
         titleKey: 'card.lucky_charm.title',
         tagKeys: ['card.tag.goldRepair', 'card.tag.luck'],
         descKey: 'card.lucky_charm.desc',
@@ -649,6 +653,7 @@ export const LEVEL_UP_CARDS: LevelUpCard[] = [
         id: 'golden_bastion',
         rarity: 'legendary',
         maxStacks: 1,
+        drawWeight: 2.0,
         titleKey: 'card.golden_bastion.title',
         tagKeys: ['card.tag.economy', 'card.tag.goldPower'],
         descKey: 'card.golden_bastion.desc',

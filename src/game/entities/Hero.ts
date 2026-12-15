@@ -443,6 +443,18 @@ export class Hero {
             const ms = Phaser.Math.Clamp(intervalSec * 850, 120, 320);
             const n = this.bodySprite.anims.animationManager.get(`${this.spriteKey}-attack`)?.frames.length ?? 3;
             this.bodySprite.play({ key: `${this.spriteKey}-attack`, frameRate: (n * 1000) / ms });
+            // Crisp directional kickback nudge (non-stacking) so every arrow/nail feels tactile
+            this.scene.tweens.killTweensOf(this.bodySprite);
+            const kickX = -Math.cos(this.aimAngle) * 3;
+            const kickY = -Math.sin(this.aimAngle) * 2;
+            this.bodySprite.setPosition(kickX, SPRITE_FOOT_Y + kickY);
+            this.scene.tweens.add({
+                targets: this.bodySprite,
+                x: 0,
+                y: SPRITE_FOOT_Y,
+                duration: 75,
+                ease: 'Cubic.easeOut',
+            });
             return;
         }
         // High fire rates would otherwise stack yoyo tweens and leave the bow stretched

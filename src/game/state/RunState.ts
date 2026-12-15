@@ -371,7 +371,7 @@ export class RunState {
             const tierCards = pool.filter((c) => c.rarity === tier);
             const cardWeights = tierCards.map((c) => {
                 // Hero-exclusive cards are many (Vanguard has 10); damp them so shared tower cards still show up as often as for the Ranger
-                let w = c.heroes ? HERO_CARD_WEIGHT : 1;
+                let w = (c.drawWeight ?? 1) * (c.heroes ? HERO_CARD_WEIGHT : 1);
                 if (c.towerAffinity && builtTurretTypes.has(c.towerAffinity)) w *= 1.25;
                 if (this.getPendingEvolutionForCard(c.id)) w *= 1.45;
                 return w;

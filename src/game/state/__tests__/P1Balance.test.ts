@@ -98,6 +98,19 @@ describe('P1: rarity rolled per tier', () => {
             expect(rs.drawLevelUpChoices(1, new Set(), new Set(), rng)[0].rarity).not.toBe('common');
         }
     });
+
+    it('boosts gold-drop card (lucky_charm) appearance rate within its tier', () => {
+        const rs = new RunState(makeMeta());
+        const rng = mulberry32(99);
+        let luckyCount = 0;
+        let otherRareCount = 0;
+        for (let i = 0; i < 8000; i++) {
+            const card = rs.drawLevelUpChoices(1, new Set(), new Set(), rng)[0];
+            if (card.id === 'lucky_charm') luckyCount += 1;
+            else if (card.id === 'shrapnel_shells') otherRareCount += 1;
+        }
+        expect(luckyCount).toBeGreaterThan(otherRareCount * 2);
+    });
 });
 
 describe('P1: capped global upgrades', () => {

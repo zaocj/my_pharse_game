@@ -1071,6 +1071,9 @@ export class Game extends Scene {
         this.runLog.endWave(this.makeRunSnapshot());
         // Every coin & gem left on the map flies to the hero
         this.combat.vacuumAllPickups();
+        this.combat.spawnShards(this.citadel.x, this.citadel.y - 16, PALETTE.heroSage, 8);
+        this.combat.spawnShards(this.citadel.x, this.citadel.y - 16, PALETTE.goldMustard, 6);
+        this.combat.showBannerCallout(this.citadel.x, this.citadel.y - 68, t('fx.waveClear', { wave }), '#008F72');
 
         // Guaranteed wave-1 bounty so players can build/upgrade early before wave 2
         if (wave === 1 && BALANCE.wave1ClearBonus > 0) {

@@ -175,6 +175,8 @@ export class DomOverlay {
     private mainMenuCleanup: (() => void) | null = null;
     /** Beacon level of the current run; shown in the deck/stats modal instead of the top bar */
     private hudHeat = 0;
+    private lastHudGold = -1;
+    private lastHudLevel = -1;
 
     private constructor() {
         let el = document.getElementById('ui-overlay');
@@ -196,6 +198,8 @@ export class DomOverlay {
     public clear(): void {
         this.mainMenuCleanup?.();
         this.mainMenuCleanup = null;
+        this.lastHudGold = -1;
+        this.lastHudLevel = -1;
         if (this.toastTimerId !== null) {
             window.clearTimeout(this.toastTimerId);
             this.toastTimerId = null;
@@ -213,6 +217,8 @@ export class DomOverlay {
     public showMainMenu(options: MainMenuOptions): void {
         this.mainMenuCleanup?.();
         this.mainMenuCleanup = null;
+        this.lastHudGold = -1;
+        this.lastHudLevel = -1;
 
         const metaMgr = MetaSaveManager.getInstance();
         const i18n = I18nManager.getInstance();
@@ -688,6 +694,8 @@ export class DomOverlay {
         this.lastContextKey = '';
         this.activeModalRerender = null;
         this.hudHeat = heat;
+        this.lastHudGold = -1;
+        this.lastHudLevel = -1;
         this.root.innerHTML = `
             <div class="bb-hud-top">
                 <div class="bb-hud-group bb-hud-left">
@@ -1078,6 +1086,13 @@ export class DomOverlay {
         `;
     }
 
+    private pulseHudPill(el: Element | null): void {
+        if (!el) return;
+        el.classList.remove('bb-pill-pop');
+        void (el as HTMLElement).offsetWidth;
+        el.classList.add('bb-pill-pop');
+    }
+
     public updateGameHud(runState: RunState, citadelHp: number, citadelMaxHp: number, wave: WaveHudSnapshot): void {
         const goldEl = document.getElementById('hud-gold');
         const lvEl = document.getElementById('hud-level');
@@ -1091,8 +1106,20 @@ export class DomOverlay {
         const waveFill = document.getElementById('hud-wave-fill');
         const nextBtn = document.getElementById('hud-next-wave') as HTMLButtonElement | null;
 
-        if (goldEl) goldEl.textContent = String(runState.gold);
-        if (lvEl) lvEl.textContent = t('common.lvUpper', { lv: runState.level });
+        if (goldEl) {
+            goldEl.textContent = String(runState.gold);
+            if (this.lastHudGold >= 0 && runState.gold > this.lastHudGold) {
+                this.pulseHudPill(goldEl.closest('.bb-pill'));
+            }
+            this.lastHudGold = runState.gold;
+        }
+        if (lvEl) {
+            lvEl.textContent = t('common.lvUpper', { lv: runState.level });
+            if (this.lastHudLevel >= 0 && runState.level > this.lastHudLevel) {
+                this.pulseHudPill(lvEl.closest('.bb-pill'));
+            }
+            this.lastHudLevel = runState.level;
+        }
         if (xpFill) xpFill.style.width = `${Math.min(100, (runState.xp / runState.xpToNext) * 100)}%`;
         if (coreEl) coreEl.textContent = `${Math.ceil(citadelHp)}/${citadelMaxHp}`;
         if (buildBtn) {

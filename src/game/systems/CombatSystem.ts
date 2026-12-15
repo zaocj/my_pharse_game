@@ -130,15 +130,18 @@ interface ClusterBomb {
     shape: Phaser.GameObjects.Graphics;
 }
 
-const DAMAGE_NUMBER_POOL = 28;
-const CALLOUT_POOL = 6;
+const DAMAGE_NUMBER_POOL = 36;
+const CALLOUT_POOL = 8;
 const POSITIVE_HIT_STOP_COOLDOWN = 0.16;
+const KILL_STREAK_WINDOW = 2.6;
 const DAMAGE_NUMBER_COLORS = {
+    hero: '#008F72',
     melee: '#2F3542',
     mortar: '#C0563E',
     crossbow: '#B9852E',
     shatter: '#4B9AE8',
     execute: '#C0563E',
+    streak: '#D9822B',
 } as const;
 
 const HERO_ARROW_SPEED = 580;
@@ -179,6 +182,8 @@ export class CombatSystem {
     private slashCursor = 0;
     private meleeSwingCount = 0;
     private bulwarkCooldown = 0;
+    private killStreak = 0;
+    private killStreakTimer = 0;
     /** Latest hero & run state, for hooks fired outside update's direct call chain (hero hurt, kills) */
     private heroRef: Hero | null = null;
     private runStateRef: RunState | null = null;
@@ -226,6 +231,10 @@ export class CombatSystem {
         if (!hero.onHurt) hero.onHurt = () => this.onHeroHurt();
         this.bulwarkCooldown = Math.max(0, this.bulwarkCooldown - dt);
         this.positiveHitStopCd = Math.max(0, this.positiveHitStopCd - dt);
+        if (this.killStreakTimer > 0) {
+            this.killStreakTimer = Math.max(0, this.killStreakTimer - dt);
+            if (this.killStreakTimer === 0) this.killStreak = 0;
+        }
         if (runState.isMelee) this.updateHeroMelee(hero, runState);
         else this.updateHeroFiring(hero, runState);
         this.updateTurretFiring(dt, turrets, runState);
@@ -960,7 +969,23 @@ export class CombatSystem {
                         if (dealt > 0 && e.alive) this.spawnShards(p.x, p.y, e.color, 2);
 
                         if (p.kind === 'heroBolt') {
-                            this.showDamageNumber(e.x, e.y - e.radius, dealt, DAMAGE_NUMBER_COLORS.crossbow);
+                            this.showDamageNumber(e.x, e.y - e.radius, dealt, DAMAGE_NUMBER_COLORS.crossbow, true);
+                        } else if (
+                            p.kind === 'heroArrow' ||
+                            p.kind === 'heroNail' ||
+                            p.kind === 'heroWave'
+                        ) {
+                            const isFatal = !e.alive;
+                            this.showDamageNumber(
+                                e.x,
+                                e.y - e.radius,
+                                dealt,
+                                isFatal ? DAMAGE_NUMBER_COLORS.crossbow : DAMAGE_NUMBER_COLORS.hero,
+                                isFatal || triggeredShieldShatter
+                            );
+                        }
+                        if (!e.alive && (p.kind === 'heroArrow' || p.kind === 'heroBolt' || p.kind === 'heroNail' || p.kind === 'heroWave')) {
+                            this.spawnHitRing(e.x, e.y, PALETTE.heroSage, Math.max(18, e.radius + 6));
                         }
                         if (p.knockback > 0 && !e.isBoss) {
                             const speed = Math.hypot(p.vx, p.vy) || 1;
@@ -1057,7 +1082,28 @@ export class CombatSystem {
         return final;
     }
 
-    /** Crisp paper-outlined callout badge for high-impact events (BREAK!, SHATTER!, EXECUTE!). */
+    /** Public wrapper so the scene can show crisp Morandi paper callouts (e.g. Wave Cleared). */
+    public showBannerCallout(x: number, y: number, label: string, color: string): void {
+        this.showImpactCallout(x, y, label, color);
+    }
+
+    /** Subtle expanding paper-crisp impact ring (zero neon glow, clean Morandi stroke). */
+    private spawnHitRing(x: number, y: number, color: number, maxRadius: number): void {
+        const ring = this.scene.add
+            .circle(x, y, 6, color, 0.12)
+            .setStrokeStyle(2, color, 0.72)
+            .setDepth(38);
+        this.scene.tweens.add({
+            targets: ring,
+            scale: maxRadius / 6,
+            alpha: 0,
+            duration: 190,
+            ease: 'Cubic.easeOut',
+            onComplete: () => ring.destroy(),
+        });
+    }
+
+    /** Crisp paper-outlined callout badge for high-impact events (BREAK!, SHATTER!, EXECUTE!, STREAK!). */
     private showImpactCallout(x: number, y: number, label: string, color: string): void {
         let txt = this.calloutTexts[this.calloutCursor];
         if (!txt) {
@@ -1094,17 +1140,17 @@ export class CombatSystem {
         });
     }
 
-    /** Small paper-white-outlined number that drifts up and fades. Pooled, so a big blast can't flood the scene. */
-    private showDamageNumber(x: number, y: number, amount: number, color: string): void {
+    /** Small paper-white-outlined number that pops up and drifts away. Pooled, so a big blast can't flood the scene. */
+    private showDamageNumber(x: number, y: number, amount: number, color: string, big = false): void {
         let txt = this.damageTexts[this.damageTextCursor];
         if (!txt) {
             txt = this.scene.add
                 .text(0, 0, '', {
                     fontFamily: 'system-ui, -apple-system, sans-serif',
-                    fontSize: '12px',
+                    fontSize: '13px',
                     fontStyle: 'bold',
                     stroke: PALETTE.bgHex,
-                    strokeThickness: 3,
+                    strokeThickness: 3.5,
                 })
                 .setOrigin(0.5)
                 .setDepth(44);
@@ -1113,18 +1159,18 @@ export class CombatSystem {
         this.damageTextCursor = (this.damageTextCursor + 1) % DAMAGE_NUMBER_POOL;
 
         this.scene.tweens.killTweensOf(txt);
-        txt.setText(String(amount))
+        txt.setText(big ? `${amount}!` : String(amount))
             .setColor(color)
-            .setPosition(x + Phaser.Math.Between(-6, 6), y)
+            .setPosition(x + Phaser.Math.Between(-7, 7), y)
             .setAlpha(1)
-            .setScale(0.85)
+            .setScale(big ? 1.32 : 0.96)
             .setVisible(true);
         this.scene.tweens.add({
             targets: txt,
-            y: y - 26,
-            scale: 1,
+            y: y - (big ? 32 : 24),
+            scale: big ? 1.04 : 0.92,
             alpha: 0,
-            duration: 620,
+            duration: big ? 680 : 540,
             ease: 'Cubic.easeOut',
             onComplete: () => txt.setVisible(false),
         });
@@ -1176,7 +1222,7 @@ export class CombatSystem {
         }
 
         // Mortar splash ignores shields AND excludes flying units (hitsAir = false)
-        this.detonateSplash(
+        const splashRes = this.detonateSplash(
             p.x,
             p.y,
             blastRadius,
@@ -1191,6 +1237,11 @@ export class CombatSystem {
             DAMAGE_NUMBER_COLORS.mortar,
             'mortar'
         );
+        if (splashRes.kills >= 3) {
+            this.showImpactCallout(p.x, p.y - 22, t('fx.multiKill'), DAMAGE_NUMBER_COLORS.mortar);
+            this.triggerPositiveHitStop(26);
+            shakeCamera(this.scene, 90, 0.0022);
+        }
 
         if (hasThermalShock) {
             const frostRing = this.scene.add
@@ -2001,11 +2052,46 @@ export class CombatSystem {
                     callbacks.onBossKilled(e);
                 } else {
                     this.sound.play('kill', panFromX(e.x));
-                    this.spawnShards(e.x, e.y, e.color, e.isElite ? 6 : 5);
+                    this.spawnShards(e.x, e.y, e.color, e.isElite ? 9 : 6);
                     const gold = rollKillGold(e.goldReward, e.isElite, false, runState.luckStacks);
-                    if (gold > 0) this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, gold));
-                    if (e.xpReward > 0) this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
+                    if (e.isElite) {
+                        // Elite kills pop a crisp coin fountain + micro hit-stop & golden ring
+                        this.spawnShards(e.x, e.y, PALETTE.goldMustard, 5);
+                        this.spawnHitRing(e.x, e.y, PALETTE.goldMustard, 28);
+                        this.triggerPositiveHitStop(28);
+                        shakeCamera(this.scene, 85, 0.0019);
+                        if (gold > 0) {
+                            const coins = gold >= 6 ? 3 : 2;
+                            const baseVal = Math.floor(gold / coins);
+                            const rem = gold - baseVal * coins;
+                            for (let c = 0; c < coins; c++) {
+                                const val = baseVal + (c === 0 ? rem : 0);
+                                if (val > 0) {
+                                    this.pickups.push(
+                                        new Pickup(
+                                            this.scene,
+                                            'gold',
+                                            e.x + Phaser.Math.Between(-10, 10),
+                                            e.y + Phaser.Math.Between(-10, 10),
+                                            val
+                                        )
+                                    );
+                                }
+                            }
+                        }
+                        if (e.xpReward > 0) {
+                            const xpHalf = Math.max(1, Math.floor(e.xpReward / 2));
+                            this.pickups.push(new Pickup(this.scene, 'xp', e.x + 8, e.y - 6, xpHalf));
+                            if (e.xpReward - xpHalf > 0) {
+                                this.pickups.push(new Pickup(this.scene, 'xp', e.x - 8, e.y + 4, e.xpReward - xpHalf));
+                            }
+                        }
+                    } else {
+                        if (gold > 0) this.pickups.push(new Pickup(this.scene, 'gold', e.x, e.y, gold));
+                        if (e.xpReward > 0) this.pickups.push(new Pickup(this.scene, 'xp', e.x + 6, e.y - 4, e.xpReward));
+                    }
                 }
+                this.recordKillStreak(e.x, e.y - e.radius - 12);
                 // Glacial Shatter: slowed enemies burst on death, splashing frost damage & chill
                 if (e.isSlowed) this.blast.frostShatter(e.x, e.y, runState.hasShatterFrost);
                 if (runState.hasShatterFrost && e.isSlowed) {
@@ -2068,6 +2154,24 @@ export class CombatSystem {
                 this.pickups.splice(i, 1);
             }
         }
+    }
+
+    private recordKillStreak(x: number, y: number): void {
+        this.killStreak += 1;
+        this.killStreakTimer = KILL_STREAK_WINDOW;
+        const s = this.killStreak;
+        const isMilestone = s === 5 || (s >= 10 && s <= 20 && s % 5 === 0) || (s >= 30 && s % 10 === 0);
+        if (!isMilestone) return;
+
+        const key = s >= 20 ? 'fx.unstoppable' : s >= 10 ? 'fx.storm' : 'fx.streak';
+        const color = s >= 20 ? DAMAGE_NUMBER_COLORS.execute : s >= 10 ? DAMAGE_NUMBER_COLORS.streak : DAMAGE_NUMBER_COLORS.hero;
+        this.showImpactCallout(x, y, t(key, { count: s }), color);
+        this.spawnShards(x, y + 10, PALETTE.goldMustard, s >= 10 ? 7 : 4);
+        this.spawnShards(x, y + 10, PALETTE.heroSage, 4);
+        shakeCamera(this.scene, 55, 0.0014);
+        this.sound.play(s >= 10 ? 'levelup' : 'coin', panFromX(x));
+        const bonusGold = s >= 20 ? 8 : s >= 10 ? 5 : 3;
+        this.pickups.push(new Pickup(this.scene, 'gold', x, y + 12, bonusGold));
     }
 
     public spawnShards(x: number, y: number, color: number, count: number): void {
@@ -2147,6 +2251,8 @@ export class CombatSystem {
         this.slashGfx = [];
         this.heroRef = null;
         this.runStateRef = null;
+        this.killStreak = 0;
+        this.killStreakTimer = 0;
         this.trailGfx.clear();
     }
 }
